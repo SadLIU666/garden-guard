@@ -69,6 +69,8 @@ static func draw_icon(ci: CanvasItem, rw: Dictionary, rect: Rect2, phase: float 
 		ci.draw_string(G.font_bold, Vector2(rect.position.x, c.y + s * 0.2), "∞", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, int(s * 0.62), Color(1, 0.92, 0.5) * mod)
 
 func _ready() -> void:
+	G.reward_screen_open = true
+	G.move_toasts_for_reward()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -162,3 +164,6 @@ func _star(p: Vector2, r: float, col: Color) -> void:
 		var rad := r if i % 2 == 0 else r * 0.3
 		pts.append(p + Vector2.from_angle(PI * 0.25 * float(i) - PI * 0.5) * rad)
 	draw_colored_polygon(pts, col)
+
+func _exit_tree() -> void:
+	G.reward_screen_open = false

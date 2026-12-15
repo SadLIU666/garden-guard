@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 3
-const VERSION := "v1.2.0"
+const VERSION := "v1.2.1"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -38,6 +38,11 @@ var sfx_on := true
 var volume := 0.8
 var seen_plants: Array = []
 var base_time_scale := 1.0
+# v1.2.1 战斗倍速
+const GAME_SPEEDS := [1.0, 1.5, 2.0, 3.0]
+var game_speed := 1.0
+var battle_speed_on := false   # 战斗中且不在教学时为 true
+var reward_screen_open := false
 var _hs_until := 0.0
 var _hs_last := -10.0
 var _last_play := {}
@@ -320,6 +325,7 @@ func load_save() -> void:
 	daily_best = d0 if d0 is Dictionary else {}
 	# v1.2 新字段：旧存档没有这些键，读到默认值就行（自然迁移）
 	difficulty = clampi(int(cf.get_value("settings", "difficulty", 1)), 0, 2)
+	game_speed = _norm_speed(float(cf.get_value("settings", "game_speed", 1.0)))
 	var w0 = cf.get_value("extra", "weekly_best", {})
 	weekly_best = w0 if w0 is Dictionary else {}
 	var so = cf.get_value("extra", "skins_owned", {})
@@ -453,6 +459,7 @@ func save_game() -> void:
 	cf.set_value("extra", "endless_scores", endless_scores)
 	cf.set_value("extra", "daily_best", daily_best)
 	cf.set_value("settings", "difficulty", difficulty)
+	cf.set_value("settings", "game_speed", game_speed)
 	cf.set_value("extra", "weekly_best", weekly_best)
 	cf.set_value("extra", "skins_owned", skins_owned)
 	cf.set_value("extra", "skin_sel", skin_sel)
@@ -731,6 +738,23 @@ func unlock_ach(id: String) -> void:
 	_show_toast(ACH.by_id(id))
 	play("unlock", 0.0)
 
+# 奖励画面打开时，把已经弹出的成就提示挪到右下角
+func move_toasts_for_reward() -> void:
+	var vs := view_size()
+	var i := 0
+	for pc in _toasts:
+		if is_instance_valid(pc):
+			pc.position = Vector2(vs.x - pc.size.x - 16.0 - off().x, vs.y - pc.size.y - 16.0 - 80.0 * float(i))
+			i += 1
+
+func _reward_open() -> bool:
+	if toast_layer == null:
+		return false
+	for n in get_tree().root.find_children("*", "", true, false):
+		if n is CanvasItem and (n as CanvasItem).is_visible_in_tree() and n.get_script() != null and str(n.get_script().resource_path).ends_with("reward.gd"):
+			return true
+	return false
+
 func _show_toast(a: Dictionary) -> void:
 	if toast_layer == null:
 		return
@@ -774,6 +798,9 @@ func _show_toast(a: Dictionary) -> void:
 	var x := off().x + (BASE.x - pc.size.x) * 0.5
 	var y0 := -pc.size.y - 10.0
 	var y1 := 14.0 + 74.0 * float(_toasts.size())
+	if reward_screen_open:
+		# 奖励画面顶部是“获得新植物！”标题，成就提示改到右下角，不再挡住标题
+		y1 = view_size().y - pc.size.y - 16.0 - 80.0 * float(_toasts.size())
 	pc.position = Vector2(x, y0)
 	_toasts.append(pc)
 	var tw := pc.create_tween()
@@ -969,6 +996,30 @@ func hitstop(dur: float = 0.06) -> void:
 func set_base_time_scale(s: float) -> void:
 	base_time_scale = s
 	Engine.time_scale = s
+
+# v1.2.1：战斗倍速。只接受 1 / 1.5 / 2 / 3，其他值归到最近的一档（旧存档没有这个键，默认 ×1）
+func _norm_speed(v: float) -> float:
+	var best := 1.0
+	for s in GAME_SPEEDS:
+		if absf(s - v) < absf(best - v):
+			best = s
+	return best
+
+func speed_text(v: float = -1.0) -> String:
+	if v < 0.0:
+		v = game_speed
+	return "×1.5" if is_equal_approx(v, 1.5) else "×%d" % int(round(v))
+
+func cycle_game_speed() -> void:
+	var i := GAME_SPEEDS.find(game_speed)
+	game_speed = GAME_SPEEDS[(i + 1) % GAME_SPEEDS.size()]
+	save_game()
+	apply_game_speed()
+
+# 战斗里按玩家选的倍速；教学期间固定 ×1
+func apply_game_speed() -> void:
+	if battle_speed_on:
+		set_base_time_scale(game_speed)
 
 func play(snd: String, min_gap: float = 0.03, pitch: float = 1.0) -> void:
 	if not sfx_on or not sounds.has(snd):

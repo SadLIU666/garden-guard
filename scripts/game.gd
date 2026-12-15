@@ -115,6 +115,7 @@ var weekly := false
 var custom := false
 var won_seeds := 0
 var endless_rank := -1
+var speed_btn: Button = null
 const TutS = preload("res://scripts/tutorial.gd")
 const SettingsS = preload("res://scripts/settings.gd")
 var pause_btn: Button
@@ -191,10 +192,15 @@ func _ready() -> void:
 			state = "play"
 			_win())
 	autoplay = G.has_arg("--autoplay")
+	if G.arg_value("--game-speed", "") != "":
+		G.game_speed = G._norm_speed(float(G.arg_value("--game-speed", "1")))
 	if autoplay:
 		G.set_base_time_scale(float(G.arg_value("--speed", "8")))
 	else:
-		G.set_base_time_scale(1.0)
+		# v1.2.1：战斗倍速（玩家选择，存在设置里）；--game-speed=N 测试用
+		G.battle_speed_on = not demo
+		G.set_base_time_scale(G.game_speed if not demo else 1.0)
+	_refresh_speed_btn()
 	if demo:
 		cards = D.PLANT_ORDER.slice(0, 10) if G.arg_value("--demo3", "") == "" else ["dew", "bamboo", "thistle", "mint", "reed", "cone", "thump", "aloe", "twin", "berry"]
 		_setup_cards()
@@ -1173,6 +1179,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		toggle_pause()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_F or event.physical_keycode == KEY_F):
+		if state == "play" or state == "intro":
+			_cycle_speed()
+		return
 	if event is InputEventMouseMotion:
 		hover = cell_at(get_global_mouse_position() - position)
 		return
@@ -1574,6 +1584,8 @@ func _show_end_panel() -> void:
 			_show_end_panel()
 		ui.add_child(rp)
 		pause_btn.visible = false
+		if speed_btn != null:
+			speed_btn.visible = false
 		return
 	var btns := []
 	var title := ""
@@ -1632,6 +1644,8 @@ func _show_end_panel() -> void:
 	end_panel = UI.panel(title, sub, btns, extra)
 	ui.add_child(end_panel)
 	pause_btn.visible = false
+	if speed_btn != null:
+		speed_btn.visible = false
 
 func _back_label() -> String:
 	if custom:
@@ -1663,6 +1677,25 @@ func _stars_box() -> Control:
 		vb.add_child(l)
 	return vb
 
+func _exit_tree() -> void:
+	G.battle_speed_on = false
+	G.set_base_time_scale(1.0)
+
+func _refresh_speed_btn() -> void:
+	if speed_btn == null:
+		return
+	var locked := tut != null
+	speed_btn.text = G.speed_text(1.0 if locked else G.game_speed)
+	speed_btn.disabled = locked
+
+func _cycle_speed() -> void:
+	if tut != null or demo or autoplay:
+		return
+	G.cycle_game_speed()
+	_refresh_speed_btn()
+	msg = "游戏速度 " + G.speed_text()
+	msg_t = 1.2
+
 func toggle_pause() -> void:
 	if state != "play" and state != "intro":
 		return
@@ -1688,10 +1721,16 @@ func _start_tutorial() -> void:
 	tut = TutS.new()
 	tut.game = self
 	ui.add_child(tut)
+	G.battle_speed_on = false
+	G.set_base_time_scale(1.0)
+	_refresh_speed_btn()
 
 func tutorial_done(skipped: bool) -> void:
 	tut_freeze = false
 	tut = null
+	G.battle_speed_on = not autoplay and not demo
+	G.apply_game_speed()
+	_refresh_speed_btn()
 	G.tut_done = true
 	if not skipped:
 		G.unlock_ach("tutorial")
@@ -1781,6 +1820,22 @@ func _build_ui() -> void:
 	pause_btn.position = Vector2(1164, 20) if not G.is_touch() else Vector2(1154, 14)
 	pause_btn.pressed.connect(toggle_pause)
 	ui.add_child(pause_btn)
+	# v1.2.1：倍速按钮，放在暂停按钮下面的木条里
+	var tb := G.is_touch()
+	speed_btn = UI.button(G.speed_text(), Vector2(116, 56) if tb else Vector2(104, 46), 24)
+	speed_btn.position = Vector2(1154, 78) if tb else Vector2(1164, 74)
+	for stn in ["normal", "hover", "pressed", "disabled"]:
+		var sb: StyleBoxTexture = UI.wood("wood_card_sel" if stn == "pressed" else "wood_card", 6.0).duplicate()
+		if stn == "hover":
+			sb.modulate_color = Color(1.12, 1.1, 1.05)
+		speed_btn.add_theme_stylebox_override(stn, sb)
+	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		speed_btn.add_theme_color_override(cn, Color(0.36, 0.2, 0.07))
+	speed_btn.add_theme_constant_override("outline_size", 0)
+	speed_btn.tooltip_text = "游戏速度：点击切换 ×1 / ×1.5 / ×2 / ×3（快捷键 F）"
+	speed_btn.focus_mode = Control.FOCUS_NONE
+	speed_btn.pressed.connect(_cycle_speed)
+	ui.add_child(speed_btn)
 	banner = UI.label("", 72, Color.WHITE, true, 16)
 	banner.position = Vector2(0, 300)
 	banner.size = Vector2(1280, 140)

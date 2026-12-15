@@ -26,6 +26,15 @@ var aim_y := INF
 var end_y := INF
 
 func _process(delta: float) -> void:
+	# v1.2.1 倍速：一帧推进太多时拆成小步（每步不超过 1/60 秒游戏时间），避免子弹穿过害虫
+	var n := clampi(int(ceil(delta * 60.0 - 0.001)), 1, 16)
+	var sd := delta / float(n)
+	for i in n:
+		_step(sd)
+		if is_queued_for_deletion() or not is_processing():
+			return
+
+func _step(delta: float) -> void:
 	t += delta
 	queue_redraw()
 	trail.push_front(position)

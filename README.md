@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v1.2.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v1.2.1-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,11 +10,11 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-1.2.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Windows-Setup.exe) |
-| 🪟 Windows 免安装版 | [GardenGuard-1.2.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Windows-Portable.zip) |
-| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-1.2.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Android.apk) |
-| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-1.2.0-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Android-armv7-32bit.apk) |
-| 🐧 Linux | [GardenGuard-1.2.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Linux-x86_64.zip) |
+| 🪟 Windows 安装包 | [GardenGuard-1.2.1-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.1/GardenGuard-1.2.1-Windows-Setup.exe) |
+| 🪟 Windows 免安装版 | [GardenGuard-1.2.1-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.1/GardenGuard-1.2.1-Windows-Portable.zip) |
+| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-1.2.1-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.1/GardenGuard-1.2.1-Android.apk) |
+| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-1.2.1-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.1/GardenGuard-1.2.1-Android-armv7-32bit.apk) |
+| 🐧 Linux | [GardenGuard-1.2.1-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.1/GardenGuard-1.2.1-Linux-x86_64.zip) |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
@@ -33,6 +33,7 @@
 - **每日挑战**：每天一关随机挑战，害虫组合和 2 条特殊规则由日期决定。
 - **成就系统**：24 个成就，达成时弹出提示。
 - **无尽模式**：通关后开启，本地排行榜记录你的前 10 名成绩。
+- **战斗倍速**：战斗中可切换 ×1 / ×1.5 / ×2 / ×3（按钮或 F 键）。
 - **难度选择**：设置里可选简单 / 普通 / 困难。
 - **每周特别关**：每周一关固定的特别关卡，每周首次通关奖励花种。
 - **植物皮肤**：秋叶、樱语、月白、金辉四套配色，用花种解锁。

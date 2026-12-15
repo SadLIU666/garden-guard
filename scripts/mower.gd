@@ -20,6 +20,15 @@ func trigger() -> void:
 	G.hitstop(0.05)
 
 func _process(delta: float) -> void:
+	# v1.2.1 倍速：拆成小步，避免小车冲过害虫
+	var n := clampi(int(ceil(delta * 60.0 - 0.001)), 1, 16)
+	var sd := delta / float(n)
+	for i in n:
+		_step(sd)
+		if is_queued_for_deletion():
+			return
+
+func _step(delta: float) -> void:
 	t += delta
 	queue_redraw()
 	if not running:
