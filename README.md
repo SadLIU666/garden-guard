@@ -38,8 +38,10 @@
 
 ## 截图
 
-| 新手教学 | 战斗特效 |
+| 白天战斗 | 夜晚战斗 |
 | --- | --- |
+| ![白天战斗](docs/screenshots/battle.jpg) | ![夜晚战斗](docs/screenshots/battle_night.jpg) |
+| 新手教学 | 战斗特效 |
 | ![教学](docs/screenshots/tutorial.jpg) | ![特效](docs/screenshots/effects.jpg) |
 | 植物升级 | 成就 |
 | ![升级](docs/screenshots/upgrades.jpg) | ![成就](docs/screenshots/achievements.jpg) |
