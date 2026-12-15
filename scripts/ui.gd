@@ -46,8 +46,6 @@ static func leaf_deco(target: Control, both: bool = true, s: float = 1.0) -> voi
 	d.both = both
 	d.k = s
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	d.set_anchors_preset(Control.PRESET_FULL_RECT)
-	d.top_level = false
 	target.add_child(d)
 
 class LeafDeco extends Control:

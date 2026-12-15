@@ -240,6 +240,14 @@ def prep(root, key):
 FLUTTER = ("petal", "petal_in", "leaf", "leaf_l", "leaf_r", "frond", "leaflet", "fluff", "seedfluff", "canopy",
            "base_leaf", "stem_leaf", "whip_leaf", "pad", "crown", "spark", "bubble", "bubble_hi", "curl", "sprout", "spike", "tuft", "needle", "baby_cap")
 
+# v1.2：几何细节（叶脉/花瓣层/茎节/关节/分节/触角），合并进各部件网格
+exec(compile(open(os.path.join(OUT, "scripts", "gg_detail.py"), encoding="utf-8").read(), "gg_detail.py", "exec"))
+_prep_v11 = prep
+def prep(root, key):
+    _prep_v11(root, key)
+    if os.environ.get("GG_NO_DETAIL") != "1":
+        detail_pass(root, key, PLANTS_ALL)
+
 def bend(ps, ang, hmax, sx=1.0, sz=1.0):
     """整体弯曲：越高的部件绕脚下转得越多，再做挤压/拉伸。"""
     for o in ps:
@@ -286,7 +294,7 @@ def plant_pose(root, key, ph, atk=-1):
         for o in whip:
             rot_about(o, hc, Vector((0, 1, 0)), WHIP_CURVE[atk])
 
-PLANTS = ("dew", "burr", "shell", "frost", "chili", "puff", "vine", "bell", "bubble", "hive",
+PLANTS_ALL = PLANTS = ("dew", "burr", "shell", "frost", "chili", "puff", "vine", "bell", "bubble", "hive",
           "bamboo", "berry", "thistle", "mint", "aloe", "reed", "glow", "twin", "cone", "thump")
 SHOOTERS = ("burr", "frost", "puff", "bell", "bubble", "hive", "vine", "dew", "thistle", "mint", "aloe", "reed", "glow", "twin", "cone", "thump")
 

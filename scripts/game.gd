@@ -255,9 +255,8 @@ func _ready() -> void:
 			want.append("bamboo")
 		if kinds.has("medic"):
 			want.append("reed")
-		if is_night():
-			want.append("glow")
-		var head := ["dew", "twin", "burr"]
+		# 辣椒炮是应急的保命牌，一定要带；月光菇太脆，不再优先带
+		var head := ["dew", "twin", "burr", "chili", "shell"]
 		for w in want:
 			if not head.has(w):
 				head.append(w)
@@ -510,6 +509,13 @@ func _fx_demo(delta: float) -> void:
 	w.amount = 2.2
 	spawn_fx("fire", cell_center(4, 3))
 	spawn_fx("spark", cell_center(2, 3))
+	# v1.2：逐帧特效演示（爆浆、跺地）
+	spawn_fx("boom", cell_center(3, 7) + Vector2(0, 16), Color(0.9, 0.25, 0.5))
+	if not (G.fx_tex.get("stomp", []) as Array).is_empty():
+		var st = spawn_fx("sheet", cell_center(4, 1) + Vector2(60, 30))
+		st.sheet = "stomp"
+		st.sheet_scale = 0.75
+		st.dur = 10.0 / 15.0
 
 func _process(delta: float) -> void:
 	if G.dev and G.has_arg("--fx-demo"):
@@ -1470,8 +1476,16 @@ func _auto_smart() -> bool:
 				return true
 		if _auto_can("hive") and _auto_put("hive", r, [2, 3, 4]):
 			return true
-		if eco >= 4:
+		# 有威胁却一株输出都没有：先攒露珠救这一行，不去种经济植物
+		if eco >= 4 or atk == 0:
 			return false
+	# 1b) 经济起步后，每行先放一株输出（防止害虫走空行）
+	if eco >= 4:
+		for r in active_rows:
+			if _auto_count(r, AUTO_GROUND) == 0:
+				for id in AUTO_ATTACK:
+					if id != "thistle" and _auto_can(id) and _auto_put(id, r, [1, 2, 3]):
+						return true
 	# 2) 经济
 	var eco_target := 2 * active_rows.size() if not conveyor else 0
 	if eco < eco_target:

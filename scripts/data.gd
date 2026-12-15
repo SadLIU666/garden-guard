@@ -170,10 +170,10 @@ const LEVELS := [
 	{"id": "2-3", "ch": 1, "name": "花圃传送带", "sub": "露珠用不上了！传送带会送来植物，抓紧时间种下。", "waves": 8, "base": 1.8, "growth": 1.0,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 1, 2], ["caterpillar", 2, 2]], "start": 0,
 		"belt": [["burr", 5], ["shell", 2], ["frost", 3], ["vine", 2], ["mint", 1], ["chili", 1], ["bell", 2]], "belt_gap": 5.2, "reward": {"slot": 1}},
-	{"id": "2-4", "ch": 1, "name": "滚滚鼠妇", "sub": "鼠妇缩成球滚过来，撞上植物才会展开。", "waves": 8, "base": 1.5, "growth": 0.85,
+	{"id": "2-4", "ch": 1, "name": "滚滚鼠妇", "sub": "鼠妇缩成球滚过来，撞上植物才会展开。", "waves": 8, "base": 1.5, "growth": 0.8,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["pillbug", 1, 2], ["caterpillar", 2, 1]], "start": 250, "reward": {"plant": "berry"}},
-	{"id": "2-5", "ch": 1, "name": "烈日甲虫军", "sub": "章节决战：太阳太晒不掉露珠，甲虫大军压境！", "waves": 10, "base": 1.5, "growth": 0.72,
-		"pool": [["snail", 0, 3], ["ant", 0, 2], ["beetle", 0, 2], ["pillbug", 2, 2], ["caterpillar", 2, 2]], "start": 325, "no_sky": true, "finale": true, "reward": {"plant": "puff"}},
+	{"id": "2-5", "ch": 1, "name": "烈日甲虫军", "sub": "章节决战：太阳太晒不掉露珠，甲虫大军压境！", "waves": 10, "base": 1.5, "growth": 0.6,
+		"pool": [["snail", 0, 3], ["ant", 0, 2], ["beetle", 0, 2], ["pillbug", 3, 2], ["caterpillar", 2, 2]], "start": 425, "no_sky": true, "finale": true, "reward": {"plant": "puff"}},
 	# ---- 第 3 章 黄昏果园 ----
 	{"id": "3-1", "ch": 2, "name": "跳跳蝗虫", "sub": "蝗虫会跳过第一株植物，高墙竹它可跳不过去！", "waves": 8, "base": 1.8, "growth": 1.05,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["hopper", 1, 3], ["aphid", 2, 1]], "start": 150, "reward": {"plant": "twin"}},
@@ -183,7 +183,7 @@ const LEVELS := [
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["hopper", 2, 1], ["ladybug", 1, 2]], "start": 150, "reward": {"plant": "reed"}},
 	{"id": "3-4", "ch": 2, "name": "蜻蜓与雾", "sub": "果园起雾了，蓝晶蜻蜓从高空飞来！", "waves": 9, "base": 1.8, "growth": 0.95,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["hopper", 1, 2], ["moth", 2, 1], ["dragonfly", 2, 2], ["ladybug", 3, 1]], "start": 200, "fog": 5, "reward": {"plant": "cone"}},
-	{"id": "3-5", "ch": 2, "name": "大王来探路", "sub": "章节决战：蝗虫大王亲自来探路了！把它打跑！", "waves": 9, "base": 2.0, "growth": 1.2,
+	{"id": "3-5", "ch": 2, "name": "大王来探路", "sub": "章节决战：蝗虫大王亲自来探路了！把它打跑！", "waves": 9, "base": 1.8, "growth": 1.05,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["hopper", 1, 3], ["caterpillar", 1, 1], ["moth", 2, 2], ["dragonfly", 2, 1], ["ladybug", 3, 2]], "start": 200, "boss": true, "mini": true, "finale": true, "reward": {"slot": 1}},
 	# ---- 第 4 章 月夜温室（月光菇在夜里醒着）----
 	{"id": "4-1", "ch": 3, "name": "织网蜘蛛", "sub": "夜里天上的露珠变少了。蜘蛛会吐网定住植物，喷水小车也送去修理了！", "waves": 9, "base": 2.0, "growth": 1.05,
@@ -195,17 +195,17 @@ const LEVELS := [
 		"belt": [["burr", 4], ["shell", 2], ["frost", 3], ["bamboo", 1], ["chili", 1], ["bell", 2], ["reed", 2], ["cone", 1], ["glow", 3], ["thistle", 1]], "belt_gap": 4.6, "reward": {"plant": "aloe"}},
 	{"id": "4-4", "ch": 3, "name": "地下来客", "sub": "掘土蝼蛄从地下钻到后排！在它路上埋几颗爆浆莓吧。", "waves": 9, "base": 1.8, "growth": 1.05,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["moth", 1, 2], ["mole", 1, 2], ["spider", 2, 1]], "start": 250, "reward": {"plant": "thump"}},
-	{"id": "4-5", "ch": 3, "name": "月夜突袭", "sub": "章节决战：浓雾里，害虫们加快脚步杀过来了！", "waves": 10, "base": 2.0, "growth": 1.1,
-		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 1, 2], ["moth", 1, 1], ["dragonfly", 1, 1], ["caterpillar", 1, 1], ["spider", 2, 2], ["leafbug", 2, 1], ["mole", 3, 1], ["weevil", 4, 2]], "start": 250, "fog": 6, "speed": 1.15, "finale": true, "reward": {"plant": "hive"}},
+	{"id": "4-5", "ch": 3, "name": "月夜突袭", "sub": "章节决战：浓雾里，害虫们加快脚步杀过来了！", "waves": 10, "base": 2.0, "growth": 1.0,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 1, 2], ["moth", 1, 1], ["dragonfly", 1, 1], ["caterpillar", 1, 1], ["spider", 2, 2], ["leafbug", 2, 1], ["mole", 3, 1], ["weevil", 4, 2]], "start": 250, "fog": 6, "speed": 1.1, "finale": true, "reward": {"plant": "hive"}},
 	# ---- 第 5 章 大王巢穴 ----
-	{"id": "5-1", "ch": 4, "name": "急救甲虫", "sub": "急救甲虫会给周围的害虫回血，优先干掉它！", "waves": 10, "base": 2.0, "growth": 0.95,
-		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 2], ["moth", 0, 1], ["medic", 1, 2], ["ladybug", 1, 2], ["spider", 2, 1], ["weevil", 3, 1]], "start": 250, "reward": {"slot": 1}},
+	{"id": "5-1", "ch": 4, "name": "急救甲虫", "sub": "急救甲虫会给周围的害虫回血，优先干掉它！", "waves": 10, "base": 1.8, "growth": 0.7,
+		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 2], ["moth", 0, 1], ["medic", 1, 2], ["ladybug", 1, 2], ["spider", 2, 1], ["weevil", 3, 1]], "start": 300, "reward": {"slot": 1}},
 	{"id": "5-2", "ch": 4, "name": "切叶蚁大盗", "sub": "只有中间三行，切叶蚁会把植物偷走！", "waves": 9, "base": 1.8, "growth": 0.95,
 		"pool": [["ant", 0, 2], ["beetle", 0, 2], ["thief", 0, 3], ["hopper", 1, 2], ["aphid", 1, 2], ["pillbug", 1, 1], ["medic", 2, 1], ["weevil", 3, 1]], "start": 225, "rows": [1, 2, 3], "speed": 1.15, "reward": {"dew": 25}},
 	{"id": "5-3", "ch": 4, "name": "最后的补给", "sub": "限带 6 种植物，天上也不掉露珠了。", "waves": 10, "base": 1.9, "growth": 0.85,
 		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 1], ["moth", 0, 1], ["dragonfly", 1, 1], ["ladybug", 1, 2], ["leafbug", 1, 1], ["spider", 1, 1], ["mole", 2, 1], ["thief", 2, 1], ["medic", 2, 1], ["weevil", 2, 2]], "start": 400, "no_sky": true, "slots": 6, "reward": {"dew": 25}},
-	{"id": "5-4", "ch": 4, "name": "蝗虫大王", "sub": "最终决战！击败蝗虫大王，保卫花园！", "waves": 10, "base": 2.0, "growth": 1.0,
-		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 2], ["caterpillar", 0, 1], ["moth", 0, 1], ["dragonfly", 1, 1], ["ladybug", 1, 2], ["spider", 1, 1], ["medic", 2, 1], ["leafbug", 2, 1], ["weevil", 2, 2]], "start": 350, "boss": true, "finale": true, "reward": {"endless": true}},
+	{"id": "5-4", "ch": 4, "name": "蝗虫大王", "sub": "最终决战！击败蝗虫大王，保卫花园！", "waves": 10, "base": 1.8, "growth": 0.75,
+		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 2], ["caterpillar", 0, 1], ["moth", 0, 1], ["dragonfly", 1, 1], ["ladybug", 1, 2], ["spider", 1, 1], ["medic", 2, 1], ["leafbug", 2, 1], ["weevil", 2, 2]], "start": 400, "boss": true, "finale": true, "reward": {"endless": true}},
 ]
 
 # 无尽模式：通关最终关后开启，波数无限、越来越难
