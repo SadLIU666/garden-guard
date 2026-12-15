@@ -122,7 +122,7 @@ func surface() -> void:
 	if game != null:
 		game.spawn_fx("dust", position + Vector2(0, 20))
 		game.spawn_fx("leaves", position + Vector2(0, 24), Color(0.55, 0.4, 0.25))
-		G.play("shovel", 0.1, 0.8)
+		G.play("emerge", 0.1)
 
 func trap(dur: float) -> void:
 	trap_t = dur
@@ -231,7 +231,7 @@ func _process(delta: float) -> void:
 		kb_left += 14.0
 		sq = 1.0
 		game.spawn_fx("dust", position + Vector2(-20, 20))
-		G.play("clink", 0.05, 0.7)
+		G.play("pill_bump", 0.05)
 		return
 	if p != null and kind == "thief" and not D.HEAVY_PLANTS.has(p.kind) and p.kind != "chili":
 		eating = true
@@ -250,11 +250,12 @@ func _process(delta: float) -> void:
 			jumped = true
 			hop_y = -18.0
 			game.spawn_fx("spark", position + Vector2(-30, -10), Color(1, 1, 0.7))
-			G.play("clink", 0.1, 0.6)
+			G.play("hit_blunt", 0.1, 0.8)
 		if kind == "hopper" and not jumped and p.kind != "chili":
 			jumped = true
 			jump_t = 0.0
 			jump_from = position.x
+			G.play("hop", 0.1)
 			return
 		eating = true
 		p.take_damage(dps * delta * sf)
@@ -314,6 +315,33 @@ func _king(delta: float) -> void:
 
 
 const FEET := Vector2(0, 40)
+
+# 当前用哪张精灵、绘制缩放（和 _draw 保持一致）
+func spr_key() -> String:
+	if kind == "caterpillar_small":
+		return "caterpillar"
+	if kind == "ladybug" and shield <= 0.0:
+		return "ladybug_noshield"
+	if rolling:
+		return "pillbug_ball"
+	if under:
+		return "mole_mound"
+	return kind
+
+func draw_mul() -> float:
+	return KING_DRAW if kind == "king" else size_mul * (0.86 if kind == "moth" else 1.0)
+
+# 模型上的挂点（世界坐标）：body=身体中心（命中点），mouth=嘴，carry=背上搬运点
+func pt(pname: String, fallback: Vector2 = Vector2(0, -30)) -> Vector2:
+	var p := G.spr_pt(spr_key(), pname, 0, -1, fallback)
+	if p == Vector2.INF:
+		p = fallback
+	var m := draw_mul()
+	var o := Vector2(p.x * m * (-1.0 if leaving else 1.0), p.y * m)
+	return position + FEET + o + Vector2(0, hop_y)
+
+func hit_point() -> Vector2:
+	return pt("body")
 const KING_DRAW := 0.74   # 蝗虫大王缩小一点，避免盖住太多行
 
 func _draw() -> void:
@@ -367,7 +395,7 @@ func _draw() -> void:
 		fr = int(t * (11.0 if kind == "ant" or kind == "caterpillar_small" else 7.0))
 	G.draw_spr(self, key, fr, FEET, 1.0, tint)
 	if carry != "":
-		G.draw_spr(self, carry, 0, Vector2(14, -6), 0.55)
+		G.draw_spr(self, carry, 0, FEET + G.spr_pt("thief", "carry", 0, -1, Vector2(14, -46)), 0.55)
 	if kind == "medic" and heal_anim > 0.0:
 		var k := 1.0 - heal_anim / 0.6
 		draw_arc(Vector2(0, 30), 30.0 + k * 90.0, 0, TAU, 40, Color(0.5, 1.0, 0.6, 0.7 * (1.0 - k)), 4.0)

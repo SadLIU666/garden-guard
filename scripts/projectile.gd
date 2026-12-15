@@ -21,6 +21,9 @@ var life := 6.0
 var trail: Array = []
 var hit_list: Array = []
 var range_left := 99999.0
+# 直线子弹：从发射口出来后平滑落到目标身体的高度（INF = 不调整）
+var aim_y := INF
+var end_y := INF
 
 func _process(delta: float) -> void:
 	t += delta
@@ -34,11 +37,13 @@ func _process(delta: float) -> void:
 			return
 		"needle":
 			position.x += 560.0 * delta
+			if aim_y != INF:
+				position.y = move_toward(position.y, aim_y, 260.0 * delta)
 			for e in game.enemies:
 				if e.row == row and not e.dead and not e.under and not e.high and not hit_list.has(e) and absf(e.position.x - position.x) < 26.0 * maxf(e.size_mul, 0.8):
 					hit_list.append(e)
 					var kn: bool = e.take_damage(dmg, false, "needle")
-					game.hit_fx("needle", position + Vector2(0, 2), dmg, kn)
+					game.hit_fx("needle", Vector2(position.x, e.hit_point().y), dmg, kn)
 			if position.x > 1320.0:
 				queue_free()
 			return
@@ -46,8 +51,11 @@ func _process(delta: float) -> void:
 			var k := clampf(t / flight, 0.0, 1.0)
 			if target != null and is_instance_valid(target) and not target.dead:
 				target_x = target.position.x
+				end_y = target.hit_point().y
+			if end_y == INF:
+				end_y = start.y + 30.0
 			position.x = lerpf(start.x, target_x, k)
-			position.y = lerpf(start.y, start.y + 30.0, k) - sin(k * PI) * 150.0
+			position.y = lerpf(start.y, end_y, k) - sin(k * PI) * 150.0
 			if k >= 1.0:
 				if kind == "cone":
 					game.cone_land(self)
@@ -67,6 +75,8 @@ func _process(delta: float) -> void:
 			return
 	var spd := 300.0 if kind == "bubble" else 430.0
 	position.x += spd * delta
+	if aim_y != INF:
+		position.y = move_toward(position.y, aim_y, (200.0 if kind == "bubble" else 260.0) * delta)
 	range_left -= spd * delta
 	if range_left <= 0.0:
 		game.spawn_fx("pop", position, Color(0.6, 0.85, 1.0))
@@ -78,7 +88,7 @@ func _process(delta: float) -> void:
 			game.bubble_hit(self, e)
 		else:
 			var heavy: bool = e.take_damage(dmg, kind == "ice", kind)
-			game.hit_fx(kind if kind == "ice" or kind == "spore" else "seed", position, dmg, heavy)
+			game.hit_fx(kind if kind == "ice" or kind == "spore" else "seed", Vector2(position.x, e.hit_point().y), dmg, heavy)
 		queue_free()
 	elif position.x > 1320.0:
 		queue_free()
@@ -87,7 +97,7 @@ func _process(delta: float) -> void:
 func _spine(delta: float) -> void:
 	life -= delta
 	if target != null and is_instance_valid(target) and not target.dead:
-		var tp: Vector2 = target.position + Vector2(0, target.hop_y + 4.0)
+		var tp: Vector2 = target.hit_point()
 		var want: Vector2 = (tp - position).normalized() * 560.0
 		vel = vel.lerp(want, minf(1.0, delta * 9.0))
 		if position.distance_to(tp) < 28.0:
@@ -105,7 +115,7 @@ func _bee(delta: float) -> void:
 		target = game.bee_target(position)
 	var want := Vector2(1, 0) * 220.0
 	if target != null:
-		var tp: Vector2 = target.position + Vector2(0, -10.0 + target.hop_y)
+		var tp: Vector2 = target.hit_point()
 		want = (tp - position).normalized() * 300.0
 		if position.distance_to(tp) < 24.0:
 			var heavy: bool = target.take_damage(dmg, false, "bee")

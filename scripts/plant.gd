@@ -97,7 +97,8 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				timer = D.DEW_RATE
 				recoil = 1.0
-				game.spawn_dew(position + Vector2(randf_range(-20, 20), -30), D.DEW_VALUE, false)
+				game.spawn_dew(muzzle() + Vector2(randf_range(-6, 6), -4), D.DEW_VALUE, false)
+				G.play("dew_make", 0.3)
 		"burr", "frost":
 			timer -= delta * rate
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
@@ -149,7 +150,7 @@ func _process(delta: float) -> void:
 				if arm_t <= 0.0:
 					armed = true
 					sq = 1.0
-					G.play("pop", 0.05, 0.7)
+					G.play("berry_arm", 0.05)
 					game.spawn_fx("dust", position + Vector2(0, 20))
 			elif game.berry_check(self):
 				game.berry_pop(self)
@@ -172,6 +173,8 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				timer = 0.5
 				if game.mint_aura(self):
+					if pulse <= 0.0:
+						G.play("mint", 1.5)
 					pulse = maxf(pulse, 0.25)
 		"aloe":
 			timer -= delta * rate
@@ -201,7 +204,8 @@ func _process(delta: float) -> void:
 				timer = D.TWIN_RATE
 				recoil = 1.0
 				for i in 2:
-					game.spawn_dew(position + Vector2(-18.0 + 36.0 * float(i), -34), D.DEW_VALUE, false)
+					game.spawn_dew(muzzle() + Vector2(-16.0 + 32.0 * float(i), -4), D.DEW_VALUE, false)
+				G.play("dew_make", 0.3)
 		"cone":
 			timer -= delta * rate
 			if timer <= 0.0:
@@ -243,8 +247,17 @@ const HEAD := {"dew": Vector2(0, -12), "burr": Vector2(4, -20), "shell": Vector2
 const MUZZLE := {"burr": Vector2(32, -22), "frost": Vector2(26, -26), "bubble": Vector2(30, 2), "puff": Vector2(14, -34),
 	"thistle": Vector2(4, -36), "reed": Vector2(40, -26), "glow": Vector2(16, -8), "cone": Vector2(-10, -40)}
 
+# 发射口：取 3D 模型上对应部件（炮口/嘴/铃铛/蜂巢口/花心……）在“发射帧”(攻击帧 1) 的投影位置
 func muzzle() -> Vector2:
+	var p := G.spr_pt(kind, "muzzle", 0, 1)
+	if p != Vector2.INF:
+		return position + FEET + p
 	return position + MUZZLE.get(kind, Vector2(28, -12))
+
+# 身体中心（蜘蛛网、治疗特效的落点）
+func body_pos() -> Vector2:
+	var p := G.spr_pt(kind, "body", 0, -1, Vector2(0, -40))
+	return position + FEET + p
 
 func head_pos() -> Vector2:
 	return position + HEAD.get(kind, Vector2(0, -10))
@@ -343,12 +356,12 @@ func _draw() -> void:
 			if not icon:
 				var br := 3.0 + charge * 9.0 - recoil * 8.0
 				if br > 2.0:
-					var mp: Vector2 = MUZZLE["bubble"] + Vector2(-6, 0)
+					var mp: Vector2 = muzzle() - position
 					draw_circle(mp, br, Color(0.7, 0.9, 1.0, 0.45))
 					draw_arc(mp, br, 0, TAU, 16, Color(0.9, 0.97, 1.0, 0.9), 1.5)
 		"vine":
 			if lash_t >= 0.0 and not icon:
-				_draw_lash(h + Vector2(24, 0))
+				_draw_lash(muzzle() - position)
 		"berry":
 			if armed and not icon:
 				var gl := 0.5 + 0.5 * sin(t * 6.0)

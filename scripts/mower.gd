@@ -16,7 +16,7 @@ func trigger() -> void:
 	G.play("mower")
 	if game != null:
 		game.add_shake(0.3, 7.0)
-		game.spawn_fx("splash", position + Vector2(20, 0))
+		game.spawn_fx("splash", position + Vector2(41, -12))
 	G.hitstop(0.05)
 
 func _process(delta: float) -> void:
@@ -38,7 +38,7 @@ func _draw() -> void:
 	G.draw_spr(self, "cart", 0, Vector2.ZERO, 1.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if running:
-		var nz := Vector2(36, -12 + b)
+		var nz := Vector2(41, -12 + b)   # 喷嘴（模型上的出水口）
 		for i in 12:
 			var k := fmod(t * 3.0 + float(i) * 0.083, 1.0)
 			var p := nz + Vector2(k * 80.0, sin(float(i) * 3.0) * 10.0 * k + k * k * 34.0)

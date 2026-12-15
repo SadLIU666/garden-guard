@@ -5,6 +5,21 @@ from PIL import Image
 SRC = "/workspace/garden-guard-3d/game_assets/sprites"
 OUT = "/workspace/garden-guard/scripts/art_meta.gd"
 d = json.load(open(os.path.join(SRC, "sprites.json")))
+# emit.json：由 garden-guard-3d/scripts/gg_emit.py 从 3D 模型投影得到的每帧挂点（发射口/身体中心/头顶），精灵像素坐标
+E = json.load(open(os.path.join(SRC, "emit.json"))) if os.path.exists(os.path.join(SRC, "emit.json")) else {}
+E["ladybug_noshield"] = E.get("ladybug", {})
+def pts_of(k):
+    e = E.get(k)
+    if not e: return "{}"
+    out = []
+    for nm in e["frames"][0]:
+        if nm == "top":
+            out.append('"top": [%s]' % ", ".join("%.1f" % f["top"] for f in e["frames"]))
+            continue
+        out.append('"%s": [%s]' % (nm, ", ".join("Vector2(%.1f, %.1f)" % tuple(f[nm]) for f in e["frames"] if nm in f)))
+        if e["atk"]:
+            out.append('"%s_atk": [%s]' % (nm, ", ".join("Vector2(%.1f, %.1f)" % tuple(f[nm]) for f in e["atk"] if nm in f)))
+    return "{" + ", ".join(out) + "}"
 lines = ["extends RefCounted",
          "# 由 garden-guard-3d/scripts/gg_game_assets.py 渲染的 3D 精灵信息（自动生成）",
          "# body_w: 不透明部分宽度；bbox: 不透明部分的外框（精灵像素）",
@@ -16,8 +31,8 @@ for k, v in d.items():
     w = bb[2] - bb[0]; h = bb[3] - bb[1]
     fr = ", ".join('"%s"' % f for f in v["frames"])
     at = ", ".join('"%s"' % f for f in v["atk"])
-    lines.append('\t"%s": {"frames": [%s], "atk": [%s], "anchor": Vector2(%.1f, %.1f), "size": Vector2(%d, %d), "body_w": %d, "bbox": Rect2(%d, %d, %d, %d)},' % (
-        k, fr, at, v["anchor"][0], v["anchor"][1], v["size"][0], v["size"][1], w, bb[0], bb[1], w, h))
+    lines.append('\t"%s": {"frames": [%s], "atk": [%s], "anchor": Vector2(%.1f, %.1f), "size": Vector2(%d, %d), "body_w": %d, "bbox": Rect2(%d, %d, %d, %d), "pts": %s},' % (
+        k, fr, at, v["anchor"][0], v["anchor"][1], v["size"][0], v["size"][1], w, bb[0], bb[1], w, h, pts_of(k)))
 lines.append("}")
 lines.append('const BGS := ["level1_morning", "level2_afternoon", "level3_dusk", "level4_greenhouse", "level5_boss"]')
 open(OUT, "w").write("\n".join(lines) + "\n")

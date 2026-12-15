@@ -460,7 +460,7 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 		_show_banner("蝗虫大王驾到！", Color(1, 0.8, 0.2), 2.0)
 
 func boss_summon(b) -> void:
-	G.play("alarm", 1.0)
+	G.play("boss_summon", 1.0)
 	for i in 3:
 		var r := random_row()
 		spawn_enemy("ant", r, minf(b.position.x + 60.0, LAWN_X + CW * COLS + 40.0))
@@ -486,6 +486,11 @@ func _process(delta: float) -> void:
 		_fx_demo(delta)
 	queue_redraw()
 	dews = dews.filter(func(d): return is_instance_valid(d))
+	if G.auto_dew and tut == null:
+		for d in dews:
+			if d.can_auto():
+				d.collect(DEW_POS)
+				G.play("collect", 0.08)
 	base_off = G.off()
 	if ui != null:
 		ui.position = base_off
@@ -601,6 +606,19 @@ func first_enemy_ahead(r: int, x: float, skip_trapped: bool = false):
 				best = e
 	return best
 
+const SHOOT_SND := {"seed": "shoot_seed", "ice": "shoot_ice", "spore": "shoot_spore", "needle": "shoot_needle", "bubble": "shoot_bubble"}
+
+# 直线子弹的瞄准高度：这一行前方最近害虫的身体中心；没有害虫就用这一行害虫身体的平均高度
+func row_aim_y(r: int, x: float, skip_trapped: bool = false) -> float:
+	var best = null
+	for e in enemies:
+		if e.row == r and not e.dead and not e.under and not e.high and e.position.x > x - 10.0 and (not skip_trapped or e.trap_t <= 0.0):
+			if best == null or e.position.x < best.position.x:
+				best = e
+	if best != null:
+		return best.hit_point().y
+	return LAWN_Y + CH * (float(r) + 0.5) - 20.0
+
 func enemy_hit_at(r: int, x: float, skip_trapped: bool = false):
 	var best = null
 	for e in enemies:
@@ -692,6 +710,7 @@ func shoot(p, kind: String, dmg_override: float = -1.0) -> void:
 	if kind == "spore":
 		b.range_left = CW * D.GLOW_RANGE + 20.0
 	b.position = p.muzzle()
+	b.aim_y = row_aim_y(p.row, b.position.x, kind == "bubble")
 	b.z_index = p.row * 10 + 6
 	world.add_child(b)
 	var mc := Color(0.85, 0.55, 0.95)
@@ -702,7 +721,7 @@ func shoot(p, kind: String, dmg_override: float = -1.0) -> void:
 	elif kind == "needle":
 		mc = Color(1, 1, 0.85)
 	spawn_fx("muzzle", b.position, mc)
-	G.play("bubble" if kind == "bubble" else "shoot", 0.06, 0.8 if kind == "needle" else (1.25 if kind == "spore" else 1.0))
+	G.play(SHOOT_SND.get(kind, "shoot_seed"), 0.06, 1.15 if p.kind == "thistle" else 1.0)
 
 func lob(p, tgt, kind: String = "puff") -> void:
 	var b = ProjS.new()
@@ -717,7 +736,7 @@ func lob(p, tgt, kind: String = "puff") -> void:
 	b.flight = 1.0
 	b.z_index = p.row * 10 + 8
 	world.add_child(b)
-	G.play("pop", 0.06)
+	G.play("lob", 0.06, 1.15 if kind == "puff" else 0.9)
 
 func puff_land(b) -> void:
 	var e = enemy_hit_at(b.row, b.position.x)
@@ -745,7 +764,7 @@ func explode(p) -> void:
 		G.unlock_ach("chili_5")
 	spawn_fx("boom", p.position)
 	G.play("boom")
-	G.play("fire", 0.05)
+	G.play("hit_fire", 0.05)
 	add_shake(0.45, 10.0)
 	G.hitstop(0.08)
 	remove_plant(p)
@@ -766,26 +785,26 @@ func add_shake(dur: float, amp: float) -> void:
 
 # ---------------- 打击特效 ----------------
 const HIT_STYLE := {
-	"seed": ["pop", Color(0.85, 0.55, 0.95), "hit"],
-	"ice": ["ice", Color(0.7, 0.95, 1.0), "ice"],
-	"bee": ["pop", Color(1.0, 0.85, 0.3), "hit"],
-	"puff": ["pop", Color(1, 1, 0.95), "hit"],
-	"lightning": ["spark", Color(0.7, 0.9, 1.0), ""],
+	"seed": ["pop", Color(0.85, 0.55, 0.95), "hit_thorn"],
+	"ice": ["ice", Color(0.7, 0.95, 1.0), "hit_ice"],
+	"bee": ["pop", Color(1.0, 0.85, 0.3), "hit_sting"],
+	"puff": ["pop", Color(1, 1, 0.95), "hit_soft"],
+	"lightning": ["spark", Color(0.7, 0.9, 1.0), "hit_elec"],
 	"lash": ["lash", Color(0.75, 1.0, 0.5), ""],
-	"fire": ["fire", Color(1.0, 0.6, 0.2), ""],
-	"splash": ["splash", Color(0.7, 0.9, 1.0), "bubble_pop"],
-	"needle": ["spark", Color(1.0, 0.95, 0.7), "hit"],
-	"spine": ["pop", Color(0.9, 0.6, 1.0), "hit"],
-	"spore": ["pop", Color(0.6, 0.85, 1.0), "hit"],
-	"cone": ["dust", Color(0.75, 0.55, 0.3), "hit"],
-	"quake": ["dust", Color(0.8, 0.65, 0.45), ""],
+	"fire": ["fire", Color(1.0, 0.6, 0.2), "hit_fire"],
+	"splash": ["splash", Color(0.7, 0.9, 1.0), "hit_water"],
+	"needle": ["spark", Color(1.0, 0.95, 0.7), "hit_pierce"],
+	"spine": ["pop", Color(0.9, 0.6, 1.0), "hit_thorn"],
+	"spore": ["pop", Color(0.6, 0.85, 1.0), "hit_soft"],
+	"cone": ["dust", Color(0.75, 0.55, 0.3), "hit_blunt"],
+	"quake": ["dust", Color(0.8, 0.65, 0.45), "hit_blunt"],
 }
 
 func hit_fx(dtype: String, pos: Vector2, dmg: float, killed: bool = false) -> void:
 	var st: Array = HIT_STYLE.get(dtype, HIT_STYLE["seed"])
 	spawn_fx(st[0], pos, st[1])
 	if st[2] != "":
-		G.play(st[2], 0.04, 1.3 if dtype == "bee" else 1.0)
+		G.play(st[2], 0.04)
 	if dmg >= 1.0 and G.dmg_nums:
 		var n = spawn_fx("num", pos + Vector2(randf_range(-10, 10), -24), Color(1, 1, 1) if dtype == "seed" or dtype == "puff" else Color(st[1]).lightened(0.3))
 		n.text = str(int(round(dmg)))
@@ -805,16 +824,16 @@ func shield_break(e) -> void:
 func vine_lash(p) -> void:
 	G.play("lash", 0.05)
 	var reach := CW * D.VINE_RANGE + 30.0
-	var wf = spawn_fx("whip", p.position + Vector2(6, -34))
+	var wf = spawn_fx("whip", p.muzzle())
 	wf.amount = reach / 90.0
 	var hit_any := false
 	for e in enemies.duplicate():
 		if e.row == p.row and not e.dead and not e.under and not e.high and e.position.x > p.position.x - 20.0 and e.position.x < p.position.x + reach:
 			var k: bool = e.take_damage(D.VINE_DMG, false, "lash", D.VINE_KB)
-			hit_fx("lash", e.position + Vector2(-10, 4 + e.hop_y), D.VINE_DMG, k)
+			hit_fx("lash", e.hit_point() + Vector2(-8, 0), D.VINE_DMG, k)
 			hit_any = true
 	if hit_any:
-		G.play("hit", 0.03, 0.8)
+		G.play("hit_whip", 0.03)
 
 # 雷铃花：连锁闪电，最多跳 3 只
 func chain_lightning(p, first) -> void:
@@ -834,9 +853,9 @@ func chain_lightning(p, first) -> void:
 			break
 		chain.append(nxt)
 		cur = nxt
-	var pts := PackedVector2Array([p.head_pos()])
+	var pts := PackedVector2Array([p.muzzle()])
 	for e in chain:
-		pts.append(e.position + Vector2(0, 8 + e.hop_y))
+		pts.append(e.hit_point())
 	var bolt = spawn_fx("bolt", Vector2.ZERO)
 	bolt.pts = pts
 	bolt._jag()
@@ -851,29 +870,29 @@ func chain_lightning(p, first) -> void:
 func bubble_hit(b, e) -> void:
 	if e.blocks("bubble"):
 		e.hit_shield(b.dmg)
-		spawn_fx("splash", b.position)
+		spawn_fx("splash", Vector2(b.position.x, e.hit_point().y))
 		G.play("bubble_pop", 0.04)
 		return
 	var k: bool = e.take_damage(b.dmg, false, "bubble")
 	if not k and e.kind != "king":
 		e.trap(D.BUBBLE_TRAP)
 		G.play("trap", 0.05)
-	hit_fx("splash", b.position, b.dmg, k)
+	hit_fx("splash", Vector2(b.position.x, e.hit_point().y), b.dmg, k)
 
 func trap_end(e) -> void:
-	spawn_fx("splash", e.position + Vector2(0, e.hop_y + 10))
+	spawn_fx("splash", e.hit_point())
 	G.play("bubble_pop", 0.04, 0.8)
 
 # 蜂巢树：放出追踪蜜蜂
 func release_bees(p) -> void:
-	G.play("bee", 0.1)
+	G.play("bees", 0.1)
 	for i in D.HIVE_BEES:
 		var b = ProjS.new()
 		b.kind = "bee"
 		b.game = self
 		b.row = p.row
 		b.dmg = D.BEE_DMG
-		b.position = p.head_pos() + Vector2(10, 4)
+		b.position = p.muzzle() + Vector2(randf_range(-4, 4), randf_range(-3, 3))
 		b.vel = Vector2(randf_range(40, 160), randf_range(-220, -120)).rotated(float(i) * 0.6 - 0.3)
 		b.z_index = 290
 		world.add_child(b)
@@ -881,7 +900,7 @@ func release_bees(p) -> void:
 # ---------------- 第三批植物 / 害虫 ----------------
 func _umbrella_block(e, pos: Vector2) -> void:
 	spawn_fx("leaves", pos + Vector2(0, -10), Color(0.45, 0.8, 0.35))
-	G.play("clink", 0.05, 1.2)
+	G.play("umbrella", 0.05)
 	e.sq = 0.6
 
 # 天蓟：同一行前方的空中目标（蜻蜓、飞行中的夜蛾）
@@ -906,7 +925,7 @@ func shoot_spine(p, tgt) -> void:
 	b.z_index = 295
 	world.add_child(b)
 	spawn_fx("muzzle", b.position, Color(0.9, 0.6, 1.0))
-	G.play("shoot", 0.06, 1.4)
+	G.play("shoot_spine", 0.06)
 
 # 爆浆莓：有害虫踩上来了吗（地下的也算，空中的不算）
 func berry_check(p) -> bool:
@@ -924,7 +943,7 @@ func berry_pop(p) -> void:
 			e.take_damage(D.BERRY_DMG, false, "fire", 20.0)
 	spawn_fx("boom", p.position + Vector2(0, 16), Color(0.9, 0.25, 0.5))
 	spawn_fx("splash", p.position + Vector2(0, 20), Color(0.95, 0.35, 0.6))
-	G.play("boom", 0.05, 1.2)
+	G.play("boom_small", 0.05)
 	add_shake(0.3, 7.0)
 	berry_popping = false
 	remove_plant(p)
@@ -950,10 +969,11 @@ func aloe_heal(p) -> bool:
 			var q = grid[r][c]
 			if q != null and q.kind != "chili" and q.hp < q.max_hp:
 				q.hp = minf(q.max_hp, q.hp + D.ALOE_HEAL)
-				spawn_fx("sparkle", q.position + Vector2(0, -10), Color(0.5, 1.0, 0.55))
+				spawn_fx("sparkle", q.body_pos(), Color(0.5, 1.0, 0.55))
 				any = true
 	if any:
-		G.play("collect", 0.2, 1.4)
+		spawn_fx("sparkle", p.muzzle(), Color(0.6, 1.0, 0.6))
+		G.play("heal", 0.2)
 	return any
 
 func _thump_hits(p, e) -> bool:
@@ -971,9 +991,9 @@ func thump(p) -> void:
 		if _thump_hits(p, e):
 			e.surface()
 			var k: bool = e.take_damage(D.THUMP_DMG, false, "quake", 10.0)
-			hit_fx("quake", e.position + Vector2(0, 20), D.THUMP_DMG, k)
+			hit_fx("quake", e.pt("body") + Vector2(0, 10), D.THUMP_DMG, k)
 	spawn_fx("ring", p.position + Vector2(40, 36), Color(0.85, 0.7, 0.45))
-	G.play("stomp", 0.1, 1.5)
+	G.play("stomp", 0.1)
 	add_shake(0.12, 3.0)
 
 # 松果炮：砸中目标，再溅射同一行附近的害虫（叶伞椿象全部挡住）
@@ -989,27 +1009,27 @@ func cone_land(b) -> void:
 		_umbrella_block(e, b.position)
 	elif e != null:
 		var k: bool = e.take_damage(b.dmg, false, "cone", 8.0)
-		hit_fx("cone", b.position, b.dmg, k)
+		hit_fx("cone", e.hit_point(), b.dmg, k)
 	else:
-		G.play("hit", 0.05, 0.7)
+		G.play("hit_blunt", 0.05)
 	var cx: float = b.position.x if e == null else e.position.x
 	for c in enemies.duplicate():
 		if c != e and c.row == b.row and not c.dead and not c.under and not c.high and c.kind != "leafbug" and absf(c.position.x - cx) < D.CONE_SPLASH_R:
 			var k2: bool = c.take_damage(D.CONE_SPLASH, false, "cone")
-			hit_fx("cone", c.position, D.CONE_SPLASH, k2)
+			hit_fx("cone", c.hit_point(), D.CONE_SPLASH, k2)
 
 # 急救甲虫：给附近的害虫回血
 func medic_heal(m) -> void:
 	for e in enemies:
 		if not e.dead and e.hp < e.max_hp and e.position.distance_to(m.position) < D.MEDIC_RANGE:
 			e.hp = minf(e.max_hp, e.hp + D.MEDIC_HEAL)
-			spawn_fx("sparkle", e.position + Vector2(0, e.hop_y), Color(0.5, 1.0, 0.6))
-	G.play("collect", 0.3, 0.7)
+			spawn_fx("sparkle", e.hit_point(), Color(0.5, 1.0, 0.6))
+	G.play("medic", 0.3)
 
 # 切叶蚁偷走植物
 func steal_plant(e, p) -> void:
 	spawn_fx("leaves", p.position)
-	G.play("shovel", 0.1, 1.3)
+	G.play("steal", 0.1)
 	_say("切叶蚁偷走了" + str(D.PLANTS[p.kind]["name"]) + "！")
 	plants_lost += 1
 	remove_plant(p)
@@ -1025,25 +1045,25 @@ func spit_web(s, p) -> void:
 	b.kind = "web"
 	b.game = self
 	b.row = s.row
-	b.start = s.position + Vector2(-26, 22)
+	b.start = s.pt("mouth", Vector2(-26, -18))
 	b.position = b.start
 	b.target = p
-	b.target_pos = p.position
+	b.target_pos = p.body_pos()
 	b.flight = 0.55
 	b.z_index = 295
 	world.add_child(b)
-	G.play("web", 0.05)
+	G.play("web_spit", 0.05)
 
 func web_land(b) -> void:
 	spawn_fx("web", b.target_pos)
 	if b.target != null and is_instance_valid(b.target) and grid[b.target.row][b.target.col] == b.target:
 		b.target.web(D.WEB_TIME)
-		G.play("web", 0.05, 0.7)
+		G.play("web_land", 0.05)
 
 # 蝗虫大王踩地
 func boss_stomp(b) -> void:
 	spawn_fx("ring", b.position + Vector2(0, 40))
-	G.play("stomp")
+	G.play("boss_stomp")
 	add_shake(0.35, 9.0)
 	G.hitstop(0.05)
 
@@ -1091,9 +1111,9 @@ func spawn_dew(pos: Vector2, value: int, from_sky: bool) -> void:
 		d.falling = true
 		d.fall_to = randf_range(LAWN_Y + 60, LAWN_Y + CH * ROWS - 40)
 	else:
-		d.position = pos
-		var tw := d.create_tween()
-		tw.tween_property(d, "position", pos + Vector2(randf_range(-30, 30), 40), 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		# 从花里弹出来，落在花前的地上
+		d.pop_out(pos, pos + Vector2(randf_range(-34, 34), randf_range(40, 54)))
+		spawn_fx("sparkle", pos, Color(0.7, 0.95, 1.0))
 	world.add_child(d)
 	dews.append(d)
 
@@ -1126,7 +1146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var d = dews[i]
 		if not d.collected and pos.distance_to(d.position + Vector2(0, -6)) < (56.0 if G.is_touch() else 40.0):
 			d.collect(DEW_POS)
-			spawn_fx("sparkle", d.position)
+			spawn_fx("sparkle", d.position, Color(0.7, 0.95, 1.0))
 			G.play("collect")
 			if tut != null:
 				tut.on_event("dew")
@@ -1163,7 +1183,7 @@ func _click_card(id: String) -> void:
 		_say("露珠不够！")
 	else:
 		selected = id
-		G.play("click")
+		G.play("card")
 		if tut != null:
 			tut.on_event("card_" + id)
 

@@ -28,6 +28,12 @@ var loadout: Array = []      # 上次带的植物
 var args := PackedStringArray()
 var sounds := {}
 var players: Array = []
+const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock"]
+# 旧名字 → 新音效（兼容）
+const SFX_ALIAS := {"shoot": "shoot_seed", "hit": "hit_thorn", "ice": "hit_ice", "fire": "hit_fire", "bubble": "shoot_bubble", "bee": "bees", "web": "web_spit"}
+# 每个音效的音量微调（dB）：频繁的命中/发射声更轻，大事件更响
+const SFX_VOL := {"shoot_seed": -7.0, "shoot_ice": -6.0, "shoot_spore": -7.0, "shoot_needle": -7.0, "shoot_bubble": -6.0, "shoot_spine": -7.0, "lob": -5.0, "lash": -4.0, "zap": -4.0, "bees": -6.0, "chili_fuse": -5.0, "boom": 0.0, "boom_small": -2.0, "berry_arm": -5.0, "stomp": -2.0, "heal": -5.0, "mint": -8.0, "dew_make": -6.0, "collect": -3.0, "plant": -2.0, "shovel": -3.0, "mower": -1.0, "wilt": -5.0, "hit_thorn": -9.0, "hit_ice": -8.0, "hit_fire": -7.0, "hit_elec": -8.0, "hit_water": -8.0, "hit_blunt": -6.0, "hit_whip": -7.0, "hit_sting": -9.0, "hit_soft": -9.0, "hit_pierce": -8.0, "chomp": -9.0, "die": -5.0, "die_big": -3.0, "split": -5.0, "clink": -6.0, "shield_break": -3.0, "umbrella": -5.0, "web_spit": -5.0, "web_land": -5.0, "trap": -4.0, "bubble_pop": -6.0, "pill_roll": -5.0, "pill_bump": -5.0, "hop": -6.0, "flutter": -8.0, "dragonfly": -8.0, "medic": -6.0, "steal": -4.0, "burrow": -5.0, "emerge": -4.0, "boss_stomp": 0.0, "boss_summon": -2.0, "click": -6.0, "pop": -5.0, "card": -6.0, "alarm": -2.0, "win": -1.0, "lose": -2.0, "unlock": -3.0}
+const SFX_MAX_VOICES := 3
 var sfx_on := true
 var volume := 0.8
 var seen_plants: Array = []
@@ -37,11 +43,12 @@ var _hs_last := -10.0
 var _last_play := {}
 var dev := false             # 调试版才接受命令行测试参数
 # 设置
-var music_vol := 0.6
+var music_vol := 0.5
 var fullscreen := false
 var vsync := true
 var shake_on := true
 var dmg_nums := true
+var auto_dew := false   # 自动收集露珠
 var tips_on := true
 var win_size := 0
 # 教学 / 长期内容
@@ -74,7 +81,7 @@ func _load_art() -> void:
 		var atk: Array = []
 		for f in m["atk"]:
 			atk.append(load("res://art/sprites/" + str(f)))
-		spr[k] = {"tex": texs, "atk": atk, "anchor": m["anchor"], "size": m["size"], "body_w": float(m["body_w"]), "bbox": m["bbox"]}
+		spr[k] = {"tex": texs, "atk": atk, "anchor": m["anchor"], "size": m["size"], "body_w": float(m["body_w"]), "bbox": m["bbox"], "pts": m.get("pts", {})}
 	for n in ART.BGS:
 		bg_tex.append(load("res://art/bg/%s.png" % n))
 	title_tex = load("res://art/title.png")
@@ -88,6 +95,23 @@ func spr_width(key: String) -> float:
 	if not spr.has(key):
 		return 60.0
 	return float(spr[key]["body_w"]) * SPR_SCALE
+
+# 角色挂点（由 3D 模型逐帧投影得到：发射口 muzzle、身体中心 body、搬运点 carry……）
+# 返回相对“脚下接地点”的偏移（已乘精灵缩放）；atk >= 0 时取攻击帧；没有数据时返回 fallback
+func spr_pt(key: String, pname: String, frame: int = 0, atk: int = -1, fallback: Vector2 = Vector2.INF) -> Vector2:
+	if not spr.has(key):
+		return fallback
+	var pts: Dictionary = spr[key]["pts"]
+	var arr: Array = []
+	if atk >= 0 and pts.has(pname + "_atk"):
+		arr = pts[pname + "_atk"]
+		frame = atk
+	elif pts.has(pname):
+		arr = pts[pname]
+	if arr.is_empty():
+		return fallback
+	var p: Vector2 = arr[posmod(frame, arr.size())]
+	return (p - (spr[key]["anchor"] as Vector2)) * SPR_SCALE
 
 # 把角色精灵画在 feet（脚下接地点）位置；atk >= 0 时画攻击帧
 func draw_spr(ci: CanvasItem, key: String, frame: int, feet: Vector2, s: float = 1.0, mod: Color = Color.WHITE, atk: int = -1) -> void:
@@ -252,11 +276,12 @@ func load_save() -> void:
 		return
 	sfx_on = bool(cf.get_value("settings", "sfx", true))
 	volume = clampf(float(cf.get_value("settings", "volume", 0.8)), 0.0, 1.0)
-	music_vol = clampf(float(cf.get_value("settings", "music", 0.6)), 0.0, 1.0)
+	music_vol = clampf(float(cf.get_value("settings", "music", 0.5)), 0.0, 1.0)
 	fullscreen = bool(cf.get_value("settings", "fullscreen", false))
 	vsync = bool(cf.get_value("settings", "vsync", true))
 	shake_on = bool(cf.get_value("settings", "shake", true))
 	dmg_nums = bool(cf.get_value("settings", "dmg_nums", true))
+	auto_dew = bool(cf.get_value("settings", "auto_dew", false))
 	tips_on = bool(cf.get_value("settings", "tips", true))
 	win_size = int(cf.get_value("settings", "win_size", 0))
 	tut_done = bool(cf.get_value("extra", "tut_done", false))
@@ -387,6 +412,7 @@ func save_game() -> void:
 	cf.set_value("settings", "vsync", vsync)
 	cf.set_value("settings", "shake", shake_on)
 	cf.set_value("settings", "dmg_nums", dmg_nums)
+	cf.set_value("settings", "auto_dew", auto_dew)
 	cf.set_value("settings", "tips", tips_on)
 	cf.set_value("settings", "win_size", win_size)
 	cf.set_value("extra", "tut_done", tut_done)
@@ -550,11 +576,14 @@ func _build_sounds() -> void:
 	sounds["win"] = _wav(_concat([_tone(523, 523, 0.14, 0.4), _tone(659, 659, 0.14, 0.4), _tone(784, 784, 0.14, 0.4), _tone(1046, 1046, 0.4, 0.4)]))
 	sounds["lose"] = _wav(_concat([_tone(392, 380, 0.25, 0.4, 0.0, true), _tone(330, 320, 0.25, 0.4, 0.0, true), _tone(262, 200, 0.6, 0.4, 0.0, true)]))
 	sounds["pop"] = _wav(_tone(400, 900, 0.08, 0.3))
-	# tools/make_sfx.py 用 numpy 合成的原创音效（覆盖同名的简易音效）
-	for n in ["shoot", "hit", "ice", "boom", "fire", "zap", "bubble", "trap", "bubble_pop", "bee", "lash", "die", "die_big", "plant", "collect", "mower", "stomp", "clink", "shield_break", "web", "split", "flutter", "wilt", "unlock"]:
+	# tools/make_sfx2.py 生成的柔和音效（FluidR3_GM 乐器单音 + 原创拟音合成），覆盖同名简易音效
+	for n in SFX_NAMES:
 		var path := "res://sfx/%s.wav" % n
 		if ResourceLoader.exists(path):
 			sounds[n] = load(path)
+	for k in SFX_ALIAS:
+		if sounds.has(SFX_ALIAS[k]):
+			sounds[k] = sounds[SFX_ALIAS[k]]
 
 func _setup_buses() -> void:
 	for bn in ["SFX", "Music"]:
@@ -817,14 +846,25 @@ func set_base_time_scale(s: float) -> void:
 func play(snd: String, min_gap: float = 0.03, pitch: float = 1.0) -> void:
 	if not sfx_on or not sounds.has(snd):
 		return
+	var key: String = SFX_ALIAS.get(snd, snd)
 	var now := Time.get_ticks_msec() / 1000.0
-	if now - float(_last_play.get(snd, -10.0)) < min_gap:
+	if now - float(_last_play.get(key, -10.0)) < min_gap:
 		return
-	_last_play[snd] = now
+	# 同一个音效最多同时 3 个声部，避免大量命中叠成噪音
+	var same := 0
+	var free: AudioStreamPlayer = null
 	for p in players:
 		var pl: AudioStreamPlayer = p
-		if not pl.playing:
-			pl.stream = sounds[snd]
-			pl.pitch_scale = pitch * randf_range(0.94, 1.06)
-			pl.play()
-			return
+		if pl.playing:
+			if pl.get_meta("snd", "") == key:
+				same += 1
+		elif free == null:
+			free = pl
+	if same >= SFX_MAX_VOICES or free == null:
+		return
+	_last_play[key] = now
+	free.stream = sounds[snd]
+	free.set_meta("snd", key)
+	free.pitch_scale = pitch * randf_range(0.95, 1.05)
+	free.volume_db = -6.0 + float(SFX_VOL.get(key, -4.0)) + randf_range(-1.2, 0.6)
+	free.play()

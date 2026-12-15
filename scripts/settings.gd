@@ -64,6 +64,7 @@ func _ready() -> void:
 			G.apply_display())
 	_toggle(grid, "屏幕震动", G.shake_on, func(on): G.shake_on = on)
 	_toggle(grid, "伤害数字", G.dmg_nums, func(on): G.dmg_nums = on)
+	_toggle(grid, "自动收集露珠", G.auto_dew, func(on): G.auto_dew = on)
 	_toggle(grid, "新角色提示", G.tips_on, func(on): G.tips_on = on)
 	_choice(grid, "语言", ["中文"], 0, func(_i): pass)
 	var hb := HBoxContainer.new()
