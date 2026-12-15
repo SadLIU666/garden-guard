@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/reed_atk0.png-4dc6b79d73da0a987fb1718f018e364
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

@@ -136,7 +136,7 @@ func _draw() -> void:
 	var sz := 300.0 * maxf(0.05, pop)
 	var bob := sin(t * 2.2) * 6.0
 	var rc := Rect2(C - Vector2(sz * 0.5, sz * 0.5 + 10.0 - bob), Vector2(sz, sz))
-	draw_icon(self, reward, rc, t * 1.4)
+	draw_icon(self, reward, rc, t * G.ANIM_FPS)
 	# 闪光
 	for i in 14:
 		var ang := t * (0.6 + float(i % 3) * 0.2) + float(i) * 0.9

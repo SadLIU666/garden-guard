@@ -253,7 +253,7 @@ class PCard extends Control:
 		gs.bg_color = Color(0.66, 0.84, 0.5)
 		gs.set_corner_radius_all(9)
 		draw_style_box(gs, area)
-		var ph: float = owner_ui.t * 1.6 if hover and owner_ui != null else 0.0
+		var ph: float = owner_ui.t * G.ANIM_FPS if hover and owner_ui != null else 0.0
 		G.draw_spr_fit(self, id, area.grow(-4), ph, Color(0.55, 0.55, 0.55, 0.8) if on else Color.WHITE)
 		var pd: Dictionary = D.PLANTS[id]
 		var nm := str(pd["name"])

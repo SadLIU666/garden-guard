@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/proj_dew.png-1cd4cd00c2f28dc458322082826738af
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

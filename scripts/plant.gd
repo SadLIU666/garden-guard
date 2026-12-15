@@ -18,6 +18,9 @@ var icon := false
 var flash := 0.0
 var fuse := -1.0
 var recoil := 0.0
+var fire_t := -1.0     # 攻击动画：从发射帧开始计时（-1 = 没在播放）
+var aiming := false    # 发射前的蓄力帧只在“马上要打”时播放
+const ANTIC_T := 0.25  # 蓄力 3 帧 ≈ 0.25 秒
 var glow := 0.0
 var ghost := false
 # 打击手感 / 新植物
@@ -77,6 +80,17 @@ func _process(delta: float) -> void:
 	flash = maxf(0.0, flash - delta)
 	hurt_cd = maxf(0.0, hurt_cd - delta)
 	sq = maxf(0.0, sq - delta * 5.0)
+	if recoil >= 1.0:
+		fire_t = 0.0
+	elif fire_t >= 0.0:
+		fire_t += delta
+		if fire_t > 0.7:
+			fire_t = -1.0
+	if lash_t >= 0.0 and fire_t < 0.0 and kind == "vine":
+		fire_t = lash_t
+	aiming = false
+	if not icon and game != null and timer > 0.0 and timer < ANTIC_T and fire_t < 0.0:
+		aiming = _has_target()
 	recoil = maxf(0.0, recoil - delta * 4.0)
 	pulse = maxf(0.0, pulse - delta)
 	aura_t += delta
@@ -249,7 +263,7 @@ const MUZZLE := {"burr": Vector2(32, -22), "frost": Vector2(26, -26), "bubble": 
 
 # 发射口：取 3D 模型上对应部件（炮口/嘴/铃铛/蜂巢口/花心……）在“发射帧”(攻击帧 1) 的投影位置
 func muzzle() -> Vector2:
-	var p := G.spr_pt(kind, "muzzle", 0, 1)
+	var p := G.spr_pt(kind, "muzzle", 0, G.FIRE_FRAME)
 	if p != Vector2.INF:
 		return position + FEET + p
 	return position + MUZZLE.get(kind, Vector2(28, -12))
@@ -264,30 +278,41 @@ func head_pos() -> Vector2:
 
 const PRE_SHOT := ["burr", "frost", "puff", "thistle", "reed", "cone"]
 
-# 当前该用哪张攻击帧（-1 = 待机循环）
+# 发射前是否有目标（决定要不要播放蓄力帧）
+func _has_target() -> bool:
+	match kind:
+		"burr", "frost", "reed", "thistle":
+			return game.enemy_ahead(row, position.x) or (kind == "thistle" and game.air_target(row, position.x) != null)
+		"puff", "cone", "bell":
+			return game.first_enemy_ahead(row, position.x) != null
+		"bubble":
+			return game.first_enemy_ahead(row, position.x, true) != null
+		"vine":
+			return game.enemy_in_reach(row, position.x, game.CW * D.VINE_RANGE + 30.0)
+		"glow":
+			return game.is_night() and game.enemy_in_reach(row, position.x, game.CW * D.GLOW_RANGE)
+		"thump":
+			return game.thump_check(self)
+		"dew", "twin", "hive":
+			return true
+	return false
+
+# 当前该用哪张攻击帧（-1 = 待机循环）：8 帧攻击动画按 12 帧/秒逐帧播放
 func _atk_frame() -> int:
 	if icon:
 		return -1
-	if kind == "vine":
-		if lash_t >= 0.0:
-			return 0 if lash_t < 0.07 else 1
-		return -1
-	if kind == "berry" or kind == "bamboo":
+	var n := G.spr_atk_frames(kind)
+	if n < 8:
 		return -1
 	if kind == "glow" and game != null and not game.is_night():
 		return -1
-	if kind == "dew" or kind == "twin":
-		if recoil > 0.3:
-			return 1
-		return 0 if glow > 0.7 else -1
-	if recoil > 0.55:
-		return 1
-	if recoil > 0.2:
-		return 0
-	if PRE_SHOT.has(kind) and timer > 0.0 and timer < 0.12:
-		return 0
-	if (kind == "bell" or kind == "bubble") and charge > 0.85 and timer > 0.0:
-		return 0
+	if recoil >= 1.0:
+		return G.FIRE_FRAME
+	if fire_t >= 0.0:
+		var f := G.FIRE_FRAME + int(fire_t * G.ANIM_FPS)
+		return f if f < n else -1
+	if aiming:
+		return clampi(int((1.0 - timer / ANTIC_T) * float(G.FIRE_FRAME)), 0, G.FIRE_FRAME - 1)
 	return -1
 
 func _draw() -> void:
@@ -304,8 +329,11 @@ func _draw() -> void:
 			var c := FEET + Vector2(-float(tier - 1) * 7.0 + j * 14.0, 8.0)
 			draw_circle(c, 5.5, Color(0.45, 0.25, 0.05, 0.8))
 			draw_circle(c, 4.0, Color(1.0, 0.85, 0.25))
-	var sx := 1.0 + 0.12 * sq
-	var sy := 1.0 - 0.12 * sq
+	# 播放攻击帧时不再叠加代码里的挤压拉伸（帧里已经有蓄力/后坐动作）
+	var af := _atk_frame()
+	var sqk := 0.0 if af >= 0 else sq
+	var sx := 1.0 + 0.12 * sqk
+	var sy := 1.0 - 0.12 * sqk
 	var mod := Color.WHITE
 	if kind == "berry" and not armed and not icon and not ghost:
 		# 还没就绪：半埋在土里，颜色暗一些
@@ -336,12 +364,11 @@ func _draw() -> void:
 		DU.ellipse(self, FEET + Vector2(0, -6), 40.0 + k * 110.0, 16.0 + k * 50.0, Color(0.5, 1.0, 0.55, 0.35 * (1.0 - k)))
 	if kind == "bell" and charge > 0.2:
 		draw_circle(h, 30.0 + charge * 8.0, Color(0.6, 0.8, 1.0, 0.2 * charge))
-	var af := _atk_frame()
 	if af >= 0:
 		G.draw_spr(self, kind, 0, FEET, 1.0, mod, af)
 	else:
-		# 4 帧 Blender 待机动画（摇摆 + 叶片/花瓣摆动），交叉淡入循环
-		G.draw_spr_loop(self, kind, t * 1.6, FEET, 1.0, mod)
+		# Blender 待机动画（摇摆 + 叶片/花瓣摆动），12 帧/秒逐帧循环
+		G.draw_spr_loop(self, kind, t * G.ANIM_FPS, FEET, 1.0, mod)
 	# 身前的特效
 	match kind:
 		"shell":

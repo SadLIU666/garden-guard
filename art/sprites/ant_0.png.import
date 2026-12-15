@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/ant_0.png-094c8d6fb7bb0a830d0a9bd95d97908f.ct
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

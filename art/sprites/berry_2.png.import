@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/berry_2.png-20c5f87360d6d2888825a4a0baedb26f.
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

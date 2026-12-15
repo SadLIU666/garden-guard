@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/thump_atk0.png-a2ca19b6ab85e93f2973590354a590
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

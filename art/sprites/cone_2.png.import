@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/cone_2.png-e70ff0a7af4adf6f2e51362212830cda.c
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

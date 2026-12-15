@@ -96,6 +96,15 @@ func spr_width(key: String) -> float:
 		return 60.0
 	return float(spr[key]["body_w"]) * SPR_SCALE
 
+# 角色动画：固定帧率逐帧播放；攻击动画 8 帧（0-2 蓄力，3 发射，4-7 后坐回正）
+const ANIM_FPS := 12.0
+const FIRE_FRAME := 3
+
+func spr_atk_frames(key: String) -> int:
+	if not spr.has(key):
+		return 0
+	return (spr[key]["atk"] as Array).size()
+
 # 角色挂点（由 3D 模型逐帧投影得到：发射口 muzzle、身体中心 body、搬运点 carry……）
 # 返回相对“脚下接地点”的偏移（已乘精灵缩放）；atk >= 0 时取攻击帧；没有数据时返回 fallback
 func spr_pt(key: String, pname: String, frame: int = 0, atk: int = -1, fallback: Vector2 = Vector2.INF) -> Vector2:
@@ -145,24 +154,17 @@ func draw_spr_fit(ci: CanvasItem, key: String, rect: Rect2, phase: float = 0.0, 
 	var s := minf(rect.size.x / bb.size.x, rect.size.y / bb.size.y) * extra
 	var origin := rect.get_center() - (bb.position + bb.size * 0.5) * s
 	var size: Vector2 = m["size"]
-	var f0 := int(floor(phase))
-	var fr := phase - float(f0)
-	ci.draw_texture_rect(spr_tex(key, f0, atk), Rect2(origin, size * s), false, mod)
-	if atk < 0 and fr > 0.02 and spr_frames(key) > 1:
-		ci.draw_texture_rect(spr_tex(key, f0 + 1), Rect2(origin, size * s), false, Color(mod.r, mod.g, mod.b, mod.a * fr))
+	ci.draw_texture_rect(spr_tex(key, int(floor(phase)), atk), Rect2(origin, size * s), false, mod)
 	return Rect2(origin + bb.position * s, bb.size * s)
 
-# 平滑循环：相邻两帧交叉淡入，4 帧也能动得很顺
+# 循环动画：phase 为帧号（时间 × 帧率），逐帧切换
 func draw_spr_loop(ci: CanvasItem, key: String, phase: float, feet: Vector2, s: float = 1.0, mod: Color = Color.WHITE) -> void:
 	var n := spr_frames(key)
 	if n <= 1:
 		draw_spr(ci, key, 0, feet, s, mod)
 		return
-	var f0 := int(floor(phase))
-	var fr := phase - float(f0)
-	draw_spr(ci, key, f0, feet, s, mod)
-	if fr > 0.02:
-		draw_spr(ci, key, f0 + 1, feet, s, Color(mod.r, mod.g, mod.b, mod.a * fr))
+	# v1.1：逐帧切换，不再把相邻两帧半透明叠在一起（那样会出现重影）
+	draw_spr(ci, key, int(floor(phase)), feet, s, mod)
 
 # 柔和的接地阴影（径向渐变贴图）
 var _shadow_tex: Texture2D

@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/hive_2.png-c0af9942600e57654462f4b5110d7e34.c
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

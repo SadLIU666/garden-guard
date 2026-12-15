@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/twin_atk1.png-9a2386eb6916e464614cf42c238c81f
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

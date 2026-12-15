@@ -288,7 +288,7 @@ func _draw_node(idx: int, c: Vector2) -> void:
 		draw_string(G.font_bold, Vector2(c.x - r, c.y + 11), str(lv["id"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 32 if big else 28, Color(0.3, 0.17, 0.04))
 	# 首领 / 关底标记
 	if lv.get("boss", false) or lv.get("mini", false):
-		G.draw_spr_fit(self, "king", Rect2(c + Vector2(-r - 62, -30), Vector2(64, 64)), sin(t * 2.0) * 0.5 + 0.5)
+		G.draw_spr_fit(self, "king", Rect2(c + Vector2(-r - 62, -30), Vector2(64, 64)), t * G.ANIM_FPS)
 	if big and not lv.get("endless", false):
 		var tag := "首领" if lv.get("boss", false) else ("小首领" if lv.get("mini", false) else "关底")
 		_tag(c + Vector2(0, -r - 16), tag, Color(0.85, 0.25, 0.2), Color(1, 1, 1))

@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/burr_atk0.png-a009a25bfbe7123ea8c17834e17a650
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

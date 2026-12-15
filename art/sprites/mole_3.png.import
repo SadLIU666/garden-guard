@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/mole_3.png-8032ddd762e46775919565f9e01b04ac.c
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

@@ -614,16 +614,17 @@ class Stage extends Control:
 		var bob := 0.0
 		if not locked:
 			if kind == "plant":
-				phase = t * 1.6
+				phase = t * G.ANIM_FPS
 				var cyc := fmod(t, 4.0)
+				var na := G.spr_atk_frames(key)
 				if click_t >= 0.0:
-					atk = 0 if click_t < 0.18 else (1 if click_t < 0.5 else -1)
-				elif cyc > 3.3 and cyc < 3.55:
-					atk = 0
-				elif cyc >= 3.55 and cyc < 3.9:
-					atk = 1
+					var f := int(click_t * G.ANIM_FPS)
+					atk = f if f < na else -1
+				elif cyc > 3.2 and na > 0:
+					var f2 := int((cyc - 3.2) * G.ANIM_FPS)
+					atk = f2 if f2 < na else -1
 			elif kind == "pest" or kind == "boss":
-				phase = t * (9.0 if (id == "ant" or id == "caterpillar_small") else 6.0)
+				phase = t * (15.0 if (id == "ant" or id == "caterpillar_small") else 12.0)
 			elif id == "dewdrop":
 				extra = 1.0 + sin(t * 4.0) * 0.06
 				bob = sin(t * 2.4) * 4.0

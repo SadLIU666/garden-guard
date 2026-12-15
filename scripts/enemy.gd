@@ -386,13 +386,13 @@ func _draw() -> void:
 	var moving := not eating and trap_t <= 0.0 and not dead
 	var fr := 0
 	if high:
-		fr = int(t * 14.0)
+		fr = int(t * 15.0)
 	elif under or rolling:
 		fr = 0
 	elif flying or kind == "moth" and trap_t <= 0.0:
-		fr = int(t * (5.0 if flying else 2.5))
+		fr = int(t * (12.0 if flying else 6.0))
 	elif moving:
-		fr = int(t * (11.0 if kind == "ant" or kind == "caterpillar_small" else 7.0))
+		fr = int(t * (15.0 if kind == "ant" or kind == "caterpillar_small" else 12.0))
 	G.draw_spr(self, key, fr, FEET, 1.0, tint)
 	if carry != "":
 		G.draw_spr(self, carry, 0, FEET + G.spr_pt("thief", "carry", 0, -1, Vector2(14, -46)), 0.55)

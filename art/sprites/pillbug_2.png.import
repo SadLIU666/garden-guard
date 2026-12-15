@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/pillbug_2.png-6e7d4e2fb01df8e6db4adee956d61a2
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

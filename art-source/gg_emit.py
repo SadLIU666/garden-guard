@@ -98,14 +98,14 @@ def emit_char(key):
         res["top"] = round(min(ys), 1)
         return res
     frames, atks = [], []
-    n = 4 if key in PL else A["WALKERS"].get(key, 1)
+    n = A["IDLE_N"] if key in PL else (A["WALK_N"] if A["WALKERS"].get(key, 1) > 1 else 1)
     for f in range(n):
         for o in A["parts_of"](root): o.matrix_local = base[o.name].copy()
         if key in PL: A["plant_pose"](root, key, 2 * math.pi * f / n)
         elif n > 1: A["pose"](root, key, f, n)
         frames.append(measure())
     if key in A["SHOOTERS"]:
-        for a in (0, 1):
+        for a in range(A["ATK_N"]):
             for o in A["parts_of"](root): o.matrix_local = base[o.name].copy()
             A["plant_pose"](root, key, 0.0, a)
             atks.append(measure())

@@ -112,6 +112,9 @@ def sprite_world(samples):
     sc.view_settings.exposure = -0.45
     sun = bpy.data.objects.get("Sun")
     if sun: sun.rotation_euler = (math.radians(40), 0, math.radians(-30))
+    rim = bpy.data.lights.get("Rim")
+    if rim: rim.energy = 650   # 更亮的轮廓光，让角色和草地分开
+    sc.cycles.adaptive_threshold = 0.02
 
 def parts_of(root):
     return [o for o in root.children_recursive if o.type == 'MESH']
@@ -247,6 +250,14 @@ def bend(ps, ang, hmax, sx=1.0, sz=1.0):
         S = Matrix.Diagonal(Vector((sx, (sx + 1) / 2, sz, 1.0)))
         o.matrix_local = M @ S @ o.matrix_local
 
+# v1.1 动画：待机 IDLE_N 帧、攻击 ATK_N 帧（蓄力→发射→后坐→回正）、害虫行走 WALK_N 帧；游戏里按固定帧率逐帧切换，不再交叉淡化
+IDLE_N = int(os.environ.get("GG_IDLE_N", "8"))
+ATK_N = 8
+WALK_N = int(os.environ.get("GG_WALK_N", "8"))
+FIRE_FRAME = 3   # 第 4 帧是发射帧（子弹/闪电/蜜蜂从这一帧的发射口出来）
+ATK_CURVE = [-0.05, -0.115, -0.16, 0.2, 0.13, -0.035, 0.015, 0.0]
+WHIP_CURVE = [0.12, 0.3, 0.45, 1.0, 0.85, 0.45, 0.15, 0.0]
+
 def plant_pose(root, key, ph, atk=-1):
     ps = parts_of(root)
     hmax = max(max(v.z for v in local_verts(o)) for o in ps)
@@ -260,20 +271,52 @@ def plant_pose(root, key, ph, atk=-1):
             rot_about(o, c, Vector((1, 0, 0)), amp * 0.6 * math.cos(ph + idx * 2.3))
     if atk < 0:
         bend(ps, 0.07 * math.sin(ph), hmax, 1.0 - 0.015 * math.sin(2 * ph), 1.0 + 0.025 * math.sin(2 * ph))
-    elif atk == 0:   # 蓄力：后仰 + 压扁
-        bend(ps, -0.16, hmax, 1.1, 0.86)
-    else:            # 发射：前冲 + 拉长
-        bend(ps, 0.2, hmax, 0.93, 1.1)
+    else:
+        amt = ATK_CURVE[atk]
+        if amt < 0:   # 蓄力：后仰 + 压扁
+            k = -amt / 0.16
+            bend(ps, amt, hmax, 1.0 + 0.1 * k, 1.0 - 0.14 * k)
+        else:         # 发射：前冲 + 拉长，然后回正
+            k = amt / 0.2
+            bend(ps, amt, hmax, 1.0 - 0.07 * k, 1.0 + 0.1 * k)
     if key == "vine" and atk >= 0:
         whip = [o for o in ps if short(o, key).startswith("whip")]
         head = [o for o in ps if short(o, key) == "head"]
         hc = center(head[0]) if head else Vector((0, 0, 1.5))
         for o in whip:
-            rot_about(o, hc, Vector((0, 1, 0)), 0.45 if atk == 0 else 1.0)
+            rot_about(o, hc, Vector((0, 1, 0)), WHIP_CURVE[atk])
 
 PLANTS = ("dew", "burr", "shell", "frost", "chili", "puff", "vine", "bell", "bubble", "hive",
           "bamboo", "berry", "thistle", "mint", "aloe", "reed", "glow", "twin", "cone", "thump")
 SHOOTERS = ("burr", "frost", "puff", "bell", "bubble", "hive", "vine", "dew", "thistle", "mint", "aloe", "reed", "glow", "twin", "cone", "thump")
+
+# v1.1 细节增强：所有材质加环境光遮蔽（凹处自然变暗，形体更清楚）+ 细微凹凸噪声；植物的叶/花瓣加次表面散射（透光感）
+SKIP_BUMP = ("eye", "pupil", "shine", "smile", "mouth", "glow", "hi")
+def enhance_mat(m, sss):
+    if m is None or m.get("gg_enh"): return
+    m["gg_enh"] = 1
+    nt = m.node_tree
+    b = nt.nodes.get("Principled BSDF") if nt else None
+    if b is None: return
+    if b.inputs["Emission Strength"].default_value > 0.01: return
+    nm = m.name.lower()
+    if not b.inputs["Base Color"].is_linked:
+        base = tuple(b.inputs["Base Color"].default_value)
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion"); ao.samples = 8; ao.inputs["Distance"].default_value = 0.3
+        mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = 'RGBA'
+        mx.inputs[6].default_value = (base[0] * 0.5, base[1] * 0.5, base[2] * 0.5, 1.0)
+        mx.inputs[7].default_value = base
+        nt.links.new(ao.outputs["AO"], mx.inputs[0]); nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+    if not any(k in nm for k in SKIP_BUMP) and not b.inputs["Normal"].is_linked:
+        nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 38.0; nz.inputs["Detail"].default_value = 4.0
+        bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.12; bp.inputs["Distance"].default_value = 0.015
+        nt.links.new(nz.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+    if sss and not any(k in nm for k in SKIP_BUMP):
+        try:
+            b.inputs["Subsurface Weight"].default_value = 0.18
+            b.inputs["Subsurface Radius"].default_value = (0.9, 0.6, 0.3)
+            b.inputs["Subsurface Scale"].default_value = 0.08
+        except KeyError: pass
 
 def render_char(key, rotz, frames, outdir, samples, variant="", hide_parts=(), attack=False):
     sc = bpy.context.scene
@@ -282,6 +325,9 @@ def render_char(key, rotz, frames, outdir, samples, variant="", hide_parts=(), a
         if short(o, key) in hide_parts:
             o.hide_render = True
     prep(root, key)
+    for o in parts_of(root):
+        for ms in o.material_slots:
+            enhance_mat(ms.material, key in PLANTS)
     s = root.scale[0] * CHAR_SCALE
     root.scale = (s, s, s)
     bpy.context.view_layer.update()
@@ -316,7 +362,7 @@ def render_char(key, rotz, frames, outdir, samples, variant="", hide_parts=(), a
             pose(root, key, f, frames)
         fn = "%s%s_%d.png" % (key, variant, f); shot(fn); names.append(fn)
     if attack:
-        for a in (0, 1):
+        for a in range(ATK_N):
             for o in parts_of(root): o.matrix_local = base[o.name].copy()
             plant_pose(root, key, 0.0, a)
             fn = "%s%s_atk%d.png" % (key, variant, a); shot(fn); atks.append(fn)
@@ -334,12 +380,12 @@ def do_sprites(keys, samples=32):
     sprite_world(samples)
     outdir = os.path.join(GA, "sprites")
     os.makedirs(outdir, exist_ok=True)
-    mf = os.path.join(outdir, "sprites.json")
+    mf = os.path.join(outdir, os.environ.get("GG_META", "sprites.json"))
     meta = json.load(open(mf)) if os.path.exists(mf) else {}
     for key in keys:
         kind = GM["CHARS"][key][2]
         rz = ROT_KEY.get(key, ROT.get(kind, 30))
-        n = 4 if key in PLANTS else WALKERS.get(key, 1)
+        n = IDLE_N if key in PLANTS else (WALK_N if WALKERS.get(key, 1) > 1 else 1)
         meta[key] = render_char(key, rz, n, outdir, samples, attack=(key in SHOOTERS))
         if key == "ladybug":
             meta["ladybug_noshield"] = render_char(key, rz, n, outdir, samples, variant="_noshield",
