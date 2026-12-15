@@ -1,0 +1,830 @@
+extends Node
+# 全局：字体、存档、音效、命令行参数
+
+const SAVE_PATH := "user://save.cfg"
+const D = preload("res://scripts/data.gd")
+const SAVE_VERSION := 3
+const VERSION := "v1.0.0"
+const REPO_URL := "https://github.com/SadLIU666/garden-guard"
+const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
+const BASE := Vector2(1280, 720)
+const ACH = preload("res://scripts/achievements.gd")
+const UPG_COST := [2, 4, 6]
+const UPG_MAX := 3
+const WIN_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
+
+var font: Font
+var font_bold: Font
+var unlocked := 1            # 已开放到第几关（1 起）
+var cleared := {}            # 关卡下标 -> true
+var stars := {}              # 关卡下标 -> 最好星数 (1-3)
+var owned: Array = []        # 已获得的植物
+var slots := 6               # 卡槽数
+var dew_bonus := 0           # 开局额外露珠
+var seen_pests: Array = []   # 遇到过的害虫（图鉴）
+var endless_best := 0
+var endless_open := false
+var loadout: Array = []      # 上次带的植物
+var args := PackedStringArray()
+var sounds := {}
+var players: Array = []
+var sfx_on := true
+var volume := 0.8
+var seen_plants: Array = []
+var base_time_scale := 1.0
+var _hs_until := 0.0
+var _hs_last := -10.0
+var _last_play := {}
+var dev := false             # 调试版才接受命令行测试参数
+# 设置
+var music_vol := 0.6
+var fullscreen := false
+var vsync := true
+var shake_on := true
+var dmg_nums := true
+var tips_on := true
+var win_size := 0
+# 教学 / 长期内容
+var tut_done := false
+var intro_seen: Array = []   # 已经弹过介绍的植物/害虫
+var ach: Dictionary = {}     # 成就 id -> 达成日期
+var stats: Dictionary = {}   # 累计统计
+var seeds := 0               # 花种：升级植物用
+var upg: Dictionary = {}     # 植物 -> 等级 0-3
+var endless_scores: Array = []  # [{"wave": n, "date": "..."}]
+var daily_best: Dictionary = {} # 日期 -> 星数
+var music: AudioStreamPlayer
+var music_name := ""
+var toast_layer: CanvasLayer
+var _toasts: Array = []
+
+# ---------------- 3D 渲染素材 ----------------
+const ART = preload("res://scripts/art_meta.gd")
+const SPR_SCALE := 0.45   # 精灵按 2 倍分辨率渲染，绘制时缩一半
+var spr := {}
+var bg_tex: Array = []
+var title_tex: Texture2D
+
+func _load_art() -> void:
+	for k in ART.SPRITES:
+		var m: Dictionary = ART.SPRITES[k]
+		var texs: Array = []
+		for f in m["frames"]:
+			texs.append(load("res://art/sprites/" + str(f)))
+		var atk: Array = []
+		for f in m["atk"]:
+			atk.append(load("res://art/sprites/" + str(f)))
+		spr[k] = {"tex": texs, "atk": atk, "anchor": m["anchor"], "size": m["size"], "body_w": float(m["body_w"]), "bbox": m["bbox"]}
+	for n in ART.BGS:
+		bg_tex.append(load("res://art/bg/%s.png" % n))
+	title_tex = load("res://art/title.png")
+
+func spr_frames(key: String) -> int:
+	if not spr.has(key):
+		return 1
+	return (spr[key]["tex"] as Array).size()
+
+func spr_width(key: String) -> float:
+	if not spr.has(key):
+		return 60.0
+	return float(spr[key]["body_w"]) * SPR_SCALE
+
+# 把角色精灵画在 feet（脚下接地点）位置；atk >= 0 时画攻击帧
+func draw_spr(ci: CanvasItem, key: String, frame: int, feet: Vector2, s: float = 1.0, mod: Color = Color.WHITE, atk: int = -1) -> void:
+	if not spr.has(key):
+		return
+	var m: Dictionary = spr[key]
+	var texs: Array = m["tex"]
+	if atk >= 0 and not (m["atk"] as Array).is_empty():
+		texs = m["atk"]
+		frame = mini(atk, texs.size() - 1)
+	var tex: Texture2D = texs[posmod(frame, texs.size())]
+	var k := SPR_SCALE * s
+	var anchor: Vector2 = m["anchor"]
+	var size: Vector2 = m["size"]
+	ci.draw_texture_rect(tex, Rect2(feet - anchor * k, size * k), false, mod)
+
+func spr_tex(key: String, frame: int, atk: int = -1) -> Texture2D:
+	var m: Dictionary = spr[key]
+	var texs: Array = m["tex"]
+	if atk >= 0 and not (m["atk"] as Array).is_empty():
+		texs = m["atk"]
+		frame = mini(atk, texs.size() - 1)
+	return texs[posmod(frame, texs.size())]
+
+# 把角色精灵缩放后居中放进 rect（图鉴/卡片用）。phase 为动画相位（小数部分做交叉淡入）。返回可见部分的屏幕范围
+func draw_spr_fit(ci: CanvasItem, key: String, rect: Rect2, phase: float = 0.0, mod: Color = Color.WHITE, atk: int = -1, extra: float = 1.0) -> Rect2:
+	if not spr.has(key):
+		return Rect2()
+	var m: Dictionary = spr[key]
+	var bb: Rect2 = m["bbox"]
+	var s := minf(rect.size.x / bb.size.x, rect.size.y / bb.size.y) * extra
+	var origin := rect.get_center() - (bb.position + bb.size * 0.5) * s
+	var size: Vector2 = m["size"]
+	var f0 := int(floor(phase))
+	var fr := phase - float(f0)
+	ci.draw_texture_rect(spr_tex(key, f0, atk), Rect2(origin, size * s), false, mod)
+	if atk < 0 and fr > 0.02 and spr_frames(key) > 1:
+		ci.draw_texture_rect(spr_tex(key, f0 + 1), Rect2(origin, size * s), false, Color(mod.r, mod.g, mod.b, mod.a * fr))
+	return Rect2(origin + bb.position * s, bb.size * s)
+
+# 平滑循环：相邻两帧交叉淡入，4 帧也能动得很顺
+func draw_spr_loop(ci: CanvasItem, key: String, phase: float, feet: Vector2, s: float = 1.0, mod: Color = Color.WHITE) -> void:
+	var n := spr_frames(key)
+	if n <= 1:
+		draw_spr(ci, key, 0, feet, s, mod)
+		return
+	var f0 := int(floor(phase))
+	var fr := phase - float(f0)
+	draw_spr(ci, key, f0, feet, s, mod)
+	if fr > 0.02:
+		draw_spr(ci, key, f0 + 1, feet, s, Color(mod.r, mod.g, mod.b, mod.a * fr))
+
+# 柔和的接地阴影（径向渐变贴图）
+var _shadow_tex: Texture2D
+func draw_shadow(ci: CanvasItem, c: Vector2, rx: float, ry: float, alpha: float = 0.32) -> void:
+	if _shadow_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0, 0, 0, 1))
+		g.set_color(1, Color(0, 0, 0, 0))
+		g.add_point(0.45, Color(0, 0, 0, 0.75))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 64
+		gt.height = 64
+		_shadow_tex = gt
+	ci.draw_texture_rect(_shadow_tex, Rect2(c - Vector2(rx, ry), Vector2(rx, ry) * 2.0), false, Color(1, 1, 1, alpha))
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	font = load("res://fonts/NotoSansCJKsc-Regular.otf")
+	font_bold = load("res://fonts/NotoSansCJKsc-Bold.otf")
+	dev = OS.is_debug_build()
+	if dev:
+		for a in OS.get_cmdline_args():
+			args.append(a)
+		for a in OS.get_cmdline_user_args():
+			args.append(a)
+	_setup_buses()
+	load_save()
+	if has_arg("--print-progress"):
+		print("PROGRESS unlocked=", unlocked, " cleared=", cleared.size(), " stars=", total_stars(), " owned=", owned, " slots=", slots, " dew_bonus=", dew_bonus, " endless=", endless_open, " next=", next_level(), " seeds=", seeds, " ach=", ach.keys(), " tut_done=", tut_done)
+		get_tree().quit()
+	_load_art()
+	_build_sounds()
+	for i in 16:
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -6.0
+		p.bus = "SFX"
+		add_child(p)
+		players.append(p)
+	music = AudioStreamPlayer.new()
+	music.bus = "Music"
+	add_child(music)
+	apply_volume()
+	toast_layer = CanvasLayer.new()
+	toast_layer.layer = 120
+	add_child(toast_layer)
+	if _migrate_ach:
+		_backfill_ach.call_deferred()
+	apply_display()
+	get_tree().root.size_changed.connect(_on_resize)
+	var shots_at := arg_value("--shots-at", "")
+	if shots_at != "":
+		_do_shots(arg_value("--shots-dir", "user://"), shots_at.split(","), has_arg("--shot-quit"))
+	var shot := arg_value("--shot", "")
+	if shot != "":
+		_do_shot(shot, float(arg_value("--shot-delay", "3")), has_arg("--shot-quit"))
+
+func has_arg(a: String) -> bool:
+	return args.has(a)
+
+func arg_value(key: String, def: String) -> String:
+	for a in args:
+		if a.begins_with(key + "="):
+			return a.substr(key.length() + 1)
+	return def
+
+func _do_shot(path: String, delay: float, quit: bool) -> void:
+	await get_tree().create_timer(delay, true, false, true).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(path)
+	print("截图已保存: ", path)
+	if quit:
+		get_tree().quit()
+
+func _do_shots(dir: String, times: PackedStringArray, quit: bool) -> void:
+	var start := Time.get_ticks_msec() / 1000.0
+	for i in times.size():
+		var target := float(times[i])
+		while Time.get_ticks_msec() / 1000.0 - start < target:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/shot_%02d_%s.png" % [dir, i, times[i]])
+		print("shot ", times[i], " fps=", Engine.get_frames_per_second(), " nodes=", get_tree().get_node_count())
+	print("连拍完成: ", times.size())
+	if quit:
+		get_tree().quit()
+
+# ---------------- 存档 ----------------
+func _reset_progress() -> void:
+	unlocked = 1
+	cleared = {}
+	stars = {}
+	owned = D.START_PLANTS.duplicate()
+	slots = D.BASE_SLOTS
+	dew_bonus = 0
+	seen_pests = []
+	endless_best = 0
+	endless_open = false
+	loadout = []
+
+func load_save() -> void:
+	_reset_progress()
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) != OK:
+		return
+	sfx_on = bool(cf.get_value("settings", "sfx", true))
+	volume = clampf(float(cf.get_value("settings", "volume", 0.8)), 0.0, 1.0)
+	music_vol = clampf(float(cf.get_value("settings", "music", 0.6)), 0.0, 1.0)
+	fullscreen = bool(cf.get_value("settings", "fullscreen", false))
+	vsync = bool(cf.get_value("settings", "vsync", true))
+	shake_on = bool(cf.get_value("settings", "shake", true))
+	dmg_nums = bool(cf.get_value("settings", "dmg_nums", true))
+	tips_on = bool(cf.get_value("settings", "tips", true))
+	win_size = int(cf.get_value("settings", "win_size", 0))
+	tut_done = bool(cf.get_value("extra", "tut_done", false))
+	intro_seen = Array(cf.get_value("extra", "intro_seen", []))
+	var a0 = cf.get_value("extra", "ach", {})
+	ach = a0 if a0 is Dictionary else {}
+	var s0 = cf.get_value("extra", "stats", {})
+	stats = s0 if s0 is Dictionary else {}
+	seeds = int(cf.get_value("extra", "seeds", 0))
+	var u0 = cf.get_value("extra", "upg", {})
+	upg = u0 if u0 is Dictionary else {}
+	var e0 = cf.get_value("extra", "endless_scores", [])
+	endless_scores = e0 if e0 is Array else []
+	var d0 = cf.get_value("extra", "daily_best", {})
+	daily_best = d0 if d0 is Dictionary else {}
+	seen_plants = Array(cf.get_value("progress", "seen_plants", []))
+	var ver := int(cf.get_value("meta", "version", 1))
+	if ver < 2:
+		_migrate_v1(cf)
+		seeds = total_stars()
+		return
+	unlocked = clampi(int(cf.get_value("progress2", "unlocked", 1)), 1, D.LEVELS.size())
+	var st = cf.get_value("progress2", "stars", {})
+	if st is Dictionary:
+		for k in st:
+			var idx := int(k)
+			if idx >= 0 and idx < D.LEVELS.size():
+				stars[idx] = clampi(int(st[k]), 1, 3)
+				cleared[idx] = true
+	var ow = cf.get_value("progress2", "owned", [])
+	if ow is Array:
+		for pid in ow:
+			if D.PLANTS.has(str(pid)) and not owned.has(str(pid)):
+				owned.append(str(pid))
+	slots = clampi(int(cf.get_value("progress2", "slots", D.BASE_SLOTS)), D.BASE_SLOTS, D.MAX_SLOTS)
+	dew_bonus = clampi(int(cf.get_value("progress2", "dew_bonus", 0)), 0, 200)
+	seen_pests = Array(cf.get_value("progress2", "seen_pests", []))
+	endless_best = int(cf.get_value("progress2", "endless_best", 0))
+	endless_open = bool(cf.get_value("progress2", "endless_open", false))
+	loadout = Array(cf.get_value("progress2", "loadout", []))
+	_sync_rewards()
+	if ver < 3:
+		# v6 存档：按已有星星补发花种；老玩家不用再看新手教学，已有进度补发成就
+		seeds = maxi(seeds, total_stars())
+		if not cleared.is_empty():
+			tut_done = true
+			_migrate_ach = true
+
+# 旧版存档（5 关）：第 N 关开放 -> 新版第 N 章开头开放，前面的关卡记为已通过（1 星）并发放奖励
+func _migrate_v1(cf: ConfigFile) -> void:
+	var old_unlocked := clampi(int(cf.get_value("progress", "unlocked", 1)), 1, 5)
+	var target := 0
+	for i in D.LEVELS.size():
+		if int(D.LEVELS[i]["ch"]) == old_unlocked - 1:
+			target = i
+			break
+	for i in target:
+		cleared[i] = true
+		stars[i] = 1
+	unlocked = target + 1
+	var old_cleared = cf.get_value("progress", "cleared", {})
+	if old_cleared is Dictionary and old_cleared.has(4):
+		# 旧版打通过最终关：整张地图开放
+		for i in D.LEVELS.size():
+			cleared[i] = true
+			stars[i] = maxi(int(stars.get(i, 0)), 1)
+		unlocked = D.LEVELS.size()
+	_sync_rewards()
+	print("旧存档已迁移：开放到第 ", unlocked, " 关")
+
+# 根据已通关的关卡补齐奖励（迁移和防止存档不一致）
+func _sync_rewards() -> void:
+	var s := D.BASE_SLOTS
+	var bonus := 0
+	for i in D.LEVELS.size():
+		if not cleared.has(i):
+			continue
+		var rw: Dictionary = D.LEVELS[i]["reward"]
+		if rw.has("plant") and not owned.has(rw["plant"]):
+			owned.append(rw["plant"])
+		if rw.has("slot"):
+			s += int(rw["slot"])
+		if rw.has("dew"):
+			bonus += int(rw["dew"])
+		if rw.has("endless"):
+			endless_open = true
+		# 打过的关卡里的害虫都算见过（图鉴）
+		for pe in D.LEVELS[i]["pool"]:
+			if not seen_pests.has(pe[0]):
+				seen_pests.append(pe[0])
+		if D.LEVELS[i].get("boss", false) and not seen_pests.has("king"):
+			seen_pests.append("king")
+	slots = clampi(maxi(slots, s), D.BASE_SLOTS, D.MAX_SLOTS)
+	dew_bonus = maxi(dew_bonus, bonus)
+	for i in cleared:
+		unlocked = maxi(unlocked, mini(int(i) + 2, D.LEVELS.size()))
+	# 按图鉴顺序排列
+	var sorted := []
+	for pid in D.PLANT_ORDER:
+		if owned.has(pid):
+			sorted.append(pid)
+	owned = sorted
+
+func save_game() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)   # 保留旧字段
+	cf.set_value("meta", "version", SAVE_VERSION)
+	# 旧版字段：按章节写回，旧版程序也能读
+	var ch := 0
+	for i in D.LEVELS.size():
+		if i < unlocked:
+			ch = int(D.LEVELS[i]["ch"])
+	cf.set_value("progress", "unlocked", ch + 1)
+	cf.set_value("progress", "seen_plants", seen_plants)
+	cf.set_value("progress2", "unlocked", unlocked)
+	cf.set_value("progress2", "stars", stars)
+	cf.set_value("progress2", "owned", owned)
+	cf.set_value("progress2", "slots", slots)
+	cf.set_value("progress2", "dew_bonus", dew_bonus)
+	cf.set_value("progress2", "seen_pests", seen_pests)
+	cf.set_value("progress2", "endless_best", endless_best)
+	cf.set_value("progress2", "endless_open", endless_open)
+	cf.set_value("progress2", "loadout", loadout)
+	cf.set_value("settings", "sfx", sfx_on)
+	cf.set_value("settings", "volume", volume)
+	cf.set_value("settings", "music", music_vol)
+	cf.set_value("settings", "fullscreen", fullscreen)
+	cf.set_value("settings", "vsync", vsync)
+	cf.set_value("settings", "shake", shake_on)
+	cf.set_value("settings", "dmg_nums", dmg_nums)
+	cf.set_value("settings", "tips", tips_on)
+	cf.set_value("settings", "win_size", win_size)
+	cf.set_value("extra", "tut_done", tut_done)
+	cf.set_value("extra", "intro_seen", intro_seen)
+	cf.set_value("extra", "ach", ach)
+	cf.set_value("extra", "stats", stats)
+	cf.set_value("extra", "seeds", seeds)
+	cf.set_value("extra", "upg", upg)
+	cf.set_value("extra", "endless_scores", endless_scores)
+	cf.set_value("extra", "daily_best", daily_best)
+	if has_arg("--no-save"):
+		return
+	cf.save(SAVE_PATH)
+
+func total_stars() -> int:
+	var n := 0
+	for k in stars:
+		n += int(stars[k])
+	return n
+
+# 通关：记录星数，第一次通关时发放奖励。返回新获得的奖励（没有则为空）
+func level_won(idx: int, got_stars: int) -> Dictionary:
+	if idx >= D.LEVELS.size():
+		return {}
+	var first := not cleared.has(idx)
+	cleared[idx] = true
+	var old_st := int(stars.get(idx, 0))
+	stars[idx] = maxi(old_st, clampi(got_stars, 1, 3))
+	last_seeds = maxi(0, int(stars[idx]) - old_st)
+	seeds += last_seeds
+	_check_progress_ach(idx, got_stars)
+	if idx + 2 > unlocked:
+		unlocked = mini(idx + 2, D.LEVELS.size())
+	var rw: Dictionary = {}
+	if first:
+		rw = D.LEVELS[idx]["reward"]
+		if rw.has("plant") and not owned.has(rw["plant"]):
+			owned.append(rw["plant"])
+		elif rw.has("plant"):
+			rw = {}
+		if rw.has("slot"):
+			slots = mini(slots + int(rw["slot"]), D.MAX_SLOTS)
+		if rw.has("dew"):
+			dew_bonus += int(rw["dew"])
+		if rw.has("endless"):
+			endless_open = true
+		_sync_rewards()
+	save_game()
+	return rw
+
+var last_seeds := 0
+
+var _migrate_ach := false
+var _quiet_ach := 0
+func _backfill_ach() -> void:
+	_quiet_ach = 1
+	for i in D.LEVELS.size():
+		if cleared.has(i):
+			_check_progress_ach(i, int(stars.get(i, 1)))
+	var n := _quiet_ach - 1
+	_quiet_ach = 0
+	if n > 0:
+		_show_toast({"title": "欢迎回来！补发 %d 个成就" % n, "desc": "根据你以前的进度补发", "seeds": n * ACH.SEEDS})
+		play("unlock", 0.0)
+
+func _check_progress_ach(idx: int, got_stars: int) -> void:
+	unlock_ach("first_win")
+	if got_stars >= 3:
+		unlock_ach("perfect")
+	var lv: Dictionary = D.LEVELS[idx]
+	if lv.get("finale", false):
+		unlock_ach("ch%d" % (int(lv["ch"]) + 1))
+	if owned.size() + (1 if Dictionary(lv["reward"]).has("plant") and not owned.has(lv["reward"].get("plant", "")) else 0) >= D.PLANT_ORDER.size():
+		unlock_ach("all_plants")
+	var ts := total_stars()
+	if ts >= 30:
+		unlock_ach("stars_30")
+	if ts >= D.LEVELS.size() * 3:
+		unlock_ach("stars_all")
+
+func see_pest(kind: String) -> void:
+	if kind == "caterpillar_small":
+		kind = "caterpillar"
+	if not seen_pests.has(kind):
+		seen_pests.append(kind)
+		save_game()
+
+func has_plant(id: String) -> bool:
+	return owned.has(id) or has_arg("--force-unlock")
+
+func owned_plants() -> Array:
+	if has_arg("--force-unlock"):
+		return D.PLANT_ORDER.duplicate()
+	return owned.duplicate()
+
+# 「开始游戏」：第一个还没通关的已开放关卡
+func next_level() -> int:
+	for i in mini(unlocked, D.LEVELS.size()):
+		if not cleared.has(i):
+			return i
+	return mini(unlocked, D.LEVELS.size()) - 1
+
+func level_open(idx: int) -> bool:
+	if has_arg("--force-unlock"):
+		return true
+	if idx >= D.LEVELS.size():
+		return endless_open
+	return idx < unlocked
+
+# ---------------- 音效（代码生成的原创音效） ----------------
+const RATE := 22050
+
+func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	return w
+
+func _tone(f0: float, f1: float, dur: float, vol: float, noise: float = 0.0, square: bool = false) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var fr := lerpf(f0, f1, k)
+		ph += TAU * fr / RATE
+		var s := sin(ph)
+		if square:
+			s = 1.0 if s > 0.0 else -1.0
+			s *= 0.5
+		s = s * (1.0 - noise) + randf_range(-1.0, 1.0) * noise
+		var env := minf(1.0, k * 40.0) * pow(1.0 - k, 1.6)
+		out[i] = s * env * vol
+	return out
+
+func _concat(parts: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for p in parts:
+		out.append_array(p)
+	return out
+
+func _build_sounds() -> void:
+	sounds["shoot"] = _wav(_tone(520, 300, 0.07, 0.35))
+	sounds["hit"] = _wav(_tone(220, 120, 0.06, 0.35, 0.6))
+	sounds["collect"] = _wav(_concat([_tone(880, 990, 0.06, 0.3), _tone(1320, 1480, 0.1, 0.3)]))
+	sounds["plant"] = _wav(_tone(180, 90, 0.12, 0.5, 0.25))
+	sounds["shovel"] = _wav(_tone(300, 140, 0.15, 0.4, 0.5))
+	sounds["boom"] = _wav(_tone(120, 30, 0.6, 0.8, 0.75))
+	sounds["chomp"] = _wav(_tone(160, 110, 0.08, 0.3, 0.4, true))
+	sounds["ice"] = _wav(_tone(1500, 2200, 0.09, 0.2))
+	sounds["mower"] = _wav(_tone(200, 600, 0.5, 0.4, 0.3, true))
+	sounds["alarm"] = _wav(_concat([_tone(440, 440, 0.18, 0.35, 0.0, true), _tone(330, 330, 0.25, 0.35, 0.0, true)]))
+	sounds["click"] = _wav(_tone(700, 600, 0.04, 0.3))
+	sounds["win"] = _wav(_concat([_tone(523, 523, 0.14, 0.4), _tone(659, 659, 0.14, 0.4), _tone(784, 784, 0.14, 0.4), _tone(1046, 1046, 0.4, 0.4)]))
+	sounds["lose"] = _wav(_concat([_tone(392, 380, 0.25, 0.4, 0.0, true), _tone(330, 320, 0.25, 0.4, 0.0, true), _tone(262, 200, 0.6, 0.4, 0.0, true)]))
+	sounds["pop"] = _wav(_tone(400, 900, 0.08, 0.3))
+	# tools/make_sfx.py 用 numpy 合成的原创音效（覆盖同名的简易音效）
+	for n in ["shoot", "hit", "ice", "boom", "fire", "zap", "bubble", "trap", "bubble_pop", "bee", "lash", "die", "die_big", "plant", "collect", "mower", "stomp", "clink", "shield_break", "web", "split", "flutter", "wilt", "unlock"]:
+		var path := "res://sfx/%s.wav" % n
+		if ResourceLoader.exists(path):
+			sounds[n] = load(path)
+
+func _setup_buses() -> void:
+	for bn in ["SFX", "Music"]:
+		if AudioServer.get_bus_index(bn) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, bn)
+			AudioServer.set_bus_send(i, "Master")
+
+func apply_volume() -> void:
+	var si := AudioServer.get_bus_index("SFX")
+	var mi := AudioServer.get_bus_index("Music")
+	AudioServer.set_bus_volume_db(si, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_mute(si, not sfx_on or volume <= 0.001)
+	AudioServer.set_bus_volume_db(mi, linear_to_db(maxf(music_vol, 0.0001)) - 4.0)
+	AudioServer.set_bus_mute(mi, music_vol <= 0.001)
+
+# 背景音乐：title / ch1-ch5 / boss / endless，带淡入淡出
+func play_music(n: String) -> void:
+	if n == music_name or music == null:
+		return
+	music_name = n
+	var path := "res://music/%s.ogg" % n
+	if not ResourceLoader.exists(path):
+		return
+	var st: AudioStreamOggVorbis = load(path)
+	st.loop = true
+	var tw := create_tween()
+	if music.playing:
+		tw.tween_property(music, "volume_db", -40.0, 0.5)
+	tw.tween_callback(func():
+		music.stream = st
+		music.volume_db = -40.0
+		music.play())
+	tw.tween_property(music, "volume_db", 0.0, 0.8)
+
+# ---------------- 画面 ----------------
+func apply_display() -> void:
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	if fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		var sz: Vector2i = WIN_SIZES[clampi(win_size, 0, WIN_SIZES.size() - 1)]
+		var scr := DisplayServer.screen_get_usable_rect()
+		if scr.size.x > 0 and (sz.x > scr.size.x or sz.y > scr.size.y):
+			sz = WIN_SIZES[0]
+		if DisplayServer.window_get_size() != sz:
+			DisplayServer.window_set_size(sz)
+			if scr.size.x > 0:
+				DisplayServer.window_set_position(scr.position + (scr.size - sz) / 2)
+
+# 宽屏手机：画面按 1280×720 居中，多出来的部分由各界面自己铺背景
+func off() -> Vector2:
+	var vs := get_viewport().get_visible_rect().size
+	return ((vs - BASE) * 0.5).floor().max(Vector2.ZERO)
+
+func view_size() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+func fit(c: Control) -> void:
+	c.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	c.position = off()
+	c.size = BASE
+
+# 画 1280×720 的背景图，宽屏时左右两侧镜像铺满（ex = 每侧多出的宽度）
+func draw_mirror(ci: CanvasItem, tex: Texture2D, ex: float, shade: float = 0.25) -> void:
+	ci.draw_texture_rect(tex, Rect2(0, 0, 1280, 720), false)
+	if ex <= 0.0:
+		return
+	ex = minf(ex + 4.0, 1280.0)
+	var sy := 720.0 / float(tex.get_height())
+	var sx := 1280.0 / float(tex.get_width())
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1, 1))
+	ci.draw_texture_rect_region(tex, Rect2(0, 0, ex, 720), Rect2(0, 0, ex / sx, 720 / sy))
+	ci.draw_set_transform(Vector2(2560, 0), 0.0, Vector2(-1, 1))
+	ci.draw_texture_rect_region(tex, Rect2(1280.0 - ex, 0, ex, 720), Rect2((1280.0 - ex) / sx, 0, ex / sx, 720 / sy))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if shade > 0.0:
+		ci.draw_rect(Rect2(-ex, 0, ex, 720), Color(0, 0, 0, shade))
+		ci.draw_rect(Rect2(1280, 0, ex, 720), Color(0, 0, 0, shade))
+
+signal resized
+func _on_resize() -> void:
+	resized.emit()
+
+func is_touch() -> bool:
+	return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or has_arg("--touch")
+
+func open_feedback() -> void:
+	OS.shell_open(ISSUES_URL)
+
+# ---------------- 成就 / 统计 ----------------
+func stat_add(k: String, n: int = 1) -> void:
+	stats[k] = int(stats.get(k, 0)) + n
+	for a in ACH.LIST:
+		if a.has("stat") and a["stat"] == k and int(stats[k]) >= int(a["need"]):
+			unlock_ach(a["id"])
+
+func unlock_ach(id: String) -> void:
+	if ach.has(id) or not ACH.by_id(id).size():
+		return
+	ach[id] = Time.get_date_string_from_system()
+	seeds += ACH.SEEDS
+	save_game()
+	if _quiet_ach > 0:
+		_quiet_ach += 1
+		return
+	_show_toast(ACH.by_id(id))
+	play("unlock", 0.0)
+
+func _show_toast(a: Dictionary) -> void:
+	if toast_layer == null:
+		return
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.2, 0.16, 0.08, 0.92)
+	sb.border_color = Color(1.0, 0.8, 0.3)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 20
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	pc.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	pc.add_child(hb)
+	var ic := Label.new()
+	ic.text = "★"
+	ic.add_theme_font_size_override("font_size", 38)
+	ic.add_theme_color_override("font_color", Color(1, 0.82, 0.25))
+	ic.add_theme_font_override("font", font_bold)
+	hb.add_child(ic)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	hb.add_child(vb)
+	var t1 := Label.new()
+	t1.text = str(a["title"]) if a.has("title") else "成就达成：" + str(a["name"])
+	t1.add_theme_font_override("font", font_bold)
+	t1.add_theme_font_size_override("font_size", 22)
+	t1.add_theme_color_override("font_color", Color(1, 0.92, 0.6))
+	vb.add_child(t1)
+	var t2 := Label.new()
+	t2.text = str(a["desc"]) + "　花种 +%d" % int(a.get("seeds", ACH.SEEDS))
+	t2.add_theme_font_override("font", font)
+	t2.add_theme_font_size_override("font_size", 16)
+	t2.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
+	vb.add_child(t2)
+	toast_layer.add_child(pc)
+	pc.reset_size()
+	var x := off().x + (BASE.x - pc.size.x) * 0.5
+	var y0 := -pc.size.y - 10.0
+	var y1 := 14.0 + 74.0 * float(_toasts.size())
+	pc.position = Vector2(x, y0)
+	_toasts.append(pc)
+	var tw := pc.create_tween()
+	tw.tween_property(pc, "position:y", y1, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(3.0)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(func():
+		_toasts.erase(pc)
+		pc.queue_free())
+
+# ---------------- 升级 ----------------
+func upg_tier(id: String) -> int:
+	return int(upg.get(id, 0))
+
+func upg_rate(id: String) -> float:
+	return 1.0 + 0.12 * float(upg_tier(id))
+
+func upg_hp(id: String) -> float:
+	return 1.0 + 0.15 * float(upg_tier(id))
+
+func upg_cost(id: String) -> int:
+	var t := upg_tier(id)
+	return UPG_COST[t] if t < UPG_MAX else -1
+
+func try_upgrade(id: String) -> bool:
+	var c := upg_cost(id)
+	if c < 0 or seeds < c or not has_plant(id):
+		return false
+	seeds -= c
+	upg[id] = upg_tier(id) + 1
+	stat_add("upgrades")
+	if upg_tier(id) >= UPG_MAX:
+		unlock_ach("upgrade_max")
+	save_game()
+	return true
+
+# ---------------- 每日挑战 / 排行榜 ----------------
+func today() -> String:
+	return Time.get_date_string_from_system()
+
+func daily_level() -> Dictionary:
+	return D.make_daily(today())
+
+func daily_open() -> bool:
+	return has_arg("--force-unlock") or cleared.has(4)
+
+func daily_won(got_stars: int) -> int:
+	var d := today()
+	var first := not daily_best.has(d)
+	daily_best[d] = maxi(int(daily_best.get(d, 0)), got_stars)
+	var gain := 0
+	if first:
+		gain = 3
+		seeds += gain
+		stat_add("daily_wins")
+	save_game()
+	return gain
+
+func add_endless_score(wave: int) -> int:
+	endless_scores.append({"wave": wave, "date": today()})
+	endless_scores.sort_custom(func(a, b): return int(a["wave"]) > int(b["wave"]))
+	if endless_scores.size() > 10:
+		endless_scores.resize(10)
+	var rank := -1
+	for i in endless_scores.size():
+		if int(endless_scores[i]["wave"]) == wave:
+			rank = i
+			break
+	if wave >= 10:
+		unlock_ach("endless_10")
+	if wave >= 30:
+		unlock_ach("endless_30")
+	save_game()
+	return rank
+
+func reset_progress() -> void:
+	_reset_progress()
+	tut_done = false
+	intro_seen = []
+	ach = {}
+	stats = {}
+	seeds = 0
+	upg = {}
+	endless_scores = []
+	daily_best = {}
+	save_game()
+
+# 打击停顿：重击时让时间短暂变慢
+func hitstop(dur: float = 0.06) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _hs_until or now - _hs_last < 0.25 or get_tree().paused:
+		return
+	_hs_last = now
+	_hs_until = now + dur
+	Engine.time_scale = base_time_scale * 0.06
+	await get_tree().create_timer(dur, true, false, true).timeout
+	Engine.time_scale = base_time_scale
+
+func set_base_time_scale(s: float) -> void:
+	base_time_scale = s
+	Engine.time_scale = s
+
+func play(snd: String, min_gap: float = 0.03, pitch: float = 1.0) -> void:
+	if not sfx_on or not sounds.has(snd):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_last_play.get(snd, -10.0)) < min_gap:
+		return
+	_last_play[snd] = now
+	for p in players:
+		var pl: AudioStreamPlayer = p
+		if not pl.playing:
+			pl.stream = sounds[snd]
+			pl.pitch_scale = pitch * randf_range(0.94, 1.06)
+			pl.play()
+			return

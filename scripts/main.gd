@@ -1,0 +1,133 @@
+extends Node
+# 主场景：切换标题、选关、游戏
+
+const TitleS = preload("res://scripts/title.gd")
+const SelectS = preload("res://scripts/level_select.gd")
+const GameS = preload("res://scripts/game.gd")
+const D = preload("res://scripts/data.gd")
+const AlmanacS = preload("res://scripts/almanac.gd")
+const RewardS = preload("res://scripts/reward.gd")
+const AchS = preload("res://scripts/ach_screen.gd")
+const UpgS = preload("res://scripts/upgrade.gd")
+const CreditsS = preload("res://scripts/credits.gd")
+const SettingsS = preload("res://scripts/settings.gd")
+
+var current: Node = null
+
+func _ready() -> void:
+	get_window().title = "花园守卫战 " + G.VERSION
+	G.resized.connect(_refit)
+	if G.has_arg("--demo"):
+		start_level(clampi(int(G.arg_value("--level", "3")) - 1, 0, D.LEVELS.size()), true)
+	elif G.has_arg("--demo-boss"):
+		start_level(D.LEVELS.size() - 1, true)
+	elif G.arg_value("--autolevel", "") != "":
+		start_level(clampi(int(G.arg_value("--autolevel", "1")) - 1, 0, D.LEVELS.size()))
+	elif G.arg_value("--screen", "") == "select":
+		show_select(int(G.arg_value("--chapter", "-1")))
+	elif G.arg_value("--test-reward", "") != "":
+		start_level(clampi(int(G.arg_value("--level", "7")) - 1, 0, D.LEVELS.size() - 1), true)
+		var rw := {}
+		var tr := G.arg_value("--test-reward", "bamboo")
+		if tr == "slot":
+			rw = {"slot": 1}
+		elif tr == "dew":
+			rw = {"dew": 25}
+		elif tr == "endless":
+			rw = {"endless": true}
+		else:
+			rw = {"plant": tr}
+		var rp = RewardS.new()
+		rp.reward = rw
+		rp.on_close = func(): rp.queue_free()
+		current.ui.add_child(rp)
+	elif G.arg_value("--screen", "") == "almanac":
+		show_almanac("title")
+	elif G.arg_value("--screen", "") == "achievements":
+		show_achievements()
+	elif G.arg_value("--screen", "") == "upgrades":
+		show_upgrades()
+	elif G.arg_value("--screen", "") == "credits":
+		show_credits()
+	elif G.arg_value("--screen", "") == "settings":
+		show_title()
+		show_settings()
+	elif G.arg_value("--screen", "") == "daily":
+		start_daily()
+	else:
+		show_title()
+
+# 安卓返回键 / 浏览器后退：游戏中暂停，其他界面回到标题
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if current != null and current.has_method("toggle_pause"):
+			if current.state == "play":
+				current.toggle_pause()
+		elif current != null and current.get_script() != TitleS:
+			show_title()
+		else:
+			get_tree().quit()
+
+func _swap(n: Node) -> void:
+	get_tree().paused = false
+	if current != null:
+		current.queue_free()
+	current = n
+	add_child(n)
+	_refit()
+
+func _refit() -> void:
+	if current is Control:
+		G.fit(current)
+
+func show_achievements() -> void:
+	var s = AchS.new()
+	s.main = self
+	s.on_close = func(): show_title()
+	_swap(s)
+
+func show_upgrades() -> void:
+	var s = UpgS.new()
+	s.main = self
+	s.on_close = func(): show_title()
+	_swap(s)
+
+func show_credits() -> void:
+	var s = CreditsS.new()
+	s.main = self
+	s.on_close = func(): show_title()
+	_swap(s)
+
+func show_settings() -> void:
+	var s = SettingsS.new()
+	s.on_close = func(): show_title()
+	current.add_child(s)
+
+func start_daily() -> void:
+	start_level(D.LEVELS.size() + 1)
+
+func show_title() -> void:
+	var s = TitleS.new()
+	s.main = self
+	_swap(s)
+
+func show_select(ch: int = -1) -> void:
+	var s = SelectS.new()
+	s.main = self
+	s.chapter = ch
+	_swap(s)
+
+func show_almanac(back: String = "title") -> void:
+	var s = AlmanacS.new()
+	if back == "select":
+		s.on_close = func(): show_select()
+	else:
+		s.on_close = func(): show_title()
+	_swap(s)
+
+func start_level(idx: int, demo: bool = false) -> void:
+	var g = GameS.new()
+	g.main = self
+	g.level_idx = idx
+	g.demo = demo
+	_swap(g)

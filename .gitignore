@@ -1,0 +1,28 @@
+# Godot
+.godot/
+*.import.tmp
+export_credentials.cfg
+.godot/export_credentials.cfg
+
+# 构建产物
+build/
+out/
+dist/
+*.apk
+*.aab
+*.exe
+*.x86_64
+*.pck
+*.zip
+
+# 密钥（永远不要提交）
+*.keystore
+*.jks
+*.keystore.txt
+keys/
+
+# 原始渲染 / 临时文件
+renders/
+raw/
+*.blend1
+*.tmp

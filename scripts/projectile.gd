@@ -1,0 +1,197 @@
+extends Node2D
+# 子弹：尖刺种子、冰晶、抛物线绒球、泡泡、追踪小蜜蜂、蜘蛛网
+
+const DU = preload("res://scripts/draw_util.gd")
+const D = preload("res://scripts/data.gd")
+
+var kind := "seed"
+var game = null
+var row := 0
+var dmg := 20.0
+var t := 0.0
+# 抛射用
+var start := Vector2.ZERO
+var target_x := 0.0
+var flight := 1.0
+var target = null
+var target_pos := Vector2.ZERO
+# 蜜蜂用
+var vel := Vector2(120, -160)
+var life := 6.0
+var trail: Array = []
+var hit_list: Array = []
+var range_left := 99999.0
+
+func _process(delta: float) -> void:
+	t += delta
+	queue_redraw()
+	trail.push_front(position)
+	if trail.size() > (10 if kind == "bee" else 7):
+		trail.pop_back()
+	match kind:
+		"spine":
+			_spine(delta)
+			return
+		"needle":
+			position.x += 560.0 * delta
+			for e in game.enemies:
+				if e.row == row and not e.dead and not e.under and not e.high and not hit_list.has(e) and absf(e.position.x - position.x) < 26.0 * maxf(e.size_mul, 0.8):
+					hit_list.append(e)
+					var kn: bool = e.take_damage(dmg, false, "needle")
+					game.hit_fx("needle", position + Vector2(0, 2), dmg, kn)
+			if position.x > 1320.0:
+				queue_free()
+			return
+		"puff", "cone":
+			var k := clampf(t / flight, 0.0, 1.0)
+			if target != null and is_instance_valid(target) and not target.dead:
+				target_x = target.position.x
+			position.x = lerpf(start.x, target_x, k)
+			position.y = lerpf(start.y, start.y + 30.0, k) - sin(k * PI) * 150.0
+			if k >= 1.0:
+				if kind == "cone":
+					game.cone_land(self)
+				else:
+					game.puff_land(self)
+				queue_free()
+			return
+		"web":
+			var k := clampf(t / flight, 0.0, 1.0)
+			position = start.lerp(target_pos, k) - Vector2(0, sin(k * PI) * 70.0)
+			if k >= 1.0:
+				game.web_land(self)
+				queue_free()
+			return
+		"bee":
+			_bee(delta)
+			return
+	var spd := 300.0 if kind == "bubble" else 430.0
+	position.x += spd * delta
+	range_left -= spd * delta
+	if range_left <= 0.0:
+		game.spawn_fx("pop", position, Color(0.6, 0.85, 1.0))
+		queue_free()
+		return
+	var e = game.enemy_hit_at(row, position.x, kind == "bubble")
+	if e != null:
+		if kind == "bubble":
+			game.bubble_hit(self, e)
+		else:
+			var heavy: bool = e.take_damage(dmg, kind == "ice", kind)
+			game.hit_fx(kind if kind == "ice" or kind == "spore" else "seed", position, dmg, heavy)
+		queue_free()
+	elif position.x > 1320.0:
+		queue_free()
+
+# 天蓟的尖刺：追踪空中目标
+func _spine(delta: float) -> void:
+	life -= delta
+	if target != null and is_instance_valid(target) and not target.dead:
+		var tp: Vector2 = target.position + Vector2(0, target.hop_y + 4.0)
+		var want: Vector2 = (tp - position).normalized() * 560.0
+		vel = vel.lerp(want, minf(1.0, delta * 9.0))
+		if position.distance_to(tp) < 28.0:
+			var k: bool = target.take_damage(dmg, false, "spine")
+			game.hit_fx("spine", position, dmg, k)
+			queue_free()
+			return
+	position += vel * delta
+	if life <= 0.0 or position.y < -40.0 or position.x > 1340.0:
+		queue_free()
+
+func _bee(delta: float) -> void:
+	life -= delta
+	if target == null or not is_instance_valid(target) or target.dead:
+		target = game.bee_target(position)
+	var want := Vector2(1, 0) * 220.0
+	if target != null:
+		var tp: Vector2 = target.position + Vector2(0, -10.0 + target.hop_y)
+		want = (tp - position).normalized() * 300.0
+		if position.distance_to(tp) < 24.0:
+			var heavy: bool = target.take_damage(dmg, false, "bee")
+			game.hit_fx("bee", position, dmg, heavy)
+			queue_free()
+			return
+	vel = vel.lerp(want, minf(1.0, delta * 4.0))
+	position += vel * delta + Vector2(0, sin(t * 18.0) * 0.8)
+	if life <= 0.0 or position.x > 1340.0 or position.x < -40.0:
+		var tw := create_tween()
+		set_process(false)
+		tw.tween_property(self, "modulate:a", 0.0, 0.25)
+		tw.tween_callback(queue_free)
+
+const PROJ_S := {"seed": 0.75, "ice": 0.85, "puff": 0.9, "bee": 0.8, "cone": 0.85}
+
+func _draw() -> void:
+	# 拖尾
+	for i in trail.size():
+		var p: Vector2 = trail[i] - position
+		var k := 1.0 - float(i) / float(trail.size())
+		match kind:
+			"seed": draw_circle(p, 5.0 * k, Color(0.8, 0.5, 0.9, 0.35 * k))
+			"ice": draw_circle(p, 6.0 * k, Color(0.8, 0.97, 1.0, 0.4 * k))
+			"puff": draw_circle(p, 3.0 * k, Color(1, 1, 1, 0.45 * k))
+			"bubble":
+				if i % 2 == 1:
+					draw_circle(p + Vector2(0, sin(float(i) + t * 8.0) * 4.0), 3.0 * k, Color(0.75, 0.9, 1.0, 0.5 * k))
+			"bee": draw_circle(p, 2.0 * k, Color(1, 0.9, 0.4, 0.35 * k))
+			"web": draw_circle(p, 3.0 * k, Color(1, 1, 1, 0.4 * k))
+			"spine": draw_circle(p, 3.0 * k, Color(0.9, 0.6, 1.0, 0.45 * k))
+			"needle": draw_line(p, p + Vector2(8, 0), Color(1, 1, 0.9, 0.4 * k), 2.0)
+			"spore": draw_circle(p, 5.0 * k, Color(0.55, 0.85, 1.0, 0.35 * k))
+			"cone": draw_circle(p, 2.5 * k, Color(0.7, 0.5, 0.3, 0.35 * k))
+	match kind:
+		"seed":
+			# 3D 渲染的尖刺种子，边飞边转
+			draw_set_transform(Vector2.ZERO, t * 14.0, Vector2.ONE)
+			G.draw_spr(self, "proj_seed", 0, Vector2.ZERO, PROJ_S["seed"])
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"ice":
+			draw_circle(Vector2.ZERO, 13, Color(0.7, 0.95, 1.0, 0.25))
+			draw_set_transform(Vector2.ZERO, t * 8.0, Vector2.ONE)
+			G.draw_spr(self, "proj_ice", 0, Vector2.ZERO, PROJ_S["ice"])
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"puff":
+			draw_set_transform(Vector2.ZERO, t * 5.0, Vector2.ONE)
+			G.draw_spr(self, "proj_puff", 0, Vector2.ZERO, PROJ_S["puff"])
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"cone":
+			draw_set_transform(Vector2.ZERO, t * 6.0, Vector2.ONE)
+			G.draw_spr(self, "proj_cone", 0, Vector2.ZERO, PROJ_S["cone"])
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"spine":
+			var dirv := vel.normalized() if vel.length() > 1.0 else Vector2.UP
+			var tip := dirv * 14.0
+			draw_line(-tip, tip, Color(0.45, 0.25, 0.5), 5.0, true)
+			draw_line(-tip * 0.6, tip, Color(0.95, 0.75, 1.0), 2.5, true)
+			draw_circle(tip, 3.0, Color(1, 0.95, 1))
+		"needle":
+			draw_line(Vector2(-26, 0), Vector2(18, 0), Color(0.5, 0.36, 0.2), 4.0, true)
+			draw_line(Vector2(-26, -1), Vector2(18, -1), Color(0.75, 0.6, 0.35), 1.5, true)
+			draw_colored_polygon(PackedVector2Array([Vector2(16, -4), Vector2(30, 0), Vector2(16, 4)]), Color(0.88, 0.92, 1.0))
+			DU.ellipse(self, Vector2(-10, 0), 9, 3.5, Color(0.55, 0.33, 0.17))
+		"spore":
+			var g := 1.0 + sin(t * 20.0) * 0.1
+			draw_circle(Vector2.ZERO, 11.0 * g, Color(0.45, 0.75, 1.0, 0.3))
+			draw_circle(Vector2.ZERO, 6.0 * g, Color(0.75, 0.95, 1.0, 0.9))
+			draw_circle(Vector2(-2, -2), 2.0, Color(1, 1, 1))
+		"bubble":
+			var s := 1.0 + sin(t * 14.0) * 0.06
+			draw_circle(Vector2.ZERO, 14.0 * s, Color(0.7, 0.88, 1.0, 0.35))
+			draw_arc(Vector2.ZERO, 14.0 * s, 0, TAU, 24, Color(0.85, 0.95, 1.0, 0.9), 2.0)
+			draw_arc(Vector2.ZERO, 10.0 * s, PI * 1.1, PI * 1.5, 8, Color(1, 1, 1, 0.9), 2.5)
+			draw_circle(Vector2(5, 5), 2.0, Color(1, 0.8, 0.95, 0.8))
+		"bee":
+			var face := -1.0 if vel.x < 0.0 else 1.0
+			var bob := sin(t * 30.0) * 1.2
+			draw_set_transform(Vector2(0, bob), clampf(vel.y / 600.0, -0.4, 0.4) * face, Vector2(face, 1.0))
+			G.draw_spr(self, "proj_bee", 0, Vector2.ZERO, PROJ_S["bee"])
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var wing := absf(sin(t * 40.0))
+			DU.ellipse(self, Vector2(-2 * face, -8 + bob), 4, 6 * wing + 1, Color(1, 1, 1, 0.55), 0.4 * face)
+		"web":
+			for i in 6:
+				var a := float(i) * TAU / 6.0 + t * 5.0
+				draw_line(Vector2.ZERO, Vector2(cos(a), sin(a)) * 10.0, Color(1, 1, 1, 0.85), 1.5)
+			draw_arc(Vector2.ZERO, 6.0, 0, TAU, 6, Color(1, 1, 1, 0.85), 1.5)
+			draw_circle(Vector2.ZERO, 3.0, Color(0.92, 0.92, 0.95))

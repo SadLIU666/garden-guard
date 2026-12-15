@@ -1,0 +1,352 @@
+extends Control
+# 关卡选择：按章节分页的关卡地图
+
+const UI = preload("res://scripts/ui.gd")
+const D = preload("res://scripts/data.gd")
+const ChooseS = preload("res://scripts/choose.gd")
+const RewardS = preload("res://scripts/reward.gd")
+
+const INK := Color(0.35, 0.22, 0.08)
+const INK2 := Color(0.5, 0.38, 0.22)
+const NODE_POS := [Vector2(150, 372), Vector2(380, 252), Vector2(615, 360), Vector2(850, 240), Vector2(1095, 340)]
+const CH_NUM := ["第一章", "第二章", "第三章", "第四章", "第五章"]
+
+var main = null
+var chapter := -1
+var sel := 0
+var t := 0.0
+var tabs: Array = []
+var info: Control = null
+var chap_lbl: Label
+var hover_node := -1
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var nxt: int = G.next_level()
+	if G.has_arg("--sel"):
+		nxt = clampi(int(G.arg_value("--sel", "1")) - 1, 0, D.LEVELS.size())
+	if chapter < 0 or chapter >= D.CHAPTERS.size():
+		chapter = int(D.level_at(nxt)["ch"])
+	sel = nxt if int(D.level_at(nxt)["ch"]) == chapter else _first_of(chapter)
+	chap_lbl = UI.label("", 40, Color(1.0, 0.93, 0.4), true, 10)
+	chap_lbl.position = Vector2(28, 10)
+	chap_lbl.size = Vector2(560, 60)
+	add_child(chap_lbl)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.position = Vector2(28, 84)
+	add_child(hb)
+	for c in D.CHAPTERS.size():
+		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(150, 40), 18)
+		var cc := c
+		b.pressed.connect(func(): _goto(cc))
+		hb.add_child(b)
+		tabs.append(b)
+	var alm := UI.button("图鉴", Vector2(110, 50), 22)
+	alm.position = Vector2(1010, 16)
+	alm.pressed.connect(func(): main.show_almanac("select"))
+	add_child(alm)
+	var back := UI.button("返回", Vector2(110, 50), 22)
+	back.position = Vector2(1140, 16)
+	back.pressed.connect(func(): main.show_title())
+	add_child(back)
+	_refresh()
+
+func _first_of(c: int) -> int:
+	for i in D.LEVELS.size():
+		if int(D.LEVELS[i]["ch"]) == c:
+			return i
+	return 0
+
+func _chapter_levels(c: int) -> Array:
+	var res := []
+	for i in D.LEVELS.size():
+		if int(D.LEVELS[i]["ch"]) == c:
+			res.append(i)
+	if c == D.CHAPTERS.size() - 1:
+		res.append(D.LEVELS.size())
+	return res
+
+func _chapter_open(c: int) -> bool:
+	return G.level_open(_first_of(c))
+
+func _goto(c: int) -> void:
+	if c < 0 or c >= D.CHAPTERS.size():
+		return
+	G.play("click")
+	chapter = c
+	sel = _first_of(c)
+	for i in _chapter_levels(c):
+		if G.level_open(i) and not G.cleared.has(i) and i < D.LEVELS.size():
+			sel = i
+			break
+	_refresh()
+
+func _refresh() -> void:
+	chap_lbl.text = "%s · %s" % [CH_NUM[chapter], D.CHAPTERS[chapter]["name"]]
+	for c in tabs.size():
+		tabs[c].disabled = not _chapter_open(c)
+		tabs[c].modulate = Color(1.15, 1.1, 0.8) if c == chapter else Color.WHITE
+	_build_info()
+
+func _node_pos(k: int) -> Vector2:
+	return NODE_POS[k] + Vector2(0, sin(t * 1.4 + float(k)) * 3.0)
+
+func _node_r(idx: int) -> float:
+	var lv: Dictionary = D.level_at(idx)
+	return 56.0 if lv.get("finale", false) or lv.get("boss", false) or lv.get("mini", false) or lv.get("endless", false) else 46.0
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		hover_node = _node_at(e.position)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hover_node >= 0 else Control.CURSOR_ARROW
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		var idx := _node_at(e.position)
+		if idx >= 0:
+			if idx == sel and G.level_open(idx):
+				_start()
+			else:
+				sel = idx
+				G.play("click")
+				_build_info()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.is_pressed() and e is InputEventKey:
+		if e.keycode == KEY_LEFT:
+			_goto(chapter - 1)
+		elif e.keycode == KEY_RIGHT and _chapter_open(chapter + 1 if chapter + 1 < D.CHAPTERS.size() else chapter):
+			_goto(chapter + 1)
+		elif e.keycode == KEY_ENTER:
+			_start()
+
+func _node_at(p: Vector2) -> int:
+	var lvls := _chapter_levels(chapter)
+	for k in lvls.size():
+		if p.distance_to(_node_pos(k)) < _node_r(lvls[k]) + 8.0:
+			return lvls[k]
+	return -1
+
+func _start() -> void:
+	if not G.level_open(sel):
+		return
+	G.play("click")
+	main.start_level(sel)
+
+func _build_info() -> void:
+	if info != null:
+		info.queue_free()
+	var lv: Dictionary = D.level_at(sel)
+	var open: bool = G.level_open(sel)
+	var pc := PanelContainer.new()
+	pc.position = Vector2(20, 484)
+	pc.size = Vector2(1240, 222)
+	pc.add_theme_stylebox_override("panel", ChooseS.sb(Color(0.96, 0.9, 0.72, 0.97), Color(0.5, 0.33, 0.15)))
+	add_child(pc)
+	info = pc
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 22)
+	pc.add_child(hb)
+	# 左：名称、说明、规则
+	var lvb := VBoxContainer.new()
+	lvb.custom_minimum_size = Vector2(500, 0)
+	lvb.add_theme_constant_override("separation", 4)
+	hb.add_child(lvb)
+	var head := "无尽模式 · %s" % lv["name"] if lv.get("endless", false) else "第 %s 关　%s" % [lv["id"], lv["name"]]
+	lvb.add_child(ChooseS.lbl(head, 30, INK, true))
+	lvb.add_child(ChooseS.lbl(str(lv["sub"]), 18, INK2, false, 490))
+	var rules: Array = D.rules_of(lv)
+	for r in rules.slice(0, 3):
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 8)
+		var chip := _chip(str(r[0]))
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rh.add_child(chip)
+		rh.add_child(ChooseS.lbl(str(r[1]), 16, INK2, false, 380))
+		lvb.add_child(rh)
+	if rules.is_empty():
+		lvb.add_child(ChooseS.lbl("普通关卡 · %d 波害虫" % int(lv.get("waves", 0)), 17, INK2))
+	# 中：害虫
+	var mvb := VBoxContainer.new()
+	mvb.custom_minimum_size = Vector2(330, 0)
+	mvb.add_theme_constant_override("separation", 6)
+	hb.add_child(mvb)
+	mvb.add_child(ChooseS.lbl("会遇到的害虫", 20, INK2, true))
+	var pg := GridContainer.new()
+	pg.columns = 5
+	pg.add_theme_constant_override("h_separation", 6)
+	pg.add_theme_constant_override("v_separation", 6)
+	for pe in ChooseS.level_pests(lv):
+		var ic := ChooseS.PestIcon.new()
+		ic.id = pe
+		ic.custom_minimum_size = Vector2(58, 58)
+		pg.add_child(ic)
+	mvb.add_child(pg)
+	# 右：奖励和开始
+	var rvb := VBoxContainer.new()
+	rvb.custom_minimum_size = Vector2(320, 0)
+	rvb.add_theme_constant_override("separation", 6)
+	hb.add_child(rvb)
+	var rw: Dictionary = lv.get("reward", {})
+	var rh2 := HBoxContainer.new()
+	rh2.add_theme_constant_override("separation", 10)
+	var ri := RewardIcon.new()
+	ri.reward = rw
+	ri.done = G.cleared.has(sel)
+	ri.custom_minimum_size = Vector2(84, 84)
+	rh2.add_child(ri)
+	var rtv := VBoxContainer.new()
+	rtv.add_child(ChooseS.lbl("通关奖励" if not ri.done else "通关奖励（已获得）", 17, INK2, true))
+	if lv.get("endless", false):
+		rtv.add_child(ChooseS.lbl("最佳纪录：第 %d 波" % G.endless_best, 22, Color(0.45, 0.25, 0.6), true))
+	else:
+		rtv.add_child(ChooseS.lbl(RewardS.reward_name(rw), 22, Color(0.25, 0.45, 0.1), true, 220))
+		var st := int(G.stars.get(sel, 0))
+		var stxt := "★".repeat(st) + "☆".repeat(3 - st)
+		var sl := ChooseS.lbl(stxt, 24, Color(0.95, 0.65, 0.1), true)
+		sl.tooltip_text = "★ 守住花园\n★ 没有用到喷水小车\n★ 没有损失植物"
+		sl.mouse_filter = Control.MOUSE_FILTER_STOP
+		rtv.add_child(sl)
+	rh2.add_child(rtv)
+	rvb.add_child(rh2)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rvb.add_child(sp)
+	var go := UI.button("开始！" if open else "未解锁", Vector2(300, 58), 28)
+	go.disabled = not open
+	go.pressed.connect(_start)
+	rvb.add_child(go)
+
+func _chip(text: String) -> Control:
+	var pc := PanelContainer.new()
+	var s := ChooseS.sb(Color(0.95, 0.75, 0.35), Color(0.75, 0.5, 0.2), 10, 2)
+	s.content_margin_top = 1
+	s.content_margin_bottom = 1
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	pc.add_theme_stylebox_override("panel", s)
+	pc.add_child(ChooseS.lbl(text, 15, Color(0.35, 0.18, 0.04), true))
+	return pc
+
+func _process(delta: float) -> void:
+	t += delta
+	queue_redraw()
+
+func _draw() -> void:
+	var th := int(D.CHAPTERS[chapter]["theme"])
+	var tex: Texture2D = G.bg_tex[clampi(th, 0, G.bg_tex.size() - 1)]
+	var o := G.off()
+	G.draw_mirror(self, tex, o.x, 0.0)
+	draw_rect(Rect2(-o.x, 0, 1280 + o.x * 2.0, 720), Color(0, 0, 0, 0.18))
+	draw_rect(Rect2(-o.x, 0, 1280 + o.x * 2.0, 134), Color(0.08, 0.12, 0.05, 0.55))
+	draw_string(G.font_bold, Vector2(600, 52), "★ %d / %d" % [G.total_stars(), D.LEVELS.size() * 3], HORIZONTAL_ALIGNMENT_RIGHT, 380, 30, Color(1.0, 0.85, 0.25))
+	draw_string(G.font_bold, Vector2(600, 112), "植物 %d / %d　卡槽 %d" % [G.owned.size(), D.PLANT_ORDER.size(), G.slots], HORIZONTAL_ALIGNMENT_RIGHT, 650, 20, Color(1, 1, 0.9))
+	var lvls := _chapter_levels(chapter)
+	# 小路
+	for k in lvls.size() - 1:
+		var a := _node_pos(k)
+		var b := _node_pos(k + 1)
+		var mid := (a + b) * 0.5 + Vector2(0, 50 if k % 2 == 0 else -50)
+		var open: bool = G.level_open(lvls[k + 1])
+		for j in 15:
+			var u := float(j + 1) / 16.0
+			var p := a.lerp(mid, u).lerp(mid.lerp(b, u), u)
+			draw_circle(p, 7.0, Color(0.35, 0.22, 0.08, 0.6))
+			draw_circle(p, 5.0, Color(1, 0.95, 0.75) if open else Color(0.75, 0.72, 0.65))
+	for k in lvls.size():
+		_draw_node(lvls[k], _node_pos(k))
+
+func _draw_node(idx: int, c: Vector2) -> void:
+	var lv: Dictionary = D.level_at(idx)
+	var open: bool = G.level_open(idx)
+	var done: bool = G.cleared.has(idx)
+	var r := _node_r(idx)
+	var big := r > 50.0
+	G.draw_shadow(self, c + Vector2(0, r * 0.85), r * 0.95, r * 0.3, 0.35)
+	if idx == sel:
+		var pr := r + 10.0 + sin(t * 4.0) * 3.0
+		draw_arc(c, pr, 0, TAU, 48, Color(1, 0.95, 0.4, 0.9), 5.0, true)
+	var fill := Color(0.62, 0.6, 0.56)
+	if lv.get("endless", false):
+		fill = Color(0.55, 0.32, 0.75) if open else Color(0.5, 0.45, 0.55)
+	elif done:
+		fill = Color(0.48, 0.78, 0.3)
+	elif open:
+		fill = Color(1.0, 0.8, 0.28).lerp(Color(1.0, 0.9, 0.5), 0.5 + 0.5 * sin(t * 3.0))
+	if idx == hover_node:
+		fill = fill.lightened(0.12)
+	draw_circle(c, r + 5.0, Color(0.35, 0.2, 0.06))
+	draw_circle(c, r, fill)
+	draw_circle(c + Vector2(-r * 0.3, -r * 0.35), r * 0.35, Color(1, 1, 1, 0.22))
+	if not open:
+		# 小锁
+		draw_rect(Rect2(c + Vector2(-16, -6), Vector2(32, 26)), Color(0.4, 0.38, 0.35))
+		draw_arc(c + Vector2(0, -6), 11, PI, TAU, 16, Color(0.4, 0.38, 0.35), 5.0, true)
+		draw_circle(c + Vector2(0, 6), 4, Color(0.85, 0.82, 0.75))
+	elif lv.get("endless", false):
+		draw_string(G.font_bold, Vector2(c.x - r, c.y + 22), "∞", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 62, Color(1, 0.92, 0.5))
+	else:
+		draw_string(G.font_bold, Vector2(c.x - r, c.y + 11), str(lv["id"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 32 if big else 28, Color(0.3, 0.17, 0.04))
+	# 首领 / 关底标记
+	if lv.get("boss", false) or lv.get("mini", false):
+		G.draw_spr_fit(self, "king", Rect2(c + Vector2(-r - 62, -30), Vector2(64, 64)), sin(t * 2.0) * 0.5 + 0.5)
+	if big and not lv.get("endless", false):
+		var tag := "首领" if lv.get("boss", false) else ("小首领" if lv.get("mini", false) else "关底")
+		_tag(c + Vector2(0, -r - 16), tag, Color(0.85, 0.25, 0.2), Color(1, 1, 1))
+	# 奖励气泡
+	var rw: Dictionary = lv.get("reward", {})
+	if not rw.is_empty() and not lv.get("endless", false):
+		var bc := c + Vector2(r * 0.85, -r * 0.8)
+		draw_circle(bc, 26, Color(0.35, 0.2, 0.06))
+		draw_circle(bc, 23, Color(1, 0.98, 0.88) if not done else Color(0.85, 0.95, 0.75))
+		RewardS.draw_icon(self, rw, Rect2(bc - Vector2(21, 23), Vector2(42, 42)), 0.0, Color(1, 1, 1, 0.55) if done else Color.WHITE)
+		if done:
+			draw_polyline(PackedVector2Array([bc + Vector2(-9, 0), bc + Vector2(-2, 8), bc + Vector2(11, -8)]), Color(0.2, 0.55, 0.1), 4.0, true)
+	# 星星
+	if not lv.get("endless", false):
+		var st := int(G.stars.get(idx, 0))
+		for i in 3:
+			var sp := c + Vector2((float(i) - 1.0) * 26.0, r + 18.0 + (4.0 if i == 1 else 0.0))
+			_star(sp, 12.0, Color(1.0, 0.82, 0.15) if i < st else Color(0.4, 0.36, 0.3, 0.8))
+	else:
+		_tag(c + Vector2(0, r + 20), "最佳 %d 波" % G.endless_best, Color(0.4, 0.25, 0.55), Color(1, 0.95, 0.8))
+	# 规则
+	var rules: Array = D.rules_of(lv)
+	if not rules.is_empty() and not lv.get("endless", false):
+		var txt := str(rules[0][0])
+		if rules.size() > 1:
+			txt += " +%d" % (rules.size() - 1)
+		_tag(c + Vector2(0, r + 46), txt, Color(0.95, 0.75, 0.35), Color(0.35, 0.18, 0.04))
+
+func _tag(c: Vector2, text: String, bg: Color, fg: Color) -> void:
+	var w := G.font_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 18.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(10)
+	sb.border_color = bg.darkened(0.35)
+	sb.set_border_width_all(2)
+	draw_style_box(sb, Rect2(c - Vector2(w * 0.5, 12), Vector2(w, 24)))
+	draw_string(G.font_bold, Vector2(c.x - w * 0.5, c.y + 6), text, HORIZONTAL_ALIGNMENT_CENTER, w, 16, fg)
+
+func _star(p: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var rad := r if i % 2 == 0 else r * 0.45
+		pts.append(p + Vector2.from_angle(PI * 0.2 * float(i) - PI * 0.5) * rad)
+	draw_colored_polygon(pts, Color(0.3, 0.18, 0.05))
+	var pts2 := PackedVector2Array()
+	for q in pts:
+		pts2.append(p + (q - p) * 0.78)
+	draw_colored_polygon(pts2, col)
+
+class RewardIcon extends Control:
+	const RewardS = preload("res://scripts/reward.gd")
+	var reward: Dictionary = {}
+	var done := false
+	func _draw() -> void:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(1, 0.97, 0.85)
+		s.border_color = Color(0.6, 0.42, 0.2)
+		s.set_border_width_all(3)
+		s.set_corner_radius_all(14)
+		draw_style_box(s, Rect2(Vector2.ZERO, size))
+		RewardS.draw_icon(self, reward, Rect2(Vector2.ZERO, size).grow(-8), 0.0)

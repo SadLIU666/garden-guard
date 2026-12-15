@@ -1,0 +1,1941 @@
+extends Node2D
+# 游戏主体：草坪、种植、波次、胜负
+
+const D = preload("res://scripts/data.gd")
+const DU = preload("res://scripts/draw_util.gd")
+const UI = preload("res://scripts/ui.gd")
+const PlantS = preload("res://scripts/plant.gd")
+const EnemyS = preload("res://scripts/enemy.gd")
+const ProjS = preload("res://scripts/projectile.gd")
+const DewS = preload("res://scripts/dew.gd")
+const MowerS = preload("res://scripts/mower.gd")
+const FxS = preload("res://scripts/fx.gd")
+const DrawerS = preload("res://scripts/drawer.gd")
+const AlmanacS = preload("res://scripts/almanac.gd")
+const ChooseS = preload("res://scripts/choose.gd")
+const RewardS = preload("res://scripts/reward.gd")
+
+const LAWN_X := 250.0
+const LAWN_Y := 215.0   # 与 3D 背景渲染的相机对齐（gg_game_assets.py）
+const CW := D.CELL_W
+const CH := 80.0
+const ROWS := 5
+const COLS := D.COLS
+const CARD_X := 128.0
+const CARD_Y := 10.0
+const CARD_W := 82.0
+const CARD_H := 112.0
+const CARD_GAP := 8.0
+const DEW_POS := Vector2(60, 46)
+
+# 角色精灵按关卡光线微调色调（背景已经是 3D 渲染的光照）
+const ENT_TINT := [Color(1, 1, 1), Color(1.0, 0.97, 0.9), Color(1.0, 0.86, 0.74), Color(0.74, 0.84, 1.0), Color(0.96, 0.82, 0.84)]
+
+const THEMES := [
+	{"a": Color(0.42, 0.72, 0.3), "b": Color(0.36, 0.64, 0.26), "bg": Color(0.55, 0.78, 0.45), "tint": Color(1, 1, 1, 0)},
+	{"a": Color(0.48, 0.72, 0.28), "b": Color(0.41, 0.64, 0.24), "bg": Color(0.65, 0.75, 0.4), "tint": Color(1.0, 0.85, 0.5, 0.06)},
+	{"a": Color(0.5, 0.66, 0.28), "b": Color(0.43, 0.58, 0.24), "bg": Color(0.7, 0.6, 0.38), "tint": Color(1.0, 0.5, 0.2, 0.12)},
+	{"a": Color(0.25, 0.45, 0.35), "b": Color(0.21, 0.4, 0.31), "bg": Color(0.2, 0.3, 0.35), "tint": Color(0.2, 0.3, 0.7, 0.18)},
+	{"a": Color(0.42, 0.55, 0.28), "b": Color(0.36, 0.48, 0.24), "bg": Color(0.45, 0.3, 0.3), "tint": Color(0.6, 0.1, 0.3, 0.12)},
+]
+
+var main = null
+var level_idx := 0
+var demo := false
+var level: Dictionary
+var theme: Dictionary
+var dew := 50
+var grid: Array = []
+var enemies: Array = []
+var dews: Array = []
+var mowers: Array = []
+var cards: Array = []
+var cd := {}
+var selected := ""
+var hover := Vector2i(-1, -1)
+var state := "intro"
+var intro_t := 0.0
+var sky_t := 7.0
+var waves: Array = []
+var wave_idx := 0
+var wave_timer := 22.0
+var wave_hp := 1.0
+var spawn_queue: Array = []
+var spawn_t := 0.0
+var boss = null
+var shake := 0.0
+var msg := ""
+var msg_t := 0.0
+var end_t := -1.0
+var rng := RandomNumberGenerator.new()
+var decor: Array = []
+var autoplay := false
+var auto_t := 0.0
+var shake_amp := 6.0
+var dew_bump := 0.0
+var card_w := CARD_W
+var card_gap := CARD_GAP
+var unlock_panel: Control = null
+var demo_spawn_t := 0.0
+# 关卡规则
+var theme_idx := 0
+var conveyor := false
+var belt_t := 3.0
+var belt_scroll := 0.0
+var sel_idx := -1
+var active_rows: Array = [0, 1, 2, 3, 4]
+var fog_col := 99
+var speed_mul := 1.0
+var no_sky := false
+var endless := false
+# 星级统计
+var carts_used := 0
+var plants_lost := 0
+var card_icons: Array = []
+var choose_panel = null
+var won_reward: Dictionary = {}
+var won_stars := 0
+var fog_t := 0.0
+
+var world: Node2D
+var ghost
+var hud
+var ui: Control
+var ui_layer: CanvasLayer
+var base_off := Vector2.ZERO
+var tut = null
+var tut_freeze := false
+var daily := false
+var won_seeds := 0
+var endless_rank := -1
+const TutS = preload("res://scripts/tutorial.gd")
+const SettingsS = preload("res://scripts/settings.gd")
+var pause_btn: Button
+var pause_panel: Control
+var banner: Label
+var end_panel: Control = null
+
+func _ready() -> void:
+	level = D.level_at(level_idx)
+	theme_idx = D.theme_of(level)
+	theme = THEMES[theme_idx]
+	endless = level.get("endless", false)
+	daily = level.get("daily", false)
+	conveyor = level.has("belt") and not demo
+	if level.has("rows") and not demo:
+		active_rows = Array(level["rows"]).duplicate()
+	fog_col = int(level.get("fog", 99)) if not demo else 99
+	speed_mul = float(level.get("speed", 1.0))
+	no_sky = level.get("no_sky", false) or conveyor
+	rng.seed = 1000 + level_idx * 7919 + int(G.arg_value("--seed", "0")) * 104729
+	for r in ROWS:
+		var line := []
+		for c in COLS:
+			line.append(null)
+		grid.append(line)
+	dew = int(level["start"]) + (0 if conveyor else G.dew_bonus)
+	for i in 60:
+		decor.append([Vector2(randf_range(LAWN_X, LAWN_X + CW * COLS), randf_range(LAWN_Y, LAWN_Y + CH * ROWS)), randi() % 3])
+
+	if not autoplay_flag():
+		G.play_music("endless" if endless else "ch%d" % (theme_idx + 1))
+	world = Node2D.new()
+	world.modulate = ENT_TINT[theme_idx]
+	add_child(world)
+	for r in ROWS:
+		if (level.get("no_carts", false) and not demo) or not active_rows.has(r):
+			mowers.append(null)
+			continue
+		var m = MowerS.new()
+		m.game = self
+		m.row = r
+		m.position = Vector2(LAWN_X - 60, row_y(r))
+		m.z_index = r * 10 + 2
+		world.add_child(m)
+		mowers.append(m)
+	ghost = PlantS.new()
+	ghost.icon = true
+	ghost.ghost = true
+	ghost.visible = false
+	ghost.z_index = 450
+	add_child(ghost)
+	hud = DrawerS.new()
+	hud.z_index = 500
+	hud.draw_cb = _draw_hud
+	add_child(hud)
+	var fog = DrawerS.new()
+	fog.z_index = 420
+	fog.draw_cb = _draw_fog
+	add_child(fog)
+	_build_ui()
+	waves = _gen_waves()
+
+	if G.arg_value("--test-win", "") != "":
+		# 测试用：几秒后直接判定胜利，检查奖励和结算流程
+		get_tree().create_timer(float(G.arg_value("--test-win", "5")), false).timeout.connect(func():
+			state = "play"
+			_win())
+	autoplay = G.has_arg("--autoplay")
+	if autoplay:
+		G.set_base_time_scale(float(G.arg_value("--speed", "8")))
+	else:
+		G.set_base_time_scale(1.0)
+	if demo:
+		cards = D.PLANT_ORDER.slice(0, 10) if G.arg_value("--demo3", "") == "" else ["dew", "bamboo", "thistle", "mint", "reed", "cone", "thump", "aloe", "twin", "berry"]
+		_setup_cards()
+		_setup_demo()
+		return
+	intro_t = 3.2
+	if conveyor:
+		cards = []
+		for i in 3:
+			belt_t = 0.0
+			_belt(0.0)
+		belt_t = 2.0
+		_begin_intro()
+		return
+	var pool := G.owned_plants()
+	if G.has_arg("--sim-progress"):
+		# 测试用：模拟按顺序通关到这一关时拥有的植物和卡槽
+		pool = D.START_PLANTS.duplicate()
+		sim_slots = D.BASE_SLOTS
+		for i in mini(level_idx, D.LEVELS.size()):
+			var rw: Dictionary = D.LEVELS[i]["reward"]
+			if rw.has("plant"):
+				pool.append(rw["plant"])
+			if rw.has("slot"):
+				sim_slots += int(rw["slot"])
+			if rw.has("dew"):
+				dew += int(rw["dew"])
+	if level.has("fixed"):
+		cards = Array(level["fixed"]).duplicate()
+		_setup_cards()
+		_begin_intro()
+		return
+	var n := slot_count()
+	if pool.size() <= n:
+		cards = pool
+		_setup_cards()
+		_begin_intro()
+		return
+	# 植物比卡槽多：先选植物
+	var pre := []
+	for pid in G.loadout:
+		if pool.has(pid) and pre.size() < n:
+			pre.append(pid)
+	var prio := AUTO_PRIORITY.duplicate()
+	if autoplay:
+		# 测试用自动玩家：根据本关害虫挑克制植物
+		var kinds := []
+		for pe in level["pool"]:
+			kinds.append(pe[0])
+		var want := []
+		if kinds.has("dragonfly") or kinds.has("moth"):
+			want.append("thistle")
+		if kinds.has("ladybug"):
+			want.append_array(["reed", "bell"])
+		if kinds.has("mole"):
+			want.append_array(["berry", "thump"])
+		if kinds.has("thief"):
+			want.append("bamboo")
+		if kinds.has("medic"):
+			want.append("reed")
+		if is_night():
+			want.append("glow")
+		var head := ["dew", "twin", "burr"]
+		for w in want:
+			if not head.has(w):
+				head.append(w)
+		for w in prio:
+			if not head.has(w):
+				head.append(w)
+		prio = head
+	for pid in prio:
+		if pre.size() >= n:
+			break
+		if pool.has(pid) and not pre.has(pid) and (autoplay or pre.size() < 2):
+			pre.append(pid)
+	if autoplay:
+		cards = pre
+		_setup_cards()
+		_begin_intro()
+		return
+	state = "choose"
+	cards = pre
+	_setup_cards()
+	choose_panel = ChooseS.new()
+	choose_panel.game = self
+	choose_panel.pool = pool
+	choose_panel.slots = n
+	ui.add_child(choose_panel)
+
+var sim_slots := 0
+const AUTO_PRIORITY := ["dew", "burr", "shell", "frost", "chili", "twin", "bell", "reed", "puff", "thistle", "mint", "vine", "bamboo", "cone", "hive", "glow", "berry", "thump", "aloe", "bubble"]
+
+func autoplay_flag() -> bool:
+	return G.has_arg("--autoplay")
+
+func slot_count() -> int:
+	var n: int = D.MAX_SLOTS if G.has_arg("--force-unlock") else (sim_slots if sim_slots > 0 else G.slots)
+	if level.has("slots"):
+		n = mini(n, int(level["slots"]))
+	return n
+
+# 选植物界面点了“开始”
+func choose_done(sel: Array) -> void:
+	cards = sel.duplicate()
+	G.loadout = sel.duplicate()
+	G.save_game()
+	state = "intro"
+	_setup_cards()
+	choose_panel = null
+	_begin_intro()
+
+func _begin_intro() -> void:
+	state = "intro"
+	intro_t = 3.2
+	if not autoplay:
+		_intro_banner()
+
+# 根据 cards 重建卡片栏上的植物图标
+func _setup_cards() -> void:
+	for ic in card_icons:
+		if is_instance_valid(ic):
+			ic.queue_free()
+	card_icons.clear()
+	var n := 8 if conveyor else cards.size()
+	card_w = CARD_W if n <= 7 else 68.0
+	card_gap = CARD_GAP if n <= 7 else 4.0
+	for id in cards:
+		if not cd.has(id):
+			cd[id] = 0.0
+	if not conveyor and state != "choose":
+		if cards.has("chili"):
+			cd["chili"] = 15.0
+		if cards.has("shell"):
+			cd["shell"] = 8.0
+		if cards.has("bamboo"):
+			cd["bamboo"] = 10.0
+		if cards.has("berry"):
+			cd["berry"] = 6.0
+	for i in cards.size():
+		var p = PlantS.new()
+		p.setup(cards[i])
+		p.icon = true
+		var big: bool = card_w >= CARD_W
+		var sc := 0.62 if big else 0.52
+		if cards[i] == "bamboo":
+			sc *= 0.72
+		p.scale = Vector2(sc, sc)
+		p.position = card_rect(i).position + Vector2(card_w / 2.0, 44 if cards[i] != "bamboo" else 52)
+		p.z_index = 499
+		add_child(p)
+		card_icons.append(p)
+
+func _intro_banner() -> void:
+	var title := "第 %s 关  %s" % [level["id"], level["name"]]
+	if endless:
+		title = "无尽模式  " + str(level["name"])
+	_show_banner(title, Color(1, 0.95, 0.5), 2.0, str(level["sub"]))
+
+func is_night() -> bool:
+	return D.NIGHT_THEMES.has(theme_idx)
+
+func row_y(r: int) -> float:
+	# 节点原点在身体中部，脚下接地点 = 原点 + 40，落在格子中心略靠前
+	return LAWN_Y + CH * (float(r) + 0.5) - 34.0
+
+func cell_center(r: int, c: int) -> Vector2:
+	return Vector2(LAWN_X + CW * (float(c) + 0.5), row_y(r))
+
+func cell_at(p: Vector2) -> Vector2i:
+	if p.x < LAWN_X or p.y < LAWN_Y:
+		return Vector2i(-1, -1)
+	var c := int((p.x - LAWN_X) / CW)
+	var r := int((p.y - LAWN_Y) / CH)
+	if c >= COLS or r >= ROWS:
+		return Vector2i(-1, -1)
+	return Vector2i(c, r)
+
+func card_rect(i: int) -> Rect2:
+	return Rect2(CARD_X + float(i) * (card_w + card_gap), CARD_Y, card_w, CARD_H)
+
+func shovel_rect() -> Rect2:
+	var s := 84.0 if card_w >= CARD_W else 70.0
+	return Rect2(CARD_X + float(cards.size()) * (card_w + card_gap) + 10.0, CARD_Y + 14.0 + (84.0 - s) * 0.5, s, s)
+
+# ---------------- 波次生成 ----------------
+func _gen_waves() -> Array:
+	var res := []
+	var n := 3 if endless else int(level["waves"])
+	for i in n:
+		res.append(_make_wave(i))
+	return res
+
+func _make_wave(i: int) -> Dictionary:
+	var n := int(level["waves"])
+	var budget: float = float(level["base"]) + float(level["growth"]) * float(i)
+	var last := i == n - 1 and not endless
+	var big := last or (n >= 8 and i == int(n / 2.0) - 1 and not endless) or (endless and i % 5 == 4)
+	if big:
+		budget *= 2.2
+	var avail := []
+	var total_w := 0
+	for pe in level["pool"]:
+		if int(pe[1]) <= i:
+			avail.append(pe)
+			total_w += int(pe[2])
+	var list := []
+	while budget > 0.0:
+		var pick := rng.randi_range(1, total_w)
+		for pe in avail:
+			pick -= int(pe[2])
+			if pick <= 0:
+				list.append(pe[0])
+				budget -= float(D.ENEMIES[pe[0]]["cost"])
+				break
+	if last and level.get("boss", false):
+		list.append("king")
+	if endless and i > 0 and i % 10 == 9:
+		list.append("king")
+	return {"list": list, "big": big}
+
+func _start_wave() -> void:
+	if endless and wave_idx >= waves.size() - 2:
+		waves.append(_make_wave(waves.size()))
+	var w: Dictionary = waves[wave_idx]
+	var last := wave_idx == waves.size() - 1 and not endless
+	wave_idx += 1
+	if endless and wave_idx > G.endless_best and not autoplay:
+		G.endless_best = wave_idx
+		G.save_game()
+	spawn_queue.append_array(w["list"])
+	wave_hp = 0.0
+	for k in w["list"]:
+		wave_hp += float(D.ENEMIES[k]["hp"]) * (D.APHID_GROUP if k == "aphid" else 1)
+	wave_timer = 32.0
+	spawn_t = 0.0
+	if w["big"]:
+		spawn_t = 2.5
+		G.play("alarm")
+		if last:
+			_show_banner("最后一波！", Color(1, 0.35, 0.25), 2.0)
+		else:
+			_show_banner("一大波害虫正在接近！", Color(1, 0.6, 0.3), 2.0)
+
+func random_row() -> int:
+	return active_rows[rng.randi_range(0, active_rows.size() - 1)]
+
+func spawn_enemy(kind: String, r: int, x: float = -1.0) -> void:
+	if x < 0.0:
+		x = LAWN_X + CW * COLS + randf_range(40, 90)
+	if kind == "aphid" and x > LAWN_X + CW * COLS:
+		# 蚜虫成群出现
+		for i in D.APHID_GROUP:
+			_spawn_one("aphid", r, x + float(i) * 34.0 + randf_range(-6, 6))
+		return
+	_spawn_one(kind, r, x)
+
+func _spawn_one(kind: String, r: int, x: float) -> void:
+	if kind == "king" and not demo and not autoplay:
+		G.play_music("boss")
+	if not demo and not autoplay and G.tips_on and not G.intro_seen.has(kind) and kind != "caterpillar_small" and tut == null:
+		_intro_popup(kind)
+	var e = EnemyS.new()
+	e.setup(kind)
+	e.game = self
+	e.row = r
+	e.speed *= speed_mul
+	if kind == "king" and level.get("mini", false) and not demo:
+		e.max_hp = D.MINI_BOSS_HP
+		e.hp = e.max_hp
+	if not demo and not autoplay:
+		G.see_pest(kind)
+	e.position = Vector2(x, row_y(r))
+	e.z_index = r * 10 + 4
+	world.add_child(e)
+	enemies.append(e)
+	if kind == "king":
+		boss = e
+		_show_banner("蝗虫大王驾到！", Color(1, 0.8, 0.2), 2.0)
+
+func boss_summon(b) -> void:
+	G.play("alarm", 1.0)
+	for i in 3:
+		var r := random_row()
+		spawn_enemy("ant", r, minf(b.position.x + 60.0, LAWN_X + CW * COLS + 40.0))
+
+# ---------------- 主循环 ----------------
+var fx_demo_t := 0.0
+func _fx_demo(delta: float) -> void:
+	fx_demo_t -= delta
+	if fx_demo_t > 0.0:
+		return
+	fx_demo_t = 1.2
+	spawn_fx("boom", cell_center(1, 6))
+	var b = spawn_fx("bolt", Vector2.ZERO)
+	b.pts = PackedVector2Array([cell_center(3, 1) + Vector2(0, -30), cell_center(3, 4), cell_center(2, 6), cell_center(4, 7)])
+	b._jag()
+	var w = spawn_fx("whip", cell_center(0, 1) + Vector2(6, -34))
+	w.amount = 2.2
+	spawn_fx("fire", cell_center(4, 3))
+	spawn_fx("spark", cell_center(2, 3))
+
+func _process(delta: float) -> void:
+	if G.dev and G.has_arg("--fx-demo"):
+		_fx_demo(delta)
+	queue_redraw()
+	dews = dews.filter(func(d): return is_instance_valid(d))
+	base_off = G.off()
+	if ui != null:
+		ui.position = base_off
+	if shake > 0.0 and G.shake_on:
+		shake = maxf(0.0, shake - delta)
+		position = base_off + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amp * minf(1.0, shake / 0.3)
+	else:
+		shake = maxf(0.0, shake - delta)
+		position = base_off
+	dew_bump = maxf(0.0, dew_bump - delta * 4.0)
+	if demo and G.has_arg("--demo-new") and state == "play":
+		demo_spawn_t -= delta
+		if demo_spawn_t <= 0.0:
+			demo_spawn_t = 3.0
+			var pool := ["caterpillar", "moth", "ladybug", "spider", "ant", "beetle"]
+			spawn_enemy(pool[randi() % pool.size()], randi() % ROWS)
+	msg_t = maxf(0.0, msg_t - delta)
+	_update_ghost()
+	if end_t > 0.0:
+		end_t -= delta
+		if end_t <= 0.0:
+			_show_end_panel()
+	if state == "intro":
+		intro_t -= delta
+		if intro_t <= 1.0 and intro_t + delta > 1.0:
+			_show_banner("准备——开始种植！", Color(0.7, 1, 0.5), 0.9)
+		if intro_t <= 0.0:
+			state = "play"
+			if level_idx == 0 and not G.tut_done and not demo and not autoplay and not G.has_arg("--no-tut"):
+				_start_tutorial()
+		return
+	if state != "play":
+		return
+	if autoplay:
+		_autoplay(delta)
+	for id in cd.keys():
+		cd[id] = maxf(0.0, float(cd[id]) - delta)
+	if conveyor:
+		_belt(delta)
+	sky_t -= delta
+	if sky_t <= 0.0 and not no_sky:
+		var night: bool = theme_idx == 3
+		var gap: Array = D.SKY_DEW_GAP_NIGHT if night else D.SKY_DEW_GAP
+		sky_t = randf_range(gap[0], gap[1])
+		spawn_dew(Vector2(randf_range(LAWN_X + 40, LAWN_X + CW * COLS - 40), 110), D.DEW_VALUE, true)
+	if tut_freeze:
+		return
+	if wave_idx < waves.size():
+		wave_timer -= delta
+		var alive_hp := 0.0
+		for e in enemies:
+			alive_hp += maxf(0.0, e.hp)
+		var cleared_early: bool = wave_idx > 0 and spawn_queue.is_empty() and alive_hp < wave_hp * 0.3 and wave_timer < 26.0
+		if wave_timer <= 0.0 or cleared_early:
+			_start_wave()
+	if not spawn_queue.is_empty():
+		spawn_t -= delta
+		if spawn_t <= 0.0:
+			var k: String = spawn_queue.pop_front()
+			spawn_enemy(k, 2 if k == "king" else random_row())
+			spawn_t = randf_range(0.3, 0.9) if waves[wave_idx - 1]["big"] else randf_range(0.8, 2.2)
+	if wave_idx >= waves.size() and spawn_queue.is_empty() and enemies.is_empty():
+		_win()
+
+# 传送带：定时送来植物
+func _belt(delta: float) -> void:
+	belt_scroll += delta * 40.0
+	belt_t -= delta
+	if belt_t > 0.0:
+		return
+	belt_t = float(level.get("belt_gap", 5.0)) * randf_range(0.85, 1.15)
+	if cards.size() >= 8:
+		return
+	var total := 0
+	for be in level["belt"]:
+		total += int(be[1])
+	var pick := rng.randi_range(1, total)
+	for be in level["belt"]:
+		pick -= int(be[1])
+		if pick <= 0:
+			cards.append(be[0])
+			break
+	_setup_cards()
+	G.play("pop", 0.1, 1.3)
+
+func _update_ghost() -> void:
+	if state == "play" and selected != "" and selected != "shovel" and hover.x >= 0 and grid[hover.y][hover.x] == null:
+		if ghost.kind != selected:
+			ghost.setup(selected)
+			ghost.fuse = -1.0
+		ghost.visible = true
+		ghost.position = cell_center(hover.y, hover.x)
+	else:
+		ghost.visible = false
+
+# ---------------- 战斗查询 ----------------
+func plant_in_front(r: int, x: float):
+	for p in grid[r]:
+		if p != null and p.kind != "chili" and not (p.kind == "berry" and p.armed) and x - 34.0 < p.position.x + 30.0 and x > p.position.x - 10.0:
+			return p
+	return null
+
+func enemy_ahead(r: int, x: float) -> bool:
+	return first_enemy_ahead(r, x) != null
+
+func first_enemy_ahead(r: int, x: float, skip_trapped: bool = false):
+	var best = null
+	for e in enemies:
+		if skip_trapped and (e.trap_t > 0.0 or e.kind == "king"):
+			continue
+		if e.row == r and not e.dead and not e.under and not e.high and e.position.x > x - 10.0 and e.position.x < LAWN_X + CW * COLS + 10.0:
+			if best == null or e.position.x < best.position.x:
+				best = e
+	return best
+
+func enemy_hit_at(r: int, x: float, skip_trapped: bool = false):
+	var best = null
+	for e in enemies:
+		if skip_trapped and e.trap_t > 0.0:
+			continue
+		if e.row == r and not e.dead and not e.under and not e.high and absf(e.position.x - x) < 28.0 * maxf(e.size_mul, 0.8):
+			if best == null or e.position.x < best.position.x:
+				best = e
+	return best
+
+func enemy_in_reach(r: int, x: float, reach: float) -> bool:
+	for e in enemies:
+		if e.row == r and not e.dead and not e.under and not e.high and e.position.x > x - 20.0 and e.position.x < x + reach and e.position.x < LAWN_X + CW * COLS + 20.0:
+			return true
+	return false
+
+func bee_target(from: Vector2):
+	var best = null
+	var bd := INF
+	for e in enemies:
+		if e.dead or e.under or e.position.x > LAWN_X + CW * COLS + 20.0:
+			continue
+		var d: float = from.distance_squared_to(e.position) + (40000.0 if e.trap_t > 0.0 else 0.0)
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+func plant_for_web(r: int, x: float):
+	var best = null
+	for p in grid[r]:
+		if p != null and p.kind != "chili" and p.webbed <= 0.0 and p.position.x < x - 20.0 and x - p.position.x < CW * D.WEB_RANGE_COLS:
+			if best == null or p.position.x > best.position.x:
+				best = p
+	return best
+
+const DEATH_COL := {"snail": Color(0.95, 0.6, 0.25), "ant": Color(0.8, 0.3, 0.2), "beetle": Color(0.3, 0.6, 0.4), "hopper": Color(0.5, 0.8, 0.3), "weevil": Color(0.75, 0.55, 0.35), "king": Color(1.0, 0.8, 0.2), "caterpillar": Color(0.45, 0.8, 0.3), "caterpillar_small": Color(0.65, 0.9, 0.4), "moth": Color(0.7, 0.6, 0.85), "ladybug": Color(0.95, 0.25, 0.2), "spider": Color(0.55, 0.4, 0.3)}
+
+func on_enemy_dead(e) -> void:
+	enemies.erase(e)
+	if not demo and not autoplay:
+		G.stat_add("kills")
+		if e.kind == "thief" and e.carry != "":
+			G.unlock_ach("thief_stop")
+		if e.kind == "mole" and berry_popping:
+			G.unlock_ach("berry_mole")
+	var big: bool = ["beetle", "weevil", "ladybug", "spider", "king"].has(e.kind)
+	var fx = spawn_fx("death", e.position + Vector2(0, 10.0 + e.hop_y), DEATH_COL.get(e.kind, Color.WHITE))
+	fx.amount = e.size_mul * (1.3 if big else 1.0)
+	G.play("die_big" if big else "die", 0.05)
+	if big:
+		G.hitstop(0.05)
+	if e.kind == "caterpillar":
+		G.play("split", 0.05)
+		for s in [-1.0, 1.0]:
+			spawn_enemy("caterpillar_small", e.row, e.position.x + s * 22.0)
+		spawn_fx("splash", e.position + Vector2(0, 20))
+	if e == boss:
+		boss = null
+		add_shake(0.6, 12.0)
+		G.play("boom")
+		if level.get("mini", false):
+			_show_banner("蝗虫大王受伤逃跑了！", Color(1, 0.85, 0.3), 1.6, "它还会回来的……")
+
+func enemy_reached_end(e) -> void:
+	var m = mowers[e.row]
+	if m != null and is_instance_valid(m):
+		if not m.running:
+			carts_used += 1
+		m.trigger()
+	elif e.position.x < LAWN_X - 40.0:
+		_lose()
+
+func mower_sweep(m) -> void:
+	for e in enemies.duplicate():
+		if e.row == m.row and not e.dead and absf(e.position.x - m.position.x) < 50.0:
+			if e.take_damage(D.MOWER_KING_DMG if e.kind == "king" else D.MOWER_DMG, false, "mower", 30.0):
+				spawn_fx("splash", e.position + Vector2(0, 10))
+
+# ---------------- 植物动作 ----------------
+func shoot(p, kind: String, dmg_override: float = -1.0) -> void:
+	var b = ProjS.new()
+	b.kind = kind
+	b.game = self
+	b.row = p.row
+	b.dmg = D.SEED_DMG if kind == "seed" else (D.ICE_DMG if kind == "ice" else D.BUBBLE_DMG)
+	if dmg_override >= 0.0:
+		b.dmg = dmg_override
+	if kind == "spore":
+		b.range_left = CW * D.GLOW_RANGE + 20.0
+	b.position = p.muzzle()
+	b.z_index = p.row * 10 + 6
+	world.add_child(b)
+	var mc := Color(0.85, 0.55, 0.95)
+	if kind == "ice":
+		mc = Color(0.75, 0.95, 1.0)
+	elif kind == "bubble" or kind == "spore":
+		mc = Color(0.7, 0.88, 1.0)
+	elif kind == "needle":
+		mc = Color(1, 1, 0.85)
+	spawn_fx("muzzle", b.position, mc)
+	G.play("bubble" if kind == "bubble" else "shoot", 0.06, 0.8 if kind == "needle" else (1.25 if kind == "spore" else 1.0))
+
+func lob(p, tgt, kind: String = "puff") -> void:
+	var b = ProjS.new()
+	b.kind = kind
+	b.game = self
+	b.row = p.row
+	b.dmg = D.PUFF_DMG if kind == "puff" else D.CONE_DMG
+	b.start = p.muzzle()
+	b.position = b.start
+	b.target = tgt
+	b.target_x = tgt.position.x
+	b.flight = 1.0
+	b.z_index = p.row * 10 + 8
+	world.add_child(b)
+	G.play("pop", 0.06)
+
+func puff_land(b) -> void:
+	var e = enemy_hit_at(b.row, b.position.x)
+	if e == null:
+		for c in enemies:
+			if c.row == b.row and not c.dead and not c.under and not c.high and absf(c.position.x - b.position.x) < 60.0:
+				e = c
+				break
+	if e != null and e.kind == "leafbug":
+		_umbrella_block(e, b.position)
+	elif e != null:
+		var k: bool = e.take_damage(b.dmg, false, "puff", 6.0)
+		hit_fx("puff", b.position, b.dmg, k)
+	else:
+		spawn_fx("pop", b.position, Color(1, 1, 0.95))
+
+func explode(p) -> void:
+	var kills := 0
+	for e in enemies.duplicate():
+		if not e.under and absi(e.row - p.row) <= D.CHILI_ROWS and absf(e.position.x - p.position.x) < CW * D.CHILI_COLS:
+			if e.take_damage(D.CHILI_DMG, false, "fire", 40.0):
+				kills += 1
+			spawn_fx("fire", e.position + Vector2(randf_range(-10, 10), 0))
+	if kills >= 5 and not demo and not autoplay:
+		G.unlock_ach("chili_5")
+	spawn_fx("boom", p.position)
+	G.play("boom")
+	G.play("fire", 0.05)
+	add_shake(0.45, 10.0)
+	G.hitstop(0.08)
+	remove_plant(p)
+
+func remove_plant(p, killed: bool = false) -> void:
+	if grid[p.row][p.col] == p:
+		grid[p.row][p.col] = null
+	if killed:
+		plants_lost += 1
+		spawn_fx("leaves", p.position)
+		G.play("wilt", 0.1)
+	p.queue_free()
+
+func add_shake(dur: float, amp: float) -> void:
+	if shake <= 0.0 or amp >= shake_amp:
+		shake_amp = amp
+	shake = maxf(shake, dur)
+
+# ---------------- 打击特效 ----------------
+const HIT_STYLE := {
+	"seed": ["pop", Color(0.85, 0.55, 0.95), "hit"],
+	"ice": ["ice", Color(0.7, 0.95, 1.0), "ice"],
+	"bee": ["pop", Color(1.0, 0.85, 0.3), "hit"],
+	"puff": ["pop", Color(1, 1, 0.95), "hit"],
+	"lightning": ["spark", Color(0.7, 0.9, 1.0), ""],
+	"lash": ["lash", Color(0.75, 1.0, 0.5), ""],
+	"fire": ["fire", Color(1.0, 0.6, 0.2), ""],
+	"splash": ["splash", Color(0.7, 0.9, 1.0), "bubble_pop"],
+	"needle": ["spark", Color(1.0, 0.95, 0.7), "hit"],
+	"spine": ["pop", Color(0.9, 0.6, 1.0), "hit"],
+	"spore": ["pop", Color(0.6, 0.85, 1.0), "hit"],
+	"cone": ["dust", Color(0.75, 0.55, 0.3), "hit"],
+	"quake": ["dust", Color(0.8, 0.65, 0.45), ""],
+}
+
+func hit_fx(dtype: String, pos: Vector2, dmg: float, killed: bool = false) -> void:
+	var st: Array = HIT_STYLE.get(dtype, HIT_STYLE["seed"])
+	spawn_fx(st[0], pos, st[1])
+	if st[2] != "":
+		G.play(st[2], 0.04, 1.3 if dtype == "bee" else 1.0)
+	if dmg >= 1.0 and G.dmg_nums:
+		var n = spawn_fx("num", pos + Vector2(randf_range(-10, 10), -24), Color(1, 1, 1) if dtype == "seed" or dtype == "puff" else Color(st[1]).lightened(0.3))
+		n.text = str(int(round(dmg)))
+		n.amount = 2.0 if killed or dmg >= 60.0 else 1.0
+
+func shield_hit(e) -> void:
+	spawn_fx("shield", e.position + Vector2(-52 * e.size_mul, 14 + e.hop_y))
+	G.play("clink", 0.05)
+
+func shield_break(e) -> void:
+	spawn_fx("shards", e.position + Vector2(-52 * e.size_mul, 14 + e.hop_y))
+	G.play("shield_break")
+	G.hitstop(0.06)
+	add_shake(0.15, 4.0)
+
+# 藤鞭草：鞭打前方两格内所有害虫并击退
+func vine_lash(p) -> void:
+	G.play("lash", 0.05)
+	var reach := CW * D.VINE_RANGE + 30.0
+	var wf = spawn_fx("whip", p.position + Vector2(6, -34))
+	wf.amount = reach / 90.0
+	var hit_any := false
+	for e in enemies.duplicate():
+		if e.row == p.row and not e.dead and not e.under and not e.high and e.position.x > p.position.x - 20.0 and e.position.x < p.position.x + reach:
+			var k: bool = e.take_damage(D.VINE_DMG, false, "lash", D.VINE_KB)
+			hit_fx("lash", e.position + Vector2(-10, 4 + e.hop_y), D.VINE_DMG, k)
+			hit_any = true
+	if hit_any:
+		G.play("hit", 0.03, 0.8)
+
+# 雷铃花：连锁闪电，最多跳 3 只
+func chain_lightning(p, first) -> void:
+	var chain := [first]
+	var cur = first
+	while chain.size() < D.BELL_DMG.size():
+		var nxt = null
+		var bd := D.BELL_JUMP * D.BELL_JUMP
+		for e in enemies:
+			if e.dead or e.under or chain.has(e):
+				continue
+			var d: float = cur.position.distance_squared_to(e.position)
+			if d < bd:
+				bd = d
+				nxt = e
+		if nxt == null:
+			break
+		chain.append(nxt)
+		cur = nxt
+	var pts := PackedVector2Array([p.head_pos()])
+	for e in chain:
+		pts.append(e.position + Vector2(0, 8 + e.hop_y))
+	var bolt = spawn_fx("bolt", Vector2.ZERO)
+	bolt.pts = pts
+	bolt._jag()
+	G.play("zap", 0.05)
+	for i in chain.size():
+		var e = chain[i]
+		var dmg: float = D.BELL_DMG[i]
+		var k: bool = e.take_damage(dmg, false, "lightning", 4.0)
+		hit_fx("lightning", pts[i + 1], dmg, k)
+
+# 泡泡莲：泡泡困住害虫
+func bubble_hit(b, e) -> void:
+	if e.blocks("bubble"):
+		e.hit_shield(b.dmg)
+		spawn_fx("splash", b.position)
+		G.play("bubble_pop", 0.04)
+		return
+	var k: bool = e.take_damage(b.dmg, false, "bubble")
+	if not k and e.kind != "king":
+		e.trap(D.BUBBLE_TRAP)
+		G.play("trap", 0.05)
+	hit_fx("splash", b.position, b.dmg, k)
+
+func trap_end(e) -> void:
+	spawn_fx("splash", e.position + Vector2(0, e.hop_y + 10))
+	G.play("bubble_pop", 0.04, 0.8)
+
+# 蜂巢树：放出追踪蜜蜂
+func release_bees(p) -> void:
+	G.play("bee", 0.1)
+	for i in D.HIVE_BEES:
+		var b = ProjS.new()
+		b.kind = "bee"
+		b.game = self
+		b.row = p.row
+		b.dmg = D.BEE_DMG
+		b.position = p.head_pos() + Vector2(10, 4)
+		b.vel = Vector2(randf_range(40, 160), randf_range(-220, -120)).rotated(float(i) * 0.6 - 0.3)
+		b.z_index = 290
+		world.add_child(b)
+
+# ---------------- 第三批植物 / 害虫 ----------------
+func _umbrella_block(e, pos: Vector2) -> void:
+	spawn_fx("leaves", pos + Vector2(0, -10), Color(0.45, 0.8, 0.35))
+	G.play("clink", 0.05, 1.2)
+	e.sq = 0.6
+
+# 天蓟：同一行前方的空中目标（蜻蜓、飞行中的夜蛾）
+func air_target(r: int, x: float):
+	var best = null
+	for e in enemies:
+		if e.row == r and not e.dead and e.is_air() and e.position.x > x - 20.0 and e.position.x < LAWN_X + CW * COLS + 10.0:
+			if best == null or e.position.x < best.position.x:
+				best = e
+	return best
+
+func shoot_spine(p, tgt) -> void:
+	var b = ProjS.new()
+	b.kind = "spine"
+	b.game = self
+	b.row = p.row
+	b.dmg = D.THISTLE_AIR_DMG
+	b.target = tgt
+	b.position = p.muzzle()
+	b.vel = Vector2(160, -420)
+	b.life = 3.0
+	b.z_index = 295
+	world.add_child(b)
+	spawn_fx("muzzle", b.position, Color(0.9, 0.6, 1.0))
+	G.play("shoot", 0.06, 1.4)
+
+# 爆浆莓：有害虫踩上来了吗（地下的也算，空中的不算）
+func berry_check(p) -> bool:
+	for e in enemies:
+		if e.row == p.row and not e.dead and not e.high and absf(e.position.x - p.position.x) < D.BERRY_TRIGGER:
+			return true
+	return false
+
+var berry_popping := false
+func berry_pop(p) -> void:
+	berry_popping = true
+	for e in enemies.duplicate():
+		if e.row == p.row and not e.dead and not e.high and absf(e.position.x - p.position.x) < CW * D.BERRY_RANGE:
+			e.surface()
+			e.take_damage(D.BERRY_DMG, false, "fire", 20.0)
+	spawn_fx("boom", p.position + Vector2(0, 16), Color(0.9, 0.25, 0.5))
+	spawn_fx("splash", p.position + Vector2(0, 20), Color(0.95, 0.35, 0.6))
+	G.play("boom", 0.05, 1.2)
+	add_shake(0.3, 7.0)
+	berry_popping = false
+	remove_plant(p)
+
+# 薄荷草：周围 3×3 格减速。返回是否影响到了害虫
+func mint_aura(p) -> bool:
+	var any := false
+	for e in enemies:
+		if not e.dead and not e.under and absi(e.row - p.row) <= D.MINT_ROWS and absf(e.position.x - p.position.x) < CW * D.MINT_COLS:
+			e.slow_t = maxf(e.slow_t, 0.8)
+			any = true
+	return any
+
+# 芦荟医生：给周围 3×3 格的植物回血
+func aloe_heal(p) -> bool:
+	var any := false
+	for dr in range(-1, 2):
+		for dc in range(-1, 2):
+			var r: int = p.row + dr
+			var c: int = p.col + dc
+			if r < 0 or r >= ROWS or c < 0 or c >= COLS:
+				continue
+			var q = grid[r][c]
+			if q != null and q.kind != "chili" and q.hp < q.max_hp:
+				q.hp = minf(q.max_hp, q.hp + D.ALOE_HEAL)
+				spawn_fx("sparkle", q.position + Vector2(0, -10), Color(0.5, 1.0, 0.55))
+				any = true
+	if any:
+		G.play("collect", 0.2, 1.4)
+	return any
+
+func _thump_hits(p, e) -> bool:
+	return e.row == p.row and not e.dead and not e.high and e.position.x > p.position.x - 40.0 and e.position.x < p.position.x + CW * D.THUMP_RANGE
+
+func thump_check(p) -> bool:
+	for e in enemies:
+		if _thump_hits(p, e):
+			return true
+	return false
+
+# 跺跺菇：震伤前方 1.5 格内的害虫，把地下的震出来
+func thump(p) -> void:
+	for e in enemies.duplicate():
+		if _thump_hits(p, e):
+			e.surface()
+			var k: bool = e.take_damage(D.THUMP_DMG, false, "quake", 10.0)
+			hit_fx("quake", e.position + Vector2(0, 20), D.THUMP_DMG, k)
+	spawn_fx("ring", p.position + Vector2(40, 36), Color(0.85, 0.7, 0.45))
+	G.play("stomp", 0.1, 1.5)
+	add_shake(0.12, 3.0)
+
+# 松果炮：砸中目标，再溅射同一行附近的害虫（叶伞椿象全部挡住）
+func cone_land(b) -> void:
+	var e = enemy_hit_at(b.row, b.position.x)
+	if e == null:
+		for c in enemies:
+			if c.row == b.row and not c.dead and not c.under and not c.high and absf(c.position.x - b.position.x) < 60.0:
+				e = c
+				break
+	spawn_fx("dust", b.position + Vector2(0, 10), Color(0.7, 0.5, 0.3))
+	if e != null and e.kind == "leafbug":
+		_umbrella_block(e, b.position)
+	elif e != null:
+		var k: bool = e.take_damage(b.dmg, false, "cone", 8.0)
+		hit_fx("cone", b.position, b.dmg, k)
+	else:
+		G.play("hit", 0.05, 0.7)
+	var cx: float = b.position.x if e == null else e.position.x
+	for c in enemies.duplicate():
+		if c != e and c.row == b.row and not c.dead and not c.under and not c.high and c.kind != "leafbug" and absf(c.position.x - cx) < D.CONE_SPLASH_R:
+			var k2: bool = c.take_damage(D.CONE_SPLASH, false, "cone")
+			hit_fx("cone", c.position, D.CONE_SPLASH, k2)
+
+# 急救甲虫：给附近的害虫回血
+func medic_heal(m) -> void:
+	for e in enemies:
+		if not e.dead and e.hp < e.max_hp and e.position.distance_to(m.position) < D.MEDIC_RANGE:
+			e.hp = minf(e.max_hp, e.hp + D.MEDIC_HEAL)
+			spawn_fx("sparkle", e.position + Vector2(0, e.hop_y), Color(0.5, 1.0, 0.6))
+	G.play("collect", 0.3, 0.7)
+
+# 切叶蚁偷走植物
+func steal_plant(e, p) -> void:
+	spawn_fx("leaves", p.position)
+	G.play("shovel", 0.1, 1.3)
+	_say("切叶蚁偷走了" + str(D.PLANTS[p.kind]["name"]) + "！")
+	plants_lost += 1
+	remove_plant(p)
+
+# 害虫离开了草坪（切叶蚁带着植物跑了）
+func enemy_escaped(e) -> void:
+	enemies.erase(e)
+	e.queue_free()
+
+# 织网蜘蛛：吐网
+func spit_web(s, p) -> void:
+	var b = ProjS.new()
+	b.kind = "web"
+	b.game = self
+	b.row = s.row
+	b.start = s.position + Vector2(-26, 22)
+	b.position = b.start
+	b.target = p
+	b.target_pos = p.position
+	b.flight = 0.55
+	b.z_index = 295
+	world.add_child(b)
+	G.play("web", 0.05)
+
+func web_land(b) -> void:
+	spawn_fx("web", b.target_pos)
+	if b.target != null and is_instance_valid(b.target) and grid[b.target.row][b.target.col] == b.target:
+		b.target.web(D.WEB_TIME)
+		G.play("web", 0.05, 0.7)
+
+# 蝗虫大王踩地
+func boss_stomp(b) -> void:
+	spawn_fx("ring", b.position + Vector2(0, 40))
+	G.play("stomp")
+	add_shake(0.35, 9.0)
+	G.hitstop(0.05)
+
+func place_plant(id: String, r: int, c: int) -> void:
+	var p = PlantS.new()
+	p.setup(id)
+	p.game = self
+	p.row = r
+	p.col = c
+	p.position = cell_center(r, c)
+	p.z_index = r * 10 + 2
+	world.add_child(p)
+	grid[r][c] = p
+	if tut != null:
+		tut.on_event("plant_" + id)
+	if not demo and not autoplay and G.tips_on and not G.intro_seen.has(id) and tut == null and G.tut_done:
+		_intro_popup(id)
+	# 种下时的弹性动画：先压扁，再拉长，最后回弹
+	p.scale = Vector2(1.35, 0.55)
+	p.position.y -= 18.0
+	var tw := p.create_tween()
+	tw.tween_property(p, "position:y", cell_center(r, c).y, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(p, "scale", Vector2(0.85, 1.2), 0.12)
+	tw.tween_property(p, "scale", Vector2(1.12, 0.9), 0.1)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	spawn_fx("dust", p.position)
+	spawn_fx("leaves", p.position + Vector2(0, 10))
+
+func spawn_fx(kind: String, pos: Vector2, c: Color = Color.WHITE):
+	var fx = FxS.new()
+	fx.kind = kind
+	fx.col = c
+	fx.position = pos
+	fx.z_index = 300
+	world.add_child(fx)
+	return fx
+
+func spawn_dew(pos: Vector2, value: int, from_sky: bool) -> void:
+	var d = DewS.new()
+	d.value = value
+	d.game = self
+	d.z_index = 600
+	if from_sky:
+		d.position = Vector2(pos.x, 100)
+		d.falling = true
+		d.fall_to = randf_range(LAWN_Y + 60, LAWN_Y + CH * ROWS - 40)
+	else:
+		d.position = pos
+		var tw := d.create_tween()
+		tw.tween_property(d, "position", pos + Vector2(randf_range(-30, 30), 40), 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	world.add_child(d)
+	dews.append(d)
+
+func add_dew(v: int) -> void:
+	dew += v
+	dew_bump = 1.0
+	if not demo and not autoplay:
+		G.stat_add("dew", v)
+
+# ---------------- 输入 ----------------
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		toggle_pause()
+		return
+	if event is InputEventMouseMotion:
+		hover = cell_at(get_global_mouse_position() - position)
+		return
+	if not (event is InputEventMouseButton) or not event.pressed:
+		return
+	if state != "play":
+		return
+	var pos := get_global_mouse_position() - position
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		selected = ""
+		sel_idx = -1
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	for i in range(dews.size() - 1, -1, -1):
+		var d = dews[i]
+		if not d.collected and pos.distance_to(d.position + Vector2(0, -6)) < (56.0 if G.is_touch() else 40.0):
+			d.collect(DEW_POS)
+			spawn_fx("sparkle", d.position)
+			G.play("collect")
+			if tut != null:
+				tut.on_event("dew")
+			return
+	for i in cards.size():
+		if card_rect(i).has_point(pos):
+			if conveyor:
+				if sel_idx == i:
+					selected = ""
+					sel_idx = -1
+				else:
+					selected = cards[i]
+					sel_idx = i
+					G.play("click")
+			else:
+				_click_card(cards[i])
+			return
+	if shovel_rect().has_point(pos):
+		selected = "" if selected == "shovel" else "shovel"
+		G.play("click")
+		return
+	var cell := cell_at(pos)
+	if cell.x >= 0:
+		_click_cell(cell)
+
+func _click_card(id: String) -> void:
+	if selected == id:
+		selected = ""
+		return
+	var cost := int(D.PLANTS[id]["cost"])
+	if float(cd[id]) > 0.0:
+		_say("还在冷却中……")
+	elif dew < cost:
+		_say("露珠不够！")
+	else:
+		selected = id
+		G.play("click")
+		if tut != null:
+			tut.on_event("card_" + id)
+
+func _click_cell(cell: Vector2i) -> void:
+	var p = grid[cell.y][cell.x]
+	if selected == "shovel":
+		if p != null:
+			remove_plant(p)
+			spawn_fx("dust", cell_center(cell.y, cell.x))
+			G.play("shovel")
+		selected = ""
+	elif selected != "":
+		if not active_rows.has(cell.y):
+			_say("这一行被水淹了，种不了")
+		elif p == null:
+			if conveyor:
+				place_plant(selected, cell.y, cell.x)
+				cards.remove_at(sel_idx)
+				sel_idx = -1
+				_setup_cards()
+			else:
+				var cost := int(D.PLANTS[selected]["cost"])
+				dew -= cost
+				cd[selected] = float(D.PLANTS[selected]["cd"])
+				place_plant(selected, cell.y, cell.x)
+			G.play("plant")
+			selected = ""
+		else:
+			_say("这里已经有植物了")
+
+func _say(text: String) -> void:
+	msg = text
+	msg_t = 1.4
+	G.play("click")
+
+# ---------------- 胜负 ----------------
+func _win() -> void:
+	if state != "play":
+		return
+	state = "won"
+	won_stars = 1 + (1 if carts_used == 0 else 0) + (1 if plants_lost == 0 else 0)
+	won_seeds = 0
+	if not demo and not autoplay and daily:
+		won_seeds = G.daily_won(won_stars)
+	elif not demo and not autoplay and not endless:
+		won_reward = G.level_won(level_idx, won_stars)
+		won_seeds = G.last_seeds
+		if level.get("boss", false) and not level.get("mini", false) and carts_used == 0:
+			G.unlock_ach("boss_nocart")
+	if not demo and not autoplay:
+		G.save_game()
+	G.play("win")
+	_show_banner("胜利！", Color(1, 0.95, 0.4), 1.4)
+	end_t = 1.6
+	_report_end("won")
+
+# 测试用：自动试玩结束时打印结果，可选自动退出
+func _report_end(res: String) -> void:
+	if autoplay:
+		print("RESULT ", res, " level=", level["id"], " wave=", wave_idx, "/", waves.size(), " stars=", won_stars, " carts=", carts_used, " lost=", plants_lost)
+		if G.has_arg("--quit-on-end"):
+			await get_tree().create_timer(2.5, true, false, true).timeout
+			get_tree().quit()
+
+func _lose() -> void:
+	if state != "play":
+		return
+	state = "lost"
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	if endless and not demo and not autoplay:
+		endless_rank = G.add_endless_score(wave_idx)
+		if wave_idx >= 10:
+			G.seeds += int(wave_idx / 10)
+			won_seeds = int(wave_idx / 10)
+	if not demo and not autoplay:
+		G.save_game()
+	G.play("lose")
+	_show_banner("害虫闯进了花园小屋！", Color(1, 0.4, 0.3), 1.4)
+	end_t = 1.6
+	_report_end("lost")
+
+func _autoplay(delta: float) -> void:
+	auto_t -= delta
+	if auto_t > 0.0:
+		return
+	auto_t = 0.5
+	for d in dews:
+		if not d.collected and not d.falling:
+			d.collect(DEW_POS)
+	if conveyor:
+		_auto_conveyor()
+		return
+	if _auto_chili(true):
+		return
+	if _auto_smart():
+		return
+	_auto_chili(false)
+
+# 辣椒炮：紧急时（靠近小屋的大群）优先用，平时在没别的事做时才用
+func _auto_chili(emergency: bool) -> bool:
+	if not cards.has("chili") or float(cd["chili"]) > 0.0 or dew < 125:
+		return false
+	var e = null
+	var best := 0.0
+	for c in enemies:
+		if c.dead or c.under or c.high or c.position.x > LAWN_X + CW * 6:
+			continue
+		var near := 0.0
+		for o in enemies:
+			if not o.dead and absi(o.row - c.row) <= 1 and absf(o.position.x - c.position.x) < CW * 1.6:
+				near += o.hp
+		var urgency := near * (1.0 + 2.0 * clampf(1.0 - (c.position.x - LAWN_X) / (CW * 6.0), 0.0, 1.0))
+		if urgency > best:
+			best = urgency
+			e = c
+	if e == null:
+		return false
+	if emergency and not (best > 1500.0 or (e.position.x < LAWN_X + CW * 2.0 and best > 500.0)):
+		return false
+	var col := clampi(int((e.position.x - LAWN_X) / CW), 0, COLS - 1)
+	if grid[e.row][col] != null:
+		return false
+	dew -= 125
+	cd["chili"] = 35.0
+	place_plant("chili", e.row, col)
+	return true
+
+const AUTO_ATTACK := ["reed", "cone", "frost", "burr", "puff", "bell", "glow", "thistle", "vine"]
+const AUTO_ECO := ["twin", "dew"]
+const AUTO_GROUND := ["reed", "cone", "frost", "burr", "puff", "bell", "glow", "vine", "hive"]
+
+func _auto_can(id: String) -> bool:
+	return cards.has(id) and float(cd[id]) <= 0.0 and dew >= int(D.PLANTS[id]["cost"]) and (id != "glow" or is_night())
+
+func _auto_put(id: String, r: int, cols: Array) -> bool:
+	for c in cols:
+		if grid[r][c] == null:
+			dew -= int(D.PLANTS[id]["cost"])
+			cd[id] = float(D.PLANTS[id]["cd"])
+			place_plant(id, r, c)
+			return true
+	return false
+
+func _auto_count(r: int, ids: Array) -> int:
+	var n := 0
+	for c in COLS:
+		var p = grid[r][c]
+		if p != null and ids.has(p.kind):
+			n += 1
+	return n
+
+# 测试用的自动玩家：先保证每行有火力，再发展经济，然后补强
+func _auto_smart() -> bool:
+	var threat := {}
+	var air := {}
+	for r in active_rows:
+		threat[r] = 0.0
+		air[r] = false
+	for e in enemies:
+		if e.dead or not threat.has(e.row) or e.position.x > LAWN_X + CW * COLS + 20.0:
+			continue
+		threat[e.row] += e.hp
+		if e.is_air():
+			air[e.row] = true
+	var eco := 0
+	for r in active_rows:
+		eco += _auto_count(r, AUTO_ECO)
+	var rows_by := active_rows.duplicate()
+	rows_by.sort_custom(func(x, y): return threat[x] > threat[y])
+	# 0) 地下的蝼蛄：在它前面埋爆浆莓
+	for e in enemies:
+		if not e.dead and e.under and threat.has(e.row) and e.position.x < LAWN_X + CW * COLS:
+			var ec := clampi(int((e.position.x - LAWN_X) / CW), 0, COLS - 1)
+			var has := false
+			for c in range(0, ec + 1):
+				var q = grid[e.row][c]
+				if q != null and (q.kind == "berry" or q.kind == "thump"):
+					has = true
+			if not has:
+				if _auto_can("berry") and _auto_put("berry", e.row, range(maxi(0, ec - 4), ec).filter(func(c): return c >= 2) + [2, 3]):
+					return true
+				if _auto_can("thump") and _auto_put("thump", e.row, [1, 2, 0]):
+					return true
+	# 0b) 空中目标：每行配一株天蓟
+	for r in rows_by:
+		if air[r] and _auto_count(r, ["thistle"]) == 0 and _auto_can("thistle") and _auto_put("thistle", r, [3, 2, 4, 1, 5, 0]):
+			return true
+	# 0c) 重压行：火力已有 2 个以上时，在前面放一堵墙拖住
+	for r in rows_by:
+		if threat[r] > 700.0 and _auto_count(r, AUTO_GROUND) >= 2 and _auto_count(r, ["shell", "bamboo"]) == 0:
+			for id in ["bamboo", "shell"]:
+				if _auto_can(id) and _auto_put(id, r, [6, 7, 5]):
+					return true
+	# 1) 有威胁的行火力不够
+	for r in rows_by:
+		var atk := _auto_count(r, AUTO_GROUND)
+		var need := 1 + int(threat[r] / 500.0)
+		if threat[r] <= 0.0 or atk >= mini(need, 4):
+			continue
+		if air[r] and _auto_can("thistle") and _auto_count(r, ["thistle"]) == 0 and _auto_put("thistle", r, [3, 2, 4, 1, 5]):
+			return true
+		for id in AUTO_ATTACK:
+			if id == "thistle" and not air[r]:
+				continue
+			if _auto_can(id) and _auto_put(id, r, [1, 2, 3, 4, 5]):
+				return true
+		if _auto_can("hive") and _auto_put("hive", r, [2, 3, 4]):
+			return true
+		if eco >= 4:
+			return false
+	# 2) 经济
+	var eco_target := 2 * active_rows.size() if not conveyor else 0
+	if eco < eco_target:
+		for id in AUTO_ECO:
+			if _auto_can(id):
+				for r in [2, 1, 3, 0, 4]:
+					if active_rows.has(r) and _auto_put(id, r, [0, 1]):
+						return true
+		return false
+	# 3) 每行至少两个输出，再加墙和辅助
+	for r in rows_by:
+		if _auto_count(r, AUTO_GROUND) < 2:
+			for id in AUTO_ATTACK:
+				if id != "thistle" and _auto_can(id) and _auto_put(id, r, [1, 2, 3, 4, 5]):
+					return true
+	for r in rows_by:
+		if threat[r] > 300.0 and _auto_count(r, ["shell", "bamboo"]) == 0:
+			for id in ["bamboo", "shell"]:
+				if _auto_can(id) and _auto_put(id, r, [6, 7, 5]):
+					return true
+	for id in ["mint", "aloe", "thump", "hive", "thistle", "vine", "berry", "bubble"]:
+		if _auto_can(id) and dew > int(D.PLANTS[id]["cost"]) + 50:
+			for r in rows_by:
+				var cols := [4, 3, 5] if id != "berry" else [7, 8]
+				if id == "thump":
+					cols = [5, 6]
+				if _auto_count(r, [id]) == 0 and _auto_put(id, r, cols):
+					return true
+	for r in rows_by:
+		if _auto_count(r, AUTO_ATTACK) < 4:
+			for id in AUTO_ATTACK:
+				if id != "thistle" and _auto_can(id) and dew > 200 and _auto_put(id, r, [1, 2, 3, 4, 5]):
+					return true
+	return false
+
+const AUTO_BELT_COL := {"burr": 1, "frost": 2, "bell": 2, "reed": 1, "glow": 3, "thistle": 2, "mint": 3, "vine": 4, "shell": 6, "bamboo": 6, "cone": 0, "puff": 0, "chili": -1}
+
+func _auto_conveyor() -> void:
+	if cards.is_empty():
+		return
+	var id: String = cards[0]
+	var col: int = AUTO_BELT_COL.get(id, 2)
+	if id == "chili":
+		var e = null
+		for c in enemies:
+			if not c.dead and c.position.x < LAWN_X + CW * 6 and (e == null or c.position.x < e.position.x):
+				e = c
+		if e == null:
+			if cards.size() < 7:
+				return
+			col = 5
+		else:
+			var cc := clampi(int((e.position.x - LAWN_X) / CW), 0, COLS - 1)
+			if grid[e.row][cc] == null:
+				place_plant(id, e.row, cc)
+				cards.remove_at(0)
+				_setup_cards()
+				return
+			col = 5
+	for c in range(col, COLS):
+		for r in [2, 1, 3, 0, 4]:
+			if active_rows.has(r) and grid[r][c] == null:
+				place_plant(id, r, c)
+				cards.remove_at(0)
+				_setup_cards()
+				return
+
+func _show_end_panel() -> void:
+	if autoplay:
+		var np := 0
+		for line in grid:
+			for p in line:
+				if p != null:
+					np += 1
+		print("AUTOPLAY RESULT plants=", np, " enemies=", enemies.size(), " dew=", dew, " level=", level_idx + 1, " state=", state, " waves=", wave_idx, "/", waves.size(), " time=", Time.get_ticks_msec() / 1000.0)
+		get_tree().quit()
+		return
+	if end_panel != null:
+		end_panel.queue_free()
+	if state == "won" and not won_reward.is_empty():
+		var rp = RewardS.new()
+		rp.reward = won_reward
+		won_reward = {}
+		rp.on_close = func():
+			rp.queue_free()
+			_show_end_panel()
+		ui.add_child(rp)
+		pause_btn.visible = false
+		return
+	var btns := []
+	var title := ""
+	var sub := ""
+	var extra: Control = null
+	if state == "won" and daily:
+		title = "每日挑战完成！"
+		extra = _stars_box()
+		sub = "今天的挑战：%s
+%s" % [level["name"], ("首次通关奖励：花种 +%d" % won_seeds) if won_seeds > 0 else "明天还有新的挑战，记得再来！"]
+		btns.append(["再玩一次", func(): main.start_level(level_idx)])
+	elif state == "won":
+		title = "胜利！花园守住了！"
+		extra = _stars_box()
+		if level_idx < D.LEVELS.size() - 1:
+			var nxt: Dictionary = D.LEVELS[level_idx + 1]
+			sub = "下一关：%s「%s」" % [nxt["id"], nxt["name"]]
+			btns.append(["下一关", func(): main.start_level(level_idx + 1)])
+		else:
+			sub = "你击败了蝗虫大王，害虫军团全军覆没！\n无尽模式已开启，去关卡选择里挑战吧！"
+		if won_seeds > 0:
+			sub += "
+获得花种 +%d（可在「植物升级」中使用）" % won_seeds
+		btns.append(["再玩一次", func(): main.start_level(level_idx)])
+	elif endless:
+		title = "坚持到了第 %d 波！" % wave_idx
+		sub = "最佳纪录：第 %d 波" % G.endless_best
+		if endless_rank >= 0:
+			sub += "
+本次成绩排在本地排行榜第 %d 名" % (endless_rank + 1)
+		if won_seeds > 0:
+			sub += "
+获得花种 +%d" % won_seeds
+		btns.append(["再来一次", func(): main.start_level(level_idx)])
+	else:
+		title = "失败了……"
+		sub = "害虫闯进了花园小屋。\n试试换一套植物，或者先多种些露珠花！"
+		btns.append(["再试一次", func(): main.start_level(level_idx)])
+	if daily:
+		btns.append(["返回标题", func(): main.show_title()])
+	else:
+		btns.append(["关卡选择", func(): main.show_select(int(level["ch"]))])
+	end_panel = UI.panel(title, sub, btns, extra)
+	ui.add_child(end_panel)
+	pause_btn.visible = false
+
+# 结算星星：通关 / 没用小车 / 没损失植物
+func _stars_box() -> Control:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for i in 3:
+		var st := UI.label("★", 54, Color(1.0, 0.82, 0.15) if i < won_stars else Color(0.6, 0.55, 0.45), true, 4)
+		row.add_child(st)
+	vb.add_child(row)
+	var lines := [["守住花园", true], ["没有用到喷水小车", carts_used == 0], ["没有损失植物", plants_lost == 0]]
+	for ln in lines:
+		var l := UI.label(("√ " if ln[1] else "× ") + str(ln[0]), 20, Color(0.25, 0.5, 0.12) if ln[1] else Color(0.6, 0.35, 0.25), true)
+		vb.add_child(l)
+	return vb
+
+func toggle_pause() -> void:
+	if state != "play" and state != "intro":
+		return
+	var p := not get_tree().paused
+	get_tree().paused = p
+	pause_panel.visible = p
+	pause_btn.text = "继续" if p else "暂停"
+
+func open_almanac() -> void:
+	var al = AlmanacS.new()
+	al.on_close = func(): al.queue_free()
+	ui.add_child(al)
+
+func open_settings() -> void:
+	var st = SettingsS.new()
+	st.on_close = func(): st.queue_free()
+	st.in_game = true
+	ui.add_child(st)
+
+# ---------------- 教学 / 新角色介绍 ----------------
+func _start_tutorial() -> void:
+	tut_freeze = true
+	tut = TutS.new()
+	tut.game = self
+	ui.add_child(tut)
+
+func tutorial_done(skipped: bool) -> void:
+	tut_freeze = false
+	tut = null
+	G.tut_done = true
+	if not skipped:
+		G.unlock_ach("tutorial")
+	G.save_game()
+	wave_timer = minf(wave_timer, 8.0)
+
+func _intro_popup(id: String) -> void:
+	G.intro_seen.append(id)
+	G.save_game()
+	var A = load("res://scripts/almanac_data.gd")
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.98, 0.94, 0.78, 0.97)
+	sb.border_color = Color(0.85, 0.35, 0.25) if A.kind_of(id) != "plant" else Color(0.35, 0.6, 0.2)
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	pc.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	pc.add_child(hb)
+	var ic := IntroIcon.new()
+	ic.id = id
+	ic.custom_minimum_size = Vector2(76, 76)
+	hb.add_child(ic)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	hb.add_child(vb)
+	var head: String = ("新害虫：" if A.kind_of(id) != "plant" else "新植物：") + A.name_of(id)
+	var l1 := UI.label(head, 22, Color(0.45, 0.22, 0.06), true)
+	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	vb.add_child(l1)
+	var l2 := UI.label(A.desc_of(id), 16, Color(0.3, 0.22, 0.12))
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l2.custom_minimum_size = Vector2(300, 0)
+	vb.add_child(l2)
+	var l3 := UI.label("提示：" + A.fmt(A.tip_of(id)), 15, Color(0.2, 0.42, 0.12))
+	l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l3.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l3.custom_minimum_size = Vector2(300, 0)
+	vb.add_child(l3)
+	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	pc.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed:
+			pc.queue_free())
+	ui.add_child(pc)
+	pc.position = Vector2(1290, 150)
+	var tw := pc.create_tween()
+	tw.tween_property(pc, "position:x", 1280.0 - 420.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(6.0)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(pc.queue_free)
+
+class IntroIcon extends Control:
+	var id := ""
+	var t := 0.0
+	func _process(d: float) -> void:
+		t += d
+		queue_redraw()
+	func _draw() -> void:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(0.66, 0.84, 0.5)
+		s.set_corner_radius_all(10)
+		draw_style_box(s, Rect2(Vector2.ZERO, size))
+		var A = load("res://scripts/almanac_data.gd")
+		A.draw_entry(self, id, Rect2(Vector2.ZERO, size).grow(-4), t * 1.5, false)
+
+func restart() -> void:
+	main.start_level(level_idx, demo)
+
+# ---------------- 界面 ----------------
+func _build_ui() -> void:
+	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 10
+	ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(ui_layer)
+	ui = Control.new()
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.size = G.BASE
+	ui.position = G.off()
+	ui_layer.add_child(ui)
+	pause_btn = UI.button("暂停", Vector2(104, 48), 24)
+	pause_btn.position = Vector2(1164, 20)
+	pause_btn.pressed.connect(toggle_pause)
+	ui.add_child(pause_btn)
+	banner = UI.label("", 72, Color.WHITE, true, 16)
+	banner.position = Vector2(0, 300)
+	banner.size = Vector2(1280, 140)
+	banner.pivot_offset = Vector2(640, 70)
+	banner.visible = false
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(banner)
+	pause_panel = UI.panel("游戏暂停", "休息一下，害虫们也停下来了。", [["继续", toggle_pause], ["图鉴", open_almanac], ["设置", open_settings], ["重新开始", restart], ["返回标题" if daily else "返回选关", func(): main.show_title() if daily else main.show_select(int(level["ch"]))]])
+	pause_panel.visible = false
+	ui.add_child(pause_panel)
+	if G.has_arg("--test-pause"):
+		get_tree().create_timer(2.5, true, false, true).timeout.connect(func():
+			toggle_pause()
+			if G.has_arg("--test-almanac"):
+				open_almanac())
+
+func _show_banner(text: String, col: Color, hold: float, sub: String = "") -> void:
+	banner.text = text if sub == "" else text + "\n" + sub
+	banner.add_theme_color_override("font_color", col)
+	banner.add_theme_font_size_override("font_size", 72 if sub == "" else 52)
+	banner.visible = true
+	banner.modulate.a = 0.0
+	banner.scale = Vector2(1.6, 1.6)
+	var tw := banner.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
+	tw.tween_property(banner, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(hold)
+	tw.chain().tween_property(banner, "modulate:a", 0.0, 0.35)
+
+# ---------------- 演示模式（截图用） ----------------
+func _setup_demo() -> void:
+	state = "play"
+	dew = 875
+	if G.has_arg("--demo-new"):
+		_setup_demo_new()
+		return
+	if G.arg_value("--demo3", "") != "":
+		_setup_demo3(G.arg_value("--demo3", "plants"))
+		return
+	for r in ROWS:
+		place_plant("dew", r, 0)
+		place_plant("burr" if r % 2 == 0 else "frost", r, 1)
+	place_plant("burr", 0, 2)
+	place_plant("puff", 2, 2)
+	place_plant("burr", 4, 2)
+	place_plant("shell", 1, 4)
+	place_plant("shell", 2, 4)
+	place_plant("shell", 3, 4)
+	place_plant("burr", 3, 2)
+	var line := [["snail", 0, 760.0], ["ant", 1, 900.0], ["beetle", 2, 660.0], ["hopper", 3, 980.0], ["weevil", 4, 870.0], ["snail", 4, 1080.0], ["ant", 0, 1010.0], ["beetle", 1, 1110.0]]
+	for e in line:
+		spawn_enemy(e[0], e[1], e[2])
+	if G.has_arg("--demo-boss"):
+		spawn_enemy("king", 2, 1010.0)
+	spawn_dew(Vector2(700, 300), 25, false)
+	spawn_dew(Vector2(520, 520), 25, false)
+	wave_idx = 3
+	wave_timer = 30.0
+	selected = "chili"
+	hover = Vector2i(6, 1)
+	var de := G.arg_value("--demo-end", "")
+	if de == "win":
+		get_tree().create_timer(1.5, false).timeout.connect(func():
+			for e in enemies.duplicate():
+				e.die()
+			wave_idx = waves.size())
+	elif de == "lose":
+		get_tree().create_timer(1.0, false).timeout.connect(_lose)
+	elif de == "pause":
+		get_tree().create_timer(1.5, false).timeout.connect(toggle_pause)
+
+# 新植物 / 新害虫展示（截图和调试用：--demo --demo-new）
+func _setup_demo_new() -> void:
+	for r in ROWS:
+		place_plant("dew", r, 0)
+	place_plant("bell", 0, 1)
+	place_plant("burr", 0, 2)
+	place_plant("bubble", 1, 1)
+	place_plant("vine", 1, 3)
+	place_plant("hive", 2, 1)
+	place_plant("burr", 2, 2)
+	place_plant("shell", 2, 4)
+	place_plant("frost", 3, 1)
+	place_plant("burr", 3, 2)
+	place_plant("vine", 4, 2)
+	place_plant("bell", 4, 1)
+	var line := [["caterpillar", 0, 720.0], ["moth", 1, 820.0], ["ladybug", 2, 780.0], ["spider", 3, 820.0], ["caterpillar", 4, 600.0], ["ladybug", 0, 980.0], ["spider", 1, 1050.0], ["moth", 4, 1000.0]]
+	for e in line:
+		spawn_enemy(e[0], e[1], e[2])
+	if G.has_arg("--demo-boss"):
+		spawn_enemy("king", 2, 1010.0)
+	wave_idx = 3
+	wave_timer = 999.0
+	demo_spawn_t = 4.0
+	# 定时脚本：爆炸、小车出动，方便截到特效
+	var tm := get_tree().create_timer(float(G.arg_value("--demo-chili", "6.5")), false)
+	tm.timeout.connect(func():
+		if grid[2][5] == null:
+			place_plant("chili", 2, 5))
+	get_tree().create_timer(float(G.arg_value("--demo-cart", "9.0")), false).timeout.connect(func():
+		spawn_enemy("ant", 0, LAWN_X + 30.0))
+
+# 第三批植物 / 害虫展示（截图用：--demo --demo3=plants|pests）
+func _setup_demo3(mode: String) -> void:
+	wave_idx = 3
+	wave_timer = 999.0
+	if mode == "plants":
+		for r in ROWS:
+			place_plant("twin" if r % 2 == 0 else "dew", r, 0)
+		place_plant("thistle", 0, 2)
+		place_plant("reed", 0, 1)
+		place_plant("cone", 1, 1)
+		place_plant("mint", 1, 4)
+		place_plant("bamboo", 1, 6)
+		place_plant("glow", 2, 2)
+		place_plant("aloe", 2, 3)
+		place_plant("bamboo", 2, 5)
+		place_plant("reed", 3, 1)
+		place_plant("thump", 3, 5)
+		place_plant("glow", 4, 1)
+		place_plant("berry", 4, 6)
+		place_plant("berry", 3, 7)
+		for b in [grid[4][6], grid[3][7]]:
+			b.arm_t = 0.0
+			b.armed = true
+		grid[2][5].hp = 1500.0
+		var line := [["dragonfly", 0, 760.0], ["moth", 0, 1000.0], ["ladybug", 0, 880.0], ["aphid", 1, 980.0], ["hopper", 1, 900.0], ["beetle", 2, 700.0], ["leafbug", 2, 960.0], ["mole", 3, 1000.0], ["snail", 3, 760.0], ["pillbug", 4, 980.0], ["ant", 4, 1100.0]]
+		for e in line:
+			spawn_enemy(e[0], e[1], e[2])
+	else:
+		for r in ROWS:
+			place_plant("dew", r, 0)
+		place_plant("burr", 0, 2)
+		place_plant("burr", 1, 2)
+		place_plant("shell", 1, 5)
+		place_plant("frost", 2, 1)
+		place_plant("twin", 2, 3)
+		place_plant("cone", 3, 1)
+		place_plant("burr", 4, 1)
+		place_plant("vine", 4, 4)
+		var line := [["aphid", 0, 900.0], ["medic", 0, 1040.0], ["beetle", 0, 1110.0], ["pillbug", 1, 860.0], ["dragonfly", 1, 760.0], ["thief", 2, 700.0], ["leafbug", 3, 720.0], ["mole", 4, 930.0]]
+		for e in line:
+			spawn_enemy(e[0], e[1], e[2])
+		for e in enemies:
+			if e.kind == "beetle":
+				e.hp = e.max_hp * 0.4
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	# 调试作弊键（仅在 --debug 启动参数下可用）：F1-F5 生成新害虫，F6 加露珠
+	if not G.has_arg("--debug") or not (event is InputEventKey) or not event.pressed:
+		return
+	var m := {KEY_F1: "caterpillar", KEY_F2: "moth", KEY_F3: "ladybug", KEY_F4: "spider", KEY_F5: "king"}
+	if m.has(event.keycode):
+		spawn_enemy(m[event.keycode], randi() % ROWS)
+	elif event.keycode == KEY_F6:
+		add_dew(500)
+
+# ---------------- 绘制 ----------------
+func _draw() -> void:
+	draw_rect(Rect2(-20 - base_off.x, -20 - base_off.y, 1320 + base_off.x * 2.0, 760 + base_off.y * 2.0), theme["bg"])
+	# 3D 渲染的关卡背景（棋盘格、小屋、小路都在图里，和格子坐标一一对应）
+	var bgi := clampi(theme_idx, 0, G.bg_tex.size() - 1)
+	if not G.bg_tex.is_empty():
+		var bt: Texture2D = G.bg_tex[bgi]
+		# 宽屏：两边镜像铺满
+		G.draw_mirror(self, bt, base_off.x)
+	# 被水淹的行
+	for r in ROWS:
+		if not active_rows.has(r):
+			var rr := Rect2(LAWN_X - 6, LAWN_Y + CH * float(r) + 2, CW * COLS + 12, CH - 4)
+			draw_rect(rr, Color(0.25, 0.5, 0.75, 0.72))
+			for i in 9:
+				var wx := LAWN_X + 40.0 + float(i) * 100.0 + sin(fog_t * 1.5 + float(i + r)) * 10.0
+				var wy := rr.position.y + 30.0 + float(i % 2) * 18.0
+				draw_arc(Vector2(wx, wy), 14, PI * 1.15, PI * 1.85, 8, Color(0.8, 0.92, 1.0, 0.7), 2.5)
+				draw_arc(Vector2(wx + 26, wy), 14, PI * 1.15, PI * 1.85, 8, Color(0.8, 0.92, 1.0, 0.7), 2.5)
+	# 悬停高亮
+	if selected != "" and hover.x >= 0 and state == "play":
+		draw_rect(Rect2(LAWN_X + 4, LAWN_Y + CH * float(hover.y) + 3, CW * COLS - 8, CH - 6), Color(1, 1, 1, 0.1))
+		var hr := Rect2(LAWN_X + CW * float(hover.x) + 6, LAWN_Y + CH * float(hover.y) + 5, CW - 12, CH - 10)
+		draw_rect(hr, Color(1, 1, 0.6, 0.3))
+		draw_rect(hr, Color(1, 1, 0.7, 0.85), false, 3.0)
+	# 顶部木板栏
+	draw_rect(Rect2(-20, -20, 1320, 152), Color(0.5, 0.33, 0.18))
+	for i in 4:
+		draw_line(Vector2(-20, float(i) * 38.0), Vector2(1300, float(i) * 38.0), Color(0.42, 0.27, 0.14), 3.0)
+	draw_rect(Rect2(-20, 128, 1320, 6), Color(0.35, 0.22, 0.1))
+	# 露珠计数框
+	draw_rect(Rect2(10, 10, 104, 112), Color(0.3, 0.2, 0.1))
+	draw_rect(Rect2(14, 14, 96, 104), Color(0.93, 0.86, 0.68))
+	G.draw_spr(self, "proj_dew", 0, DEW_POS + Vector2(0, 0), 1.9)
+	# 卡片底
+	if conveyor:
+		var br := Rect2(CARD_X - 8, CARD_Y - 4, card_rect(8).position.x - CARD_X + 4, CARD_H + 8)
+		draw_rect(br, Color(0.22, 0.2, 0.2))
+		var off := fmod(belt_scroll, 30.0)
+		for i in 40:
+			var x := br.end.x - float(i) * 30.0 + off - 30.0
+			if x < br.position.x or x > br.end.x - 10:
+				continue
+			draw_polyline(PackedVector2Array([Vector2(x + 10, br.end.y - 14), Vector2(x, br.end.y - 8), Vector2(x + 10, br.end.y - 2)]), Color(0.5, 0.48, 0.45), 3.0)
+		for i in range(cards.size(), 8):
+			draw_rect(card_rect(i), Color(1, 1, 1, 0.08), false, 2.0)
+	for i in cards.size():
+		var rc := card_rect(i)
+		draw_rect(rc.grow(3), Color(0.3, 0.2, 0.1))
+		draw_rect(rc, Color(0.95, 0.9, 0.75))
+		draw_rect(Rect2(rc.position + Vector2(5, 5), Vector2(rc.size.x - 10, 72)), Color(0.72, 0.86, 0.6))
+	var sr := shovel_rect() if not conveyor else Rect2(card_rect(8).position + Vector2(10, 14), Vector2(70, 70))
+	draw_rect(sr.grow(3), Color(0.3, 0.2, 0.1))
+	draw_rect(sr, Color(0.75, 0.62, 0.45) if selected != "shovel" else Color(1, 0.9, 0.5))
+	_draw_shovel(self, sr.get_center() + Vector2(0, -4), 1.0)
+
+func _draw_shovel(ci: CanvasItem, c: Vector2, s: float) -> void:
+	ci.draw_line(c + Vector2(-18, -18) * s, c + Vector2(6, 6) * s, Color(0.55, 0.35, 0.15), 6.0 * s)
+	ci.draw_line(c + Vector2(-22, -22) * s, c + Vector2(-14, -22) * s, Color(0.4, 0.25, 0.1), 6.0 * s)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(2, 10) * s, c + Vector2(10, 2) * s, c + Vector2(26, 14) * s, c + Vector2(24, 24) * s, c + Vector2(14, 26) * s]), Color(0.7, 0.72, 0.78))
+
+func _draw_fog(ci: CanvasItem) -> void:
+	fog_t += get_process_delta_time()
+	if fog_col >= COLS:
+		return
+	var x0 := LAWN_X + CW * float(fog_col)
+	ci.draw_rect(Rect2(x0 + 30, LAWN_Y - 30, 1280 - x0, CH * ROWS + 60), Color(0.86, 0.88, 0.92, 0.55))
+	for i in 26:
+		var fx := x0 + 20.0 + fmod(float(i * 97) + fog_t * (8.0 + float(i % 3) * 4.0), 1280.0 - x0)
+		var fy := LAWN_Y + fmod(float(i * 53), CH * ROWS)
+		var rr := 70.0 + float(i % 4) * 18.0
+		ci.draw_circle(Vector2(fx, fy), rr, Color(0.92, 0.94, 0.97, 0.42))
+	for i in 8:
+		ci.draw_circle(Vector2(x0 + 20.0, LAWN_Y + float(i) * 60.0 + sin(fog_t + float(i)) * 8.0), 46.0, Color(0.9, 0.92, 0.95, 0.35))
+
+func _draw_hud(ci: CanvasItem) -> void:
+	var f: Font = G.font_bold
+	if conveyor:
+		ci.draw_string(f, Vector2(14, 100), "传送带", HORIZONTAL_ALIGNMENT_CENTER, 96, 20, Color(0.3, 0.2, 0.08))
+	else:
+		ci.draw_string(f, Vector2(14, 104 + dew_bump * 2.0), str(dew), HORIZONTAL_ALIGNMENT_CENTER, 96, int(30 + dew_bump * 8.0), Color(0.3, 0.2, 0.08).lerp(Color(0.1, 0.45, 0.85), dew_bump))
+	for i in cards.size():
+		var id: String = cards[i]
+		var rc := card_rect(i)
+		var pd: Dictionary = D.PLANTS[id]
+		var nfs := 15 if str(pd["name"]).length() <= 3 else 13
+		if card_w < CARD_W:
+			nfs = 14 if str(pd["name"]).length() <= 3 else 11
+		ci.draw_string(G.font, rc.position + Vector2(0, 94), str(pd["name"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, nfs, Color(0.3, 0.2, 0.1))
+		if conveyor:
+			if sel_idx == i:
+				ci.draw_rect(rc.grow(2), Color(1, 0.95, 0.3), false, 4.0)
+			continue
+		ci.draw_string(f, rc.position + Vector2(0, 110), str(pd["cost"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 17, Color(0.15, 0.35, 0.6))
+		var left := float(cd[id])
+		if dew < int(pd["cost"]) or left > 0.0:
+			ci.draw_rect(rc, Color(0, 0, 0, 0.35))
+		if left > 0.0:
+			var k := left / float(pd["cd"])
+			ci.draw_rect(Rect2(rc.position, Vector2(rc.size.x, rc.size.y * k)), Color(0, 0, 0, 0.35))
+		if selected == id:
+			ci.draw_rect(rc.grow(2), Color(1, 0.95, 0.3), false, 4.0)
+	if msg_t > 0.0:
+		ci.draw_string(f, Vector2(CARD_X, 160), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.35, 0.3, minf(1.0, msg_t * 2.0)))
+	# 关卡名和进度条
+	var sre := shovel_rect().end.x if not conveyor else card_rect(8).position.x + 80.0
+	var px := maxf(820.0, sre + 16.0)
+	var bw := minf(320.0, 1150.0 - px)
+	ci.draw_string(f, Vector2(px, 40), ("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]]), HORIZONTAL_ALIGNMENT_LEFT, 1160.0 - px, 24 if bw >= 300.0 else 19, Color(1, 0.95, 0.8))
+	var bar := Rect2(px, 58, bw, 22)
+	ci.draw_rect(bar.grow(3), Color(0.25, 0.15, 0.06))
+	ci.draw_rect(bar, Color(0.35, 0.3, 0.25))
+	var prog := float(wave_idx) / float(maxi(1, waves.size()))
+	if endless:
+		prog = float(wave_idx % 10) / 10.0
+	ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color(0.55, 0.85, 0.3))
+	for i in waves.size():
+		if waves[i]["big"]:
+			var fx := bar.position.x + bar.size.x * float(i + 1) / float(waves.size()) - 6.0
+			ci.draw_line(Vector2(fx, 52), Vector2(fx, 84), Color(0.3, 0.2, 0.1), 2.0)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(fx, 52), Vector2(fx - 14, 57), Vector2(fx, 62)]), Color(0.9, 0.2, 0.2) if wave_idx > i else Color(0.85, 0.8, 0.7))
+	DU.ellipse(ci, Vector2(bar.position.x + bar.size.x * prog, 69), 10, 8, Color(0.8, 0.2, 0.15))
+	ci.draw_circle(Vector2(bar.position.x + bar.size.x * prog - 8, 66), 5, Color(0.8, 0.2, 0.15))
+	if boss != null and is_instance_valid(boss):
+		# 蝗虫大王血条放在顶部栏里，不再压在草地上
+		var bb := Rect2(px + 70, 94, bw - 70, 16)
+		ci.draw_string(f, Vector2(px, 109), "蝗虫大王", HORIZONTAL_ALIGNMENT_LEFT, 68, 15, Color(1, 0.85, 0.4))
+		ci.draw_rect(bb.grow(3), Color(0.25, 0.08, 0.05))
+		ci.draw_rect(bb, Color(0.35, 0.18, 0.12))
+		ci.draw_rect(Rect2(bb.position, Vector2(bb.size.x * maxf(0.0, boss.hp) / boss.max_hp, bb.size.y)), Color(0.95, 0.68, 0.15))
+		ci.draw_rect(Rect2(bb.position, Vector2(bb.size.x * maxf(0.0, boss.hp) / boss.max_hp, 5)), Color(1, 0.88, 0.45))
+	else:
+		var wt := ("关卡进度  第 %d / %d 波" if bw >= 300.0 else "第 %d / %d 波") % [wave_idx, waves.size()]
+		if endless:
+			wt = "第 %d 波 · 最佳 %d" % [wave_idx, G.endless_best]
+		ci.draw_string(G.font, Vector2(px, 110), wt, HORIZONTAL_ALIGNMENT_LEFT, 330, 18, Color(1, 0.95, 0.8))
+	if selected == "shovel":
+		_draw_shovel(ci, get_global_mouse_position() - position, 1.2)

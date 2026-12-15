@@ -1,0 +1,757 @@
+extends Control
+# 图鉴：查看每个角色的功能、数值和克制关系
+
+const UI = preload("res://scripts/ui.gd")
+const D = preload("res://scripts/data.gd")
+const A = preload("res://scripts/almanac_data.gd")
+
+const INK := Color(0.35, 0.22, 0.08)
+const INK2 := Color(0.5, 0.38, 0.22)
+const PAPER := Color(0.96, 0.9, 0.72)
+const GOOD := Color(0.3, 0.62, 0.22)
+const BAD := Color(0.78, 0.3, 0.22)
+
+var on_close: Callable = Callable()
+var tab := "plant"
+var sel := ""
+var t := 0.0
+var ids: Array = []
+var tab_btns := {}
+var cards := {}
+var left_panel: PanelContainer
+var grid: GridContainer
+var right_panel: PanelContainer
+var detail_vb: VBoxContainer
+var detail_scroll: ScrollContainer
+var matrix_panel: Control
+var matrix: Control
+var pair_vb: VBoxContainer
+var count_lbl: Label
+
+# ---------------- 小工具 ----------------
+static func sb(col: Color, border: Color, radius: int = 14, bw: int = 3) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = col
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	return s
+
+static func lbl(text: String, size: int, col: Color, bold: bool = false, wrap_w: float = 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if bold:
+		l.add_theme_font_override("font", G.font_bold)
+	if wrap_w > 0.0:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(wrap_w, 0)
+	return l
+
+static func chip(text: String, bg: Color, fg: Color, size: int = 16) -> Control:
+	var pc := PanelContainer.new()
+	var s := sb(bg, bg.darkened(0.25), 10, 2)
+	s.content_margin_top = 2
+	s.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", s)
+	pc.add_child(lbl(text, size, fg, true))
+	return pc
+
+# ---------------- 构建界面 ----------------
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	tab = G.arg_value("--almanac-tab", "plant")
+	var title := UI.label("图鉴", 58, Color(1.0, 0.92, 0.35), true, 14)
+	title.position = Vector2(36, 8)
+	title.size = Vector2(150, 76)
+	add_child(title)
+	var x := 210.0
+	for tb in A.TABS:
+		var w := 170.0 if tb[0] == "counter" else 118.0
+		var b := UI.button(tb[1], Vector2(w, 50), 24)
+		b.position = Vector2(x, 24)
+		b.size = Vector2(w, 50)
+		var tid: String = tb[0]
+		b.pressed.connect(func(): _set_tab(tid))
+		add_child(b)
+		tab_btns[tid] = b
+		x += w + 10.0
+	count_lbl = UI.label("", 22, Color(1, 1, 0.9), true, 6)
+	count_lbl.position = Vector2(x + 4, 32)
+	count_lbl.size = Vector2(200, 36)
+	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	add_child(count_lbl)
+	var back := UI.button("返回", Vector2(130, 50), 26)
+	back.position = Vector2(1122, 24)
+	back.size = Vector2(130, 50)
+	back.pressed.connect(close)
+	add_child(back)
+	_build_left()
+	_build_right()
+	_build_matrix()
+	var sid := G.arg_value("--almanac-sel", "")
+	if sid != "":
+		tab = _tab_of(sid)
+	_set_tab(tab, sid)
+	var hv := G.arg_value("--almanac-hover", "")
+	if hv != "":
+		var pr := hv.split(",")
+		matrix.hr = A.ids_of("plant").find(pr[0])
+		matrix.hc = (A.ids_of("pest") + A.ids_of("boss")).find(pr[1])
+		_on_pair_hover(pr[0], pr[1])
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.18)
+	var sc := int(G.arg_value("--almanac-scroll", "0"))
+	if sc > 0:
+		await get_tree().create_timer(0.5).timeout
+		detail_scroll.scroll_vertical = sc
+
+func close() -> void:
+	G.play("click")
+	if on_close.is_valid():
+		on_close.call()
+	else:
+		queue_free()
+
+func _build_left() -> void:
+	left_panel = PanelContainer.new()
+	left_panel.position = Vector2(28, 92)
+	left_panel.size = Vector2(404, 604)
+	var s := sb(PAPER, Color(0.5, 0.33, 0.15), 22, 6)
+	s.content_margin_left = 14
+	s.content_margin_right = 8
+	s.content_margin_top = 14
+	s.content_margin_bottom = 14
+	left_panel.add_theme_stylebox_override("panel", s)
+	add_child(left_panel)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_panel.add_child(sc)
+	grid = GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	sc.add_child(grid)
+
+func _build_right() -> void:
+	right_panel = PanelContainer.new()
+	right_panel.position = Vector2(444, 92)
+	right_panel.size = Vector2(808, 604)
+	var s := sb(PAPER, Color(0.5, 0.33, 0.15), 22, 6)
+	s.content_margin_left = 18
+	s.content_margin_right = 8
+	s.content_margin_top = 14
+	s.content_margin_bottom = 14
+	right_panel.add_theme_stylebox_override("panel", s)
+	add_child(right_panel)
+	detail_scroll = ScrollContainer.new()
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_panel.add_child(detail_scroll)
+	detail_vb = VBoxContainer.new()
+	detail_vb.custom_minimum_size = Vector2(752, 0)
+	detail_vb.add_theme_constant_override("separation", 10)
+	detail_scroll.add_child(detail_vb)
+
+func _build_matrix() -> void:
+	matrix_panel = PanelContainer.new()
+	matrix_panel.position = Vector2(28, 92)
+	matrix_panel.size = Vector2(1224, 604)
+	var s := sb(PAPER, Color(0.5, 0.33, 0.15), 22, 6)
+	s.content_margin_left = 18
+	s.content_margin_top = 14
+	matrix_panel.add_theme_stylebox_override("panel", s)
+	add_child(matrix_panel)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	matrix_panel.add_child(hb)
+	matrix = Matrix.new()
+	matrix.custom_minimum_size = Vector2(880, 576)
+	matrix.clip_contents = true
+	matrix.hovered.connect(_on_pair_hover)
+	matrix.picked.connect(func(p: String, e: String):
+		G.play("click")
+		_set_tab("plant", p))
+	hb.add_child(matrix)
+	pair_vb = VBoxContainer.new()
+	pair_vb.custom_minimum_size = Vector2(300, 0)
+	pair_vb.add_theme_constant_override("separation", 10)
+	hb.add_child(pair_vb)
+	_on_pair_hover("", "")
+
+func _on_pair_hover(p: String, e: String) -> void:
+	for c in pair_vb.get_children():
+		c.queue_free()
+	pair_vb.add_child(lbl("怎么看这张表", 26, INK, true))
+	var legend := [[GOOD, "行（植物）占优：害虫容易被它克制"], [BAD, "列（害虫）占优：植物容易吃亏"], [Color(0.75, 0.7, 0.55), "没有特别的克制关系"]]
+	for lg in legend:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		var cr := ColorRect.new()
+		cr.color = lg[0]
+		cr.custom_minimum_size = Vector2(22, 22)
+		hb.add_child(cr)
+		hb.add_child(lbl(lg[1], 16, INK2, false, 260))
+		pair_vb.add_child(hb)
+	pair_vb.add_child(HSeparator.new())
+	if p == "":
+		pair_vb.add_child(lbl("把鼠标移到格子上，就能看到为什么。\n点击格子可以跳到这株植物的详情。\n滚动鼠标滚轮查看更多植物。", 16, INK2, false, 290))
+		return
+	var pu := A.is_unlocked(p)
+	var eu := A.is_unlocked(e)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	var i1 := Icon.new()
+	i1.id = p
+	i1.locked = not pu
+	i1.custom_minimum_size = Vector2(84, 84)
+	row.add_child(i1)
+	row.add_child(lbl("VS", 30, INK, true))
+	var i2 := Icon.new()
+	i2.id = e
+	i2.locked = not eu
+	i2.custom_minimum_size = Vector2(84, 84)
+	row.add_child(i2)
+	pair_vb.add_child(row)
+	if not (pu and eu):
+		pair_vb.add_child(lbl("还有角色没解锁，继续闯关就能看到。", 20, INK2, true, 380))
+		return
+	var pr: Dictionary = A.pair_between(p, e)
+	var verdict := "没有特别的克制关系"
+	var vc := INK2
+	if pr["win"] == "plant":
+		verdict = "%s 克制 %s" % [A.name_of(p), A.name_of(e)]
+		vc = GOOD
+	elif pr["win"] == "pest":
+		verdict = "%s 克制 %s" % [A.name_of(e), A.name_of(p)]
+		vc = BAD
+	pair_vb.add_child(lbl(verdict, 26, vc, true, 380))
+	if str(pr["reason"]) != "":
+		pair_vb.add_child(lbl(str(pr["reason"]), 20, INK, false, 380))
+	else:
+		pair_vb.add_child(lbl("它们之间主要看谁先出手、血量和位置，没有特别的机制。", 18, INK2, false, 380))
+
+# ---------------- 切换标签 ----------------
+func _tab_of(id: String) -> String:
+	match A.kind_of(id):
+		"plant": return "plant"
+		"boss": return "boss"
+		"item": return "item"
+	return "pest"
+
+func _style_tabs() -> void:
+	for k in tab_btns:
+		var b: Button = tab_btns[k]
+		if k == tab:
+			var on := UI._box(Color(1.0, 0.82, 0.3), Color(0.6, 0.38, 0.1))
+			b.add_theme_stylebox_override("normal", on)
+			b.add_theme_stylebox_override("hover", on)
+			b.add_theme_stylebox_override("pressed", on)
+			b.add_theme_color_override("font_color", Color(0.4, 0.22, 0.05))
+			b.add_theme_color_override("font_hover_color", Color(0.4, 0.22, 0.05))
+			b.add_theme_color_override("font_outline_color", Color(1, 0.95, 0.6))
+		else:
+			b.add_theme_stylebox_override("normal", UI._box(Color(0.36, 0.62, 0.25), Color(0.2, 0.38, 0.12)))
+			b.add_theme_stylebox_override("hover", UI._box(Color(0.45, 0.74, 0.3), Color(0.25, 0.45, 0.15)))
+			b.add_theme_stylebox_override("pressed", UI._box(Color(0.28, 0.5, 0.18), Color(0.18, 0.32, 0.1)))
+			b.add_theme_color_override("font_color", Color(1, 0.98, 0.88))
+			b.add_theme_color_override("font_hover_color", Color(1, 1, 0.8))
+			b.add_theme_color_override("font_outline_color", Color(0.15, 0.25, 0.08))
+
+func _set_tab(tb: String, select_id: String = "") -> void:
+	tab = tb
+	_style_tabs()
+	var is_counter := tb == "counter"
+	left_panel.visible = not is_counter
+	right_panel.visible = not is_counter
+	matrix_panel.visible = is_counter
+	if is_counter:
+		var n := 0
+		var tot := 0
+		for id in A.ids_of("plant") + A.ids_of("pest") + A.ids_of("boss"):
+			tot += 1
+			if A.is_unlocked(id):
+				n += 1
+		count_lbl.text = "已收录 %d / %d" % [n, tot]
+		matrix.queue_redraw()
+		return
+	for c in grid.get_children():
+		c.queue_free()
+	cards.clear()
+	ids = A.ids_of(tb)
+	var n2 := 0
+	for id in ids:
+		var cd := Card.new()
+		cd.id = id
+		cd.locked = not A.is_unlocked(id)
+		cd.owner_ui = self
+		cd.custom_minimum_size = Vector2(112, 136)
+		cd.picked.connect(_on_card)
+		grid.add_child(cd)
+		cards[id] = cd
+		if not cd.locked:
+			n2 += 1
+	count_lbl.text = "已收录 %d / %d" % [n2, ids.size()]
+	if select_id == "" or not ids.has(select_id):
+		select_id = ids[0]
+	_show_detail(select_id)
+
+func _on_card(id: String) -> void:
+	G.play("click")
+	_show_detail(id)
+
+func _goto(id: String) -> void:
+	G.play("click")
+	_set_tab(_tab_of(id), id)
+
+# ---------------- 详情 ----------------
+func _section(title_text: String) -> void:
+	var l := lbl(title_text, 28, INK, true)
+	detail_vb.add_child(l)
+	var sep := HSeparator.new()
+	sep.add_theme_constant_override("separation", 6)
+	detail_vb.add_child(sep)
+
+func _show_detail(id: String) -> void:
+	sel = id
+	for c in cards.values():
+		c.queue_redraw()
+	for ch in detail_vb.get_children():
+		ch.queue_free()
+	detail_scroll.scroll_vertical = 0
+	var locked := not A.is_unlocked(id)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 18)
+	detail_vb.add_child(head)
+	var stage := Stage.new()
+	stage.id = id
+	stage.locked = locked
+	stage.custom_minimum_size = Vector2(250, 260)
+	head.add_child(stage)
+	var info := VBoxContainer.new()
+	info.custom_minimum_size = Vector2(470, 0)
+	info.add_theme_constant_override("separation", 8)
+	head.add_child(info)
+	if locked:
+		info.add_child(lbl("？？？", 46, INK, true))
+		info.add_child(chip(A.lock_hint(id), Color(0.85, 0.7, 0.4), Color(0.4, 0.22, 0.05), 20))
+		if A.kind_of(id) == "plant":
+			info.add_child(lbl("获得这株植物后，就能在这里看到它的全部资料：能力、数值和克制关系。", 20, INK2, false, 460))
+			info.add_child(lbl("继续闯关，把它收进你的花园吧！", 20, INK2, true, 460))
+		else:
+			info.add_child(lbl("在关卡里遇到它之后，就能在这里看到它的全部资料：能力、数值和克制关系。", 20, INK2, false, 460))
+			info.add_child(lbl("先去关卡里会会它吧！", 20, INK2, true, 460))
+		return
+	info.add_child(lbl(A.name_of(id), 46, INK, true))
+	var tags := HBoxContainer.new()
+	tags.add_theme_constant_override("separation", 8)
+	var kind := A.kind_of(id)
+	var kn := {"plant": "植物", "pest": "害虫", "boss": "首领", "item": "道具"}
+	var kc := {"plant": Color(0.55, 0.8, 0.4), "pest": Color(0.9, 0.55, 0.4), "boss": Color(0.9, 0.7, 0.2), "item": Color(0.55, 0.75, 0.9)}
+	tags.add_child(chip(kn[kind], kc[kind], Color(0.2, 0.12, 0.04)))
+	if A.role_of(id) != "":
+		tags.add_child(chip(A.role_of(id), Color(0.9, 0.82, 0.62), Color(0.4, 0.25, 0.1)))
+	info.add_child(tags)
+	info.add_child(lbl(A.flavor_of(id), 19, INK2, false, 460))
+	var ab := PanelContainer.new()
+	ab.add_theme_stylebox_override("panel", sb(Color(0.88, 0.95, 0.78), Color(0.45, 0.65, 0.28), 12, 3))
+	ab.add_child(lbl("能力：" + A.desc_of(id), 20, Color(0.2, 0.4, 0.1), true, 440))
+	info.add_child(ab)
+	_section("数值")
+	for rw in A.stats(id):
+		detail_vb.add_child(_stat_row(rw))
+	if kind != "item":
+		_section("克制关系")
+		var cn: Dictionary = A.counters(id)
+		_counter_block("克制（它们怕它）" if kind == "plant" else "克制（容易被它压制的植物）", cn["wins"], true, kind)
+		_counter_block("被克制（遇到它们要小心）" if kind == "plant" else "被克制（对付它的好办法）", cn["loses"], false, kind)
+	if A.tip_of(id) != "":
+		_section("小贴士")
+		var tp := PanelContainer.new()
+		tp.add_theme_stylebox_override("panel", sb(Color(1.0, 0.95, 0.7), Color(0.85, 0.65, 0.2), 12, 3))
+		tp.add_child(lbl(A.tip_of(id), 20, INK, false, 720))
+		detail_vb.add_child(tp)
+
+func _stat_row(rw: Dictionary) -> Control:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	var l := lbl(str(rw["label"]), 19, INK2, true)
+	l.custom_minimum_size = Vector2(92, 0)
+	hb.add_child(l)
+	var bar := Bar.new()
+	bar.ratio = float(rw["bar"])
+	bar.col = rw["col"]
+	bar.custom_minimum_size = Vector2(130, 20)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(bar)
+	var v := lbl(str(rw["text"]), 19, INK, false, 480)
+	hb.add_child(v)
+	return hb
+
+func _counter_block(title_text: String, list: Array, good: bool, kind: String) -> void:
+	var col := GOOD if good else BAD
+	detail_vb.add_child(lbl(title_text, 22, col, true))
+	if list.is_empty():
+		var msg := "暂时没有特别克制的对手"
+		if not good:
+			msg = "暂时没有特别克制它的对手"
+		if kind == "plant" and sel == "dew":
+			msg = "晨露花不参与战斗，需要其他植物保护它"
+		detail_vb.add_child(lbl(msg, 18, Color(0.6, 0.55, 0.45), false, 700))
+		return
+	var gc := GridContainer.new()
+	gc.columns = 2
+	gc.add_theme_constant_override("h_separation", 10)
+	gc.add_theme_constant_override("v_separation", 8)
+	for it in list:
+		gc.add_child(_counter_chip(str(it[0]), str(it[1]), good))
+	detail_vb.add_child(gc)
+
+func _counter_chip(oid: String, reason: String, good: bool) -> Control:
+	var locked := not A.is_unlocked(oid)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(364, 70)
+	var bg := Color(0.88, 0.96, 0.8) if good else Color(0.98, 0.88, 0.82)
+	var bd := Color(0.45, 0.7, 0.3) if good else Color(0.82, 0.42, 0.3)
+	pc.add_theme_stylebox_override("panel", sb(bg, bd, 12, 2))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	pc.add_child(hb)
+	var ic := Icon.new()
+	ic.id = oid
+	ic.locked = locked
+	ic.custom_minimum_size = Vector2(56, 56)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(ic)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	hb.add_child(vb)
+	if locked:
+		vb.add_child(lbl("？？？（%s）" % A.lock_hint(oid), 16, INK2, true, 270))
+		vb.add_child(lbl("解锁后可查看原因", 16, INK2, false, 270))
+	else:
+		vb.add_child(lbl(A.name_of(oid), 18, INK, true))
+		vb.add_child(lbl(reason, 16, INK2, false, 270))
+		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		pc.tooltip_text = "点击查看 " + A.name_of(oid)
+		pc.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				_goto(oid))
+		pc.mouse_entered.connect(func(): pc.modulate = Color(1.06, 1.06, 1.0))
+		pc.mouse_exited.connect(func(): pc.modulate = Color.WHITE)
+	return pc
+
+# ---------------- 输入 ----------------
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed):
+		return
+	var k: int = e.keycode
+	if k == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()
+		return
+	if k == KEY_BRACKETLEFT or k == KEY_BRACKETRIGHT:
+		var keys: Array = []
+		for tb in A.TABS:
+			keys.append(tb[0])
+		var i: int = keys.find(tab) + (1 if k == KEY_BRACKETRIGHT else -1)
+		_set_tab(keys[posmod(i, keys.size())])
+		G.play("click")
+		return
+	if tab != "counter" and not ids.is_empty():
+		var i2 := ids.find(sel)
+		var step := 0
+		if k == KEY_RIGHT: step = 1
+		elif k == KEY_LEFT: step = -1
+		elif k == KEY_DOWN: step = 3
+		elif k == KEY_UP: step = -3
+		if step != 0:
+			var ni := clampi(i2 + step, 0, ids.size() - 1)
+			_show_detail(ids[ni])
+			G.play("click")
+
+func _process(delta: float) -> void:
+	t += delta
+
+func _draw() -> void:
+	UI.draw_bg(self, Vector2(1280, 720), t)
+	var o := G.off()
+	draw_rect(Rect2(-o.x, -o.y, 1280 + o.x * 2.0, 720 + o.y * 2.0), Color(0.04, 0.1, 0.02, 0.5))
+	draw_rect(Rect2(-o.x, -o.y, 1280 + o.x * 2.0, 84 + o.y), Color(0.3, 0.19, 0.08, 0.92))
+	draw_rect(Rect2(-o.x, 80, 1280 + o.x * 2.0, 6), Color(0.2, 0.12, 0.05))
+
+# ---------------- 自定义控件 ----------------
+class Icon extends Control:
+	const A = preload("res://scripts/almanac_data.gd")
+	var id := ""
+	var locked := false
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_style_box(sb2(), r)
+		A.draw_entry(self, id, r.grow(-4), 0.0, locked)
+		if locked:
+			draw_string(G.font_bold, Vector2(0, size.y * 0.66), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.y * 0.55), Color(1, 0.95, 0.7, 0.95))
+	func sb2() -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(0.72, 0.86, 0.55, 0.55)
+		s.set_corner_radius_all(10)
+		return s
+
+class Bar extends Control:
+	var ratio := -1.0
+	var col := Color(0.45, 0.72, 0.3)
+	func _draw() -> void:
+		if ratio < 0.0:
+			return
+		var r := Rect2(Vector2(0, 2), Vector2(size.x, size.y - 4))
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.45, 0.33, 0.2, 0.35)
+		bg.set_corner_radius_all(7)
+		draw_style_box(bg, r)
+		var w := maxf(10.0, r.size.x * clampf(ratio, 0.0, 1.0))
+		var fg := StyleBoxFlat.new()
+		fg.bg_color = col
+		fg.set_corner_radius_all(7)
+		draw_style_box(fg, Rect2(r.position, Vector2(w, r.size.y)))
+		draw_rect(Rect2(r.position + Vector2(5, 2), Vector2(maxf(0.0, w - 10.0), 3)), Color(1, 1, 1, 0.35))
+
+class Card extends Control:
+	signal picked(id: String)
+	const A = preload("res://scripts/almanac_data.gd")
+	var id := ""
+	var locked := false
+	var hover := false
+	var owner_ui = null
+	func _init() -> void:
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	func _ready() -> void:
+		mouse_entered.connect(func():
+			hover = true
+			queue_redraw())
+		mouse_exited.connect(func():
+			hover = false
+			queue_redraw())
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			picked.emit(id)
+	func _draw() -> void:
+		var selected: bool = owner_ui != null and owner_ui.sel == id
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(1.0, 0.95, 0.75) if (selected or hover) else Color(0.9, 0.82, 0.6)
+		s.border_color = Color(0.95, 0.65, 0.1) if selected else Color(0.55, 0.38, 0.18)
+		s.set_border_width_all(5 if selected else 3)
+		s.set_corner_radius_all(14)
+		draw_style_box(s, Rect2(Vector2.ZERO, size))
+		var area := Rect2(10, 10, size.x - 20, 84)
+		var gs := StyleBoxFlat.new()
+		gs.bg_color = Color(0.66, 0.84, 0.5, 0.85)
+		gs.set_corner_radius_all(10)
+		draw_style_box(gs, area)
+		var ph: float = 0.0
+		if hover and owner_ui != null:
+			ph = float(owner_ui.t) * 1.5
+		A.draw_entry(self, id, area.grow(-4), ph, locked)
+		if locked:
+			draw_string(G.font_bold, Vector2(area.position.x, area.position.y + 62), "?", HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 54, Color(1, 0.95, 0.7, 0.95))
+			draw_string(G.font_bold, Vector2(0, 123), A.short_hint(id), HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.55, 0.32, 0.08))
+		else:
+			var nm := A.name_of(id)
+			var fs := 18 if nm.length() <= 5 else 15
+			draw_string(G.font_bold, Vector2(0, 124), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(0.35, 0.22, 0.08))
+
+class Stage extends Control:
+	const A = preload("res://scripts/almanac_data.gd")
+	var id := ""
+	var locked := false
+	var t := 0.0
+	var click_t := -1.0
+	func _init() -> void:
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	func _process(delta: float) -> void:
+		t += delta
+		if click_t >= 0.0:
+			click_t += delta
+			if click_t > 0.6:
+				click_t = -1.0
+		queue_redraw()
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not locked:
+			click_t = 0.0
+			var kind := A.kind_of(id)
+			G.play("pop" if kind == "plant" else "hit", 0.05)
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(0.72, 0.9, 0.98)
+		s.border_color = Color(0.5, 0.33, 0.15)
+		s.set_border_width_all(5)
+		s.set_corner_radius_all(20)
+		draw_style_box(s, r)
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color(0.52, 0.76, 0.34)
+		g.set_corner_radius_all(14)
+		draw_style_box(g, Rect2(7, size.y * 0.6, size.x - 14, size.y * 0.4 - 7))
+		for i in 4:
+			var tx := 22.0 + float(i) * (size.x - 44.0) / 4.0
+			var tile := StyleBoxFlat.new()
+			tile.bg_color = Color(0.58, 0.82, 0.4) if i % 2 == 0 else Color(0.5, 0.74, 0.33)
+			tile.set_corner_radius_all(8)
+			draw_style_box(tile, Rect2(tx, size.y * 0.7, (size.x - 44.0) / 4.0 - 4.0, size.y * 0.22))
+		draw_circle(Vector2(size.x - 40, 38), 20, Color(1, 0.95, 0.6, 0.55))
+		var key := A.sprite_key(id)
+		var kind := A.kind_of(id)
+		var area := Rect2(26, 22, size.x - 52, size.y * 0.74 - 22)
+		var phase := 0.0
+		var atk := -1
+		var extra := 1.0
+		var bob := 0.0
+		if not locked:
+			if kind == "plant":
+				phase = t * 1.6
+				var cyc := fmod(t, 4.0)
+				if click_t >= 0.0:
+					atk = 0 if click_t < 0.18 else (1 if click_t < 0.5 else -1)
+				elif cyc > 3.3 and cyc < 3.55:
+					atk = 0
+				elif cyc >= 3.55 and cyc < 3.9:
+					atk = 1
+			elif kind == "pest" or kind == "boss":
+				phase = t * (9.0 if (id == "ant" or id == "caterpillar_small") else 6.0)
+			elif id == "dewdrop":
+				extra = 1.0 + sin(t * 4.0) * 0.06
+				bob = sin(t * 2.4) * 4.0
+			else:
+				bob = sin(t * 2.4) * 2.0
+		# 点击时的挤压弹跳
+		var pivot := Vector2(size.x * 0.5, size.y * 0.8)
+		if click_t >= 0.0 and click_t < 0.45:
+			var k := sin(click_t / 0.45 * PI) * 0.12
+			var xf := Transform2D(0.0, Vector2(1.0 + k, 1.0 - k), 0.0, Vector2.ZERO)
+			xf.origin = pivot - xf.basis_xform(pivot)
+			draw_set_transform_matrix(xf)
+		var tgt := area
+		tgt.position.y += bob
+		var floor_y := size.y * 0.8
+		G.draw_shadow(self, Vector2(size.x * 0.5, floor_y), 62.0, 13.0, 0.5)
+		A.draw_entry(self, id, tgt, phase, locked, atk, extra)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		if locked:
+			draw_string(G.font_bold, Vector2(0, size.y * 0.62), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 120, Color(1, 0.95, 0.7, 0.9))
+		else:
+			draw_string(G.font, Vector2(0, size.y - 14), "点一下试试", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.2, 0.35, 0.1, 0.8))
+
+class Matrix extends Control:
+	signal hovered(plant: String, pest: String)
+	signal picked(plant: String, pest: String)
+	const A = preload("res://scripts/almanac_data.gd")
+	const CELL := Vector2(45, 38)
+	const HEAD := 52.0
+	const LEFT := 52.0
+	var scroll := 0.0
+	var rows: Array = []
+	var cols: Array = []
+	var hr := -1
+	var hc := -1
+	func _init() -> void:
+		rows = A.ids_of("plant")
+		cols = A.ids_of("pest") + A.ids_of("boss")
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_exited.connect(func():
+			hr = -1
+			hc = -1
+			hovered.emit("", "")
+			queue_redraw())
+	func _cell_at(p: Vector2) -> Vector2i:
+		var c := int(floor((p.x - LEFT) / CELL.x))
+		if p.y < HEAD:
+			return Vector2i(-1, -1)
+		var r := int(floor((p.y - HEAD + scroll) / CELL.y))
+		if c < 0 or c >= cols.size() or r < 0 or r >= rows.size():
+			return Vector2i(-1, -1)
+		return Vector2i(c, r)
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseMotion:
+			var ce := _cell_at(e.position)
+			if ce.x != hc or ce.y != hr:
+				hc = ce.x
+				hr = ce.y
+				queue_redraw()
+				if hr >= 0:
+					hovered.emit(rows[hr], cols[hc])
+				else:
+					hovered.emit("", "")
+		elif e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_WHEEL_DOWN or e.button_index == MOUSE_BUTTON_WHEEL_UP):
+			var mx := maxf(0.0, float(rows.size()) * CELL.y - (size.y - HEAD))
+			scroll = clampf(scroll + (CELL.y * 1.5 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -CELL.y * 1.5), 0.0, mx)
+			accept_event()
+			queue_redraw()
+		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			var ce2 := _cell_at(e.position)
+			if ce2.x >= 0 and A.is_unlocked(rows[ce2.y]):
+				picked.emit(rows[ce2.y], cols[ce2.x])
+	func _draw() -> void:
+		if G.arg_value("--matrix-scroll", "") != "":
+			scroll = float(G.arg_value("--matrix-scroll", "0"))
+		for r in rows.size():
+			var ry := HEAD + float(r) * CELL.y - scroll
+			if ry + CELL.y < HEAD - 2.0 or ry > size.y:
+				continue
+			var rr := Rect2(2, ry + 2, LEFT - 6, CELL.y - 4)
+			var lk2: bool = not A.is_unlocked(rows[r])
+			var bgs2 := StyleBoxFlat.new()
+			bgs2.bg_color = Color(1.0, 0.9, 0.5, 0.7) if r == hr else Color(0.72, 0.86, 0.55, 0.5)
+			bgs2.set_corner_radius_all(10)
+			draw_style_box(bgs2, rr)
+			A.draw_entry(self, rows[r], rr.grow(-3), 0.0, lk2)
+			for c in cols.size():
+				var rc := Rect2(LEFT + float(c) * CELL.x + 2, ry + 2, CELL.x - 4, CELL.y - 4)
+				var s := StyleBoxFlat.new()
+				s.set_corner_radius_all(8)
+				var open: bool = A.is_unlocked(rows[r]) and A.is_unlocked(cols[c])
+				var pr: Dictionary = A.pair_between(rows[r], cols[c]) if open else {"win": ""}
+				var win := str(pr["win"])
+				if not open:
+					s.bg_color = Color(0.62, 0.58, 0.5, 0.55)
+				elif win == "plant":
+					s.bg_color = Color(0.5, 0.78, 0.38)
+				elif win == "pest":
+					s.bg_color = Color(0.9, 0.5, 0.4)
+				else:
+					s.bg_color = Color(0.9, 0.84, 0.66, 0.6)
+				if r == hr or c == hc:
+					s.bg_color = s.bg_color.lightened(0.18)
+				if r == hr and c == hc:
+					s.border_color = Color(0.95, 0.6, 0.1)
+					s.set_border_width_all(3)
+				draw_style_box(s, rc)
+				var ctr := rc.get_center()
+				if not open:
+					draw_string(G.font_bold, Vector2(rc.position.x, ctr.y + 8), "?", HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 22, Color(0.3, 0.25, 0.15, 0.7))
+				elif win == "plant":
+					draw_polyline(PackedVector2Array([ctr + Vector2(-9, 1), ctr + Vector2(-3, 8), ctr + Vector2(10, -8)]), Color(1, 1, 1), 4.0, true)
+				elif win == "pest":
+					draw_line(ctr + Vector2(-8, -8), ctr + Vector2(8, 8), Color(1, 1, 1), 4.0, true)
+					draw_line(ctr + Vector2(8, -8), ctr + Vector2(-8, 8), Color(1, 1, 1), 4.0, true)
+		# 表头固定在上方
+		draw_rect(Rect2(0, 0, size.x, HEAD), Color(0.96, 0.9, 0.72))
+		for c in cols.size():
+			var cr := Rect2(LEFT + float(c) * CELL.x + 3, 2, CELL.x - 6, HEAD - 6)
+			var lk: bool = not A.is_unlocked(cols[c])
+			var hl: bool = c == hc
+			var bgs := StyleBoxFlat.new()
+			bgs.bg_color = Color(1.0, 0.9, 0.5, 0.7) if hl else Color(0.72, 0.86, 0.55, 0.5)
+			bgs.set_corner_radius_all(10)
+			draw_style_box(bgs, cr)
+			A.draw_entry(self, cols[c], cr.grow(-3), 0.0, lk)
+		var mx := float(rows.size()) * CELL.y - (size.y - HEAD)
+		if mx > 0.0:
+			var th := (size.y - HEAD) * (size.y - HEAD) / (float(rows.size()) * CELL.y)
+			var ty := HEAD + (size.y - HEAD - th) * (scroll / mx)
+			draw_rect(Rect2(size.x - 6, ty, 5, th), Color(0.5, 0.35, 0.15, 0.6))
