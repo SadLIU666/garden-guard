@@ -10,10 +10,10 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-1.0.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/latest) |
-| 🪟 Windows 免安装版 | [GardenGuard-1.0.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/latest) |
-| 🤖 安卓 APK | [GardenGuard-1.0.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/latest) |
-| 🐧 Linux | [GardenGuard-1.0.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/latest) |
+| 🪟 Windows 安装包 | [GardenGuard-1.0.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Windows-Setup.exe) |
+| 🪟 Windows 免安装版 | [GardenGuard-1.0.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Windows-Portable.zip) |
+| 🤖 安卓 APK | [GardenGuard-1.0.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Android.apk) |
+| 🐧 Linux | [GardenGuard-1.0.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Linux-x86_64.zip) |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
