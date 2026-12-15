@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/twin_2.png-7baecacc8fcb6b58e79dc1f222e8ac35.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.85
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

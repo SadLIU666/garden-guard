@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/reed_3.png-6b0df0971f26de0d9c8dca729761b1e4.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.85
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/bubble_5.png-1cead317ef391e5d03d5c542ce7be260
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

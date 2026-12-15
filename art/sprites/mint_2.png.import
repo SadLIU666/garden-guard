@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/mint_2.png-1c8c50772dc5cc6ffe9f27f41f4f8eff.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.85
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

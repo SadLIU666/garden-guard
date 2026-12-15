@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/bell_4.png-c4436dd17b5284205626e3091d405bb5.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

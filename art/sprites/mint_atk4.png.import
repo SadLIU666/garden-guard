@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/mint_atk4.png-b5e687e25b63d6c5d4066f46d4a5016
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/vine_atk0.png-595399ea289c7489c75eb2bfa4cd8b4
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.85
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
