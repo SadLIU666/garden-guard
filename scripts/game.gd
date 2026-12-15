@@ -53,6 +53,7 @@ var cards: Array = []
 var cd := {}
 var selected := ""
 var hover := Vector2i(-1, -1)
+var warn_t := 0.0   # 大波来袭：草坪右侧红色警示
 var state := "intro"
 var intro_t := 0.0
 var sky_t := 7.0
@@ -417,6 +418,7 @@ func _start_wave() -> void:
 	spawn_t = 0.0
 	if w["big"]:
 		spawn_t = 2.5
+		warn_t = 3.0
 		G.play("alarm")
 		if last:
 			_show_banner("最后一波！", Color(1, 0.35, 0.25), 2.0)
@@ -968,8 +970,12 @@ func aloe_heal(p) -> bool:
 				continue
 			var q = grid[r][c]
 			if q != null and q.kind != "chili" and q.hp < q.max_hp:
-				q.hp = minf(q.max_hp, q.hp + D.ALOE_HEAL)
+				var healed: float = minf(q.max_hp, q.hp + D.ALOE_HEAL) - q.hp
+				q.hp += healed
 				spawn_fx("sparkle", q.body_pos(), Color(0.5, 1.0, 0.55))
+				if G.dmg_nums and healed >= 1.0:
+					var hn = spawn_fx("num", q.body_pos() + Vector2(0, -20), Color(0.55, 1.0, 0.5))
+					hn.text = "+%d" % int(round(healed))
 				any = true
 	if any:
 		spawn_fx("sparkle", p.muzzle(), Color(0.6, 1.0, 0.6))
@@ -1840,17 +1846,34 @@ func _draw() -> void:
 				var wy := rr.position.y + 30.0 + float(i % 2) * 18.0
 				draw_arc(Vector2(wx, wy), 14, PI * 1.15, PI * 1.85, 8, Color(0.8, 0.92, 1.0, 0.7), 2.5)
 				draw_arc(Vector2(wx + 26, wy), 14, PI * 1.15, PI * 1.85, 8, Color(0.8, 0.92, 1.0, 0.7), 2.5)
-	# 悬停高亮
+	# 大波来袭：右侧红色渐变 + 每行闪烁的箭头
+	if warn_t > 0.0:
+		warn_t -= get_process_delta_time()
+		var wa := clampf(warn_t, 0.0, 1.0) * (0.55 + 0.45 * sin(fog_t * 10.0))
+		var xr := LAWN_X + CW * COLS
+		var rz := Color(1, 0.2, 0.1, 0.0)
+		var rc := Color(1, 0.2, 0.1, 0.35 * wa)
+		draw_polygon(PackedVector2Array([Vector2(xr - 160, LAWN_Y), Vector2(xr + 40, LAWN_Y), Vector2(xr + 40, LAWN_Y + CH * ROWS), Vector2(xr - 160, LAWN_Y + CH * ROWS)]), PackedColorArray([rz, rc, rc, rz]))
+		for r in active_rows:
+			var cy := LAWN_Y + CH * (float(r) + 0.5)
+			for j in 2:
+				var ax := xr - 20.0 - float(j) * 22.0 - fmod(fog_t * 60.0, 22.0)
+				draw_polyline(PackedVector2Array([Vector2(ax + 10, cy - 12), Vector2(ax - 4, cy), Vector2(ax + 10, cy + 12)]), Color(1, 0.35, 0.25, 0.9 * wa), 4.0)
+	# 悬停高亮（能种：黄色；不能种：红色）
 	if selected != "" and hover.x >= 0 and state == "play":
 		draw_rect(Rect2(LAWN_X + 4, LAWN_Y + CH * float(hover.y) + 3, CW * COLS - 8, CH - 6), Color(1, 1, 1, 0.1))
 		var hr := Rect2(LAWN_X + CW * float(hover.x) + 6, LAWN_Y + CH * float(hover.y) + 5, CW - 12, CH - 10)
-		draw_rect(hr, Color(1, 1, 0.6, 0.3))
-		draw_rect(hr, Color(1, 1, 0.7, 0.85), false, 3.0)
+		var ok_cell: bool = selected == "shovel" or grid[hover.y][hover.x] == null
+		var pulse_a := 0.75 + 0.25 * sin(fog_t * 6.0)
+		draw_rect(hr, Color(1, 1, 0.6, 0.3) if ok_cell else Color(1, 0.3, 0.25, 0.3))
+		draw_rect(hr, (Color(1, 1, 0.7, pulse_a) if ok_cell else Color(1, 0.4, 0.3, pulse_a)), false, 4.0)
 	# 顶部木板栏
-	draw_rect(Rect2(-20, -20, 1320, 152), Color(0.5, 0.33, 0.18))
+	# 宽屏时顶栏一直铺到屏幕两边
+	var ox := G.off().x + 20.0
+	draw_rect(Rect2(-ox, -20, 1280 + ox * 2.0, 152), Color(0.5, 0.33, 0.18))
 	for i in 4:
-		draw_line(Vector2(-20, float(i) * 38.0), Vector2(1300, float(i) * 38.0), Color(0.42, 0.27, 0.14), 3.0)
-	draw_rect(Rect2(-20, 128, 1320, 6), Color(0.35, 0.22, 0.1))
+		draw_line(Vector2(-ox, float(i) * 38.0), Vector2(1280 + ox, float(i) * 38.0), Color(0.42, 0.27, 0.14), 3.0)
+	draw_rect(Rect2(-ox, 128, 1280 + ox * 2.0, 6), Color(0.35, 0.22, 0.1))
 	# 露珠计数框
 	draw_rect(Rect2(10, 10, 104, 112), Color(0.3, 0.2, 0.1))
 	draw_rect(Rect2(14, 14, 96, 104), Color(0.93, 0.86, 0.68))
@@ -1887,14 +1910,28 @@ func _draw_fog(ci: CanvasItem) -> void:
 	if fog_col >= COLS:
 		return
 	var x0 := LAWN_X + CW * float(fog_col)
-	ci.draw_rect(Rect2(x0 + 30, LAWN_Y - 30, 1280 - x0, CH * ROWS + 60), Color(0.86, 0.88, 0.92, 0.55))
+	# 雾的底色：四周羽化（不再出现生硬的矩形边）
+	var fc := Color(0.86, 0.88, 0.92, 0.55)
+	var fz := Color(0.86, 0.88, 0.92, 0.0)
+	var xr := 1280.0 + G.off().x + 40.0
+	var ya := LAWN_Y - 10.0
+	var yb := LAWN_Y + CH * ROWS + 10.0
+	var xa := x0 + 110.0
+	var quads := [
+		[Vector2(xa, ya), Vector2(xr, ya), Vector2(xr, yb), Vector2(xa, yb), [fc, fc, fc, fc]],
+		[Vector2(x0, ya), Vector2(xa, ya), Vector2(xa, yb), Vector2(x0, yb), [fz, fc, fc, fz]],
+		[Vector2(xa, ya - 60.0), Vector2(xr, ya - 60.0), Vector2(xr, ya), Vector2(xa, ya), [fz, fz, fc, fc]],
+		[Vector2(xa, yb), Vector2(xr, yb), Vector2(xr, yb + 60.0), Vector2(xa, yb + 60.0), [fc, fc, fz, fz]],
+	]
+	for q in quads:
+		ci.draw_polygon(PackedVector2Array([q[0], q[1], q[2], q[3]]), PackedColorArray(q[4]))
 	for i in 26:
 		var fx := x0 + 20.0 + fmod(float(i * 97) + fog_t * (8.0 + float(i % 3) * 4.0), 1280.0 - x0)
 		var fy := LAWN_Y + fmod(float(i * 53), CH * ROWS)
 		var rr := 70.0 + float(i % 4) * 18.0
 		ci.draw_circle(Vector2(fx, fy), rr, Color(0.92, 0.94, 0.97, 0.42))
 	for i in 8:
-		ci.draw_circle(Vector2(x0 + 20.0, LAWN_Y + float(i) * 60.0 + sin(fog_t + float(i)) * 8.0), 46.0, Color(0.9, 0.92, 0.95, 0.35))
+		ci.draw_circle(Vector2(x0 + 70.0, LAWN_Y + float(i) * 60.0 + sin(fog_t + float(i)) * 8.0), 46.0, Color(0.9, 0.92, 0.95, 0.22))
 
 func _draw_hud(ci: CanvasItem) -> void:
 	var f: Font = G.font_bold
@@ -1916,13 +1953,22 @@ func _draw_hud(ci: CanvasItem) -> void:
 			continue
 		ci.draw_string(f, rc.position + Vector2(0, 110), str(pd["cost"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 17, Color(0.15, 0.35, 0.6))
 		var left := float(cd[id])
-		if dew < int(pd["cost"]) or left > 0.0:
-			ci.draw_rect(rc, Color(0, 0, 0, 0.35))
+		var poor := dew < int(pd["cost"])
+		if poor or left > 0.0:
+			ci.draw_rect(rc, Color(0.05, 0.05, 0.1, 0.45))
+		if poor:
+			# 露珠不够：价格变红
+			ci.draw_rect(Rect2(rc.position + Vector2(4, 96), Vector2(rc.size.x - 8, 18)), Color(0.55, 0.1, 0.08, 0.85))
+			ci.draw_string(f, rc.position + Vector2(0, 110), str(pd["cost"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 17, Color(1, 0.85, 0.8))
 		if left > 0.0:
 			var k := left / float(pd["cd"])
-			ci.draw_rect(Rect2(rc.position, Vector2(rc.size.x, rc.size.y * k)), Color(0, 0, 0, 0.35))
+			ci.draw_rect(Rect2(rc.position, Vector2(rc.size.x, rc.size.y * k)), Color(0, 0, 0, 0.4))
+			ci.draw_string(f, rc.position + Vector2(0, 58), "%d" % int(ceil(left)), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 26, Color(1, 1, 1, 0.95))
+		elif not poor:
+			# 可以种：卡片边缘淡淡发光
+			ci.draw_rect(rc.grow(1), Color(1, 0.95, 0.55, 0.35 + 0.2 * sin(fog_t * 3.0)), false, 2.0)
 		if selected == id:
-			ci.draw_rect(rc.grow(2), Color(1, 0.95, 0.3), false, 4.0)
+			ci.draw_rect(rc.grow(3), Color(1, 0.95, 0.3, 0.75 + 0.25 * sin(fog_t * 8.0)), false, 5.0)
 	if msg_t > 0.0:
 		ci.draw_string(f, Vector2(CARD_X, 160), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.35, 0.3, minf(1.0, msg_t * 2.0)))
 	# 关卡名和进度条

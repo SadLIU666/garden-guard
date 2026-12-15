@@ -63,7 +63,7 @@ func _ready() -> void:
 		["出品：SadLIU666", 26, true],
 		["游戏设计 · 程序 · 关卡：SadLIU666 与 AI 助手 Grok Bot", 22, false],
 		["美术：原创 3D 模型（Blender 程序化建模并渲染）", 22, false],
-		["音乐与音效：原创程序合成", 22, false],
+		["音乐与音效：原创作曲与拟音合成（乐器音色：FluidR3_GM 音色库，Frank Wen，MIT 许可）", 20, false],
 		["引擎：Godot Engine（MIT 许可）", 22, false],
 		["字体：思源黑体 / Noto Sans CJK（SIL Open Font License）", 22, false],
 		["所有植物、害虫、关卡与美术均为原创。", 20, false],

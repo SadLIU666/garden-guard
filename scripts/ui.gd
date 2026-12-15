@@ -35,7 +35,22 @@ static func button(text: String, min_size: Vector2 = Vector2(240, 60), font_size
 	b.add_theme_color_override("font_outline_color", Color(0.15, 0.25, 0.08))
 	b.add_theme_constant_override("outline_size", 4)
 	b.pressed.connect(func(): G.play("click"))
+	_juice(b)
 	return b
+
+# 按钮手感：悬停轻轻放大，按下压扁回弹
+static func _juice(b: Control) -> void:
+	b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
+	var go := func(s: float, d: float):
+		if not b.is_inside_tree():
+			return
+		var tw := b.create_tween()
+		tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2(s, s), d)
+	b.mouse_entered.connect(func(): go.call(1.05, 0.15))
+	b.mouse_exited.connect(func(): go.call(1.0, 0.15))
+	b.button_down.connect(func(): go.call(0.93, 0.08))
+	b.button_up.connect(func(): go.call(1.05 if b.is_hovered() else 1.0, 0.18))
 
 static func label(text: String, font_size: int, col: Color = Color.WHITE, bold: bool = false, outline: int = 0) -> Label:
 	var l := Label.new()

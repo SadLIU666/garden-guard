@@ -402,6 +402,22 @@ func _draw() -> void:
 	if kind == "ladybug" and shield > 0.0 and shield_flash > 0.0:
 		DU.ellipse(self, Vector2(-54, 14), 16, 26, Color(1, 1, 1, 0.55 * shield_flash / 0.12))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 减速：脚下冰霜圈 + 头顶雪花，比单纯变蓝更好认
+	if slow_t > 0.0 and not dead and not under:
+		var fa := clampf(slow_t / 0.6, 0.0, 1.0)
+		DU.ellipse(self, FEET + Vector2(0, -2), 30.0 * maxf(dm, 0.8), 9.0 * maxf(dm, 0.8), Color(0.7, 0.92, 1.0, 0.35 * fa))
+		var sp := pt("body") - position + Vector2(0, -28.0 * maxf(dm, 0.8))
+		for i in 3:
+			var a := float(i) * PI / 3.0 + t * 0.8
+			var d := Vector2(cos(a), sin(a)) * 7.0
+			draw_line(sp - d, sp + d, Color(0.85, 0.97, 1.0, 0.95 * fa), 2.0, true)
+	# 地下的蝼蛄：土堆下方一圈翻动的泥土，提示“这里有东西”
+	if under:
+		var ua := 0.5 + 0.5 * sin(t * 5.0)
+		draw_arc(FEET + Vector2(0, -6), 26.0 + ua * 4.0, PI * 1.05, PI * 1.95, 12, Color(0.4, 0.25, 0.12, 0.6), 3.0)
+		for i in 3:
+			var dx := -14.0 + float(i) * 14.0 + sin(t * 7.0 + float(i)) * 3.0
+			draw_circle(FEET + Vector2(dx + 18.0, -4.0 - absf(sin(t * 6.0 + float(i) * 2.0)) * 10.0), 3.0, Color(0.45, 0.3, 0.15, 0.9))
 	if trap_t > 0.0:
 		var c := Vector2(0, hop_y + 12.0)
 		var r := 48.0 * maxf(size_mul, 0.8) * (1.0 + sin(t * 7.0) * 0.03)

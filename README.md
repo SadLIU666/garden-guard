@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v1.0.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v1.1.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,10 +10,10 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-1.0.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Windows-Setup.exe) |
-| 🪟 Windows 免安装版 | [GardenGuard-1.0.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Windows-Portable.zip) |
-| 🤖 安卓 APK | [GardenGuard-1.0.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Android.apk) |
-| 🐧 Linux | [GardenGuard-1.0.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.0.0/GardenGuard-1.0.0-Linux-x86_64.zip) |
+| 🪟 Windows 安装包 | [GardenGuard-1.1.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Windows-Setup.exe) |
+| 🪟 Windows 免安装版 | [GardenGuard-1.1.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Windows-Portable.zip) |
+| 🤖 安卓 APK | [GardenGuard-1.1.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Android.apk) |
+| 🐧 Linux | [GardenGuard-1.1.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Linux-x86_64.zip) |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
@@ -33,7 +33,7 @@
 - **成就系统**：24 个成就，达成时弹出提示。
 - **无尽模式**：通关后开启，本地排行榜记录你的前 10 名成绩。
 - **图鉴**：查看所有植物和害虫的数值、克制关系和获得方式。
-- **原创音乐**：每个章节、首领战和无尽模式都有自己的循环配乐，音乐和音效音量分开调节。
+- **原创音乐与音效**：每个章节、首领战和无尽模式都有自己的柔和循环配乐（长笛、竖琴、马林巴、拨弦等原声乐器）；每种植物的发射/技能和每种伤害类型的命中都有专属音效，音乐和音效音量分开调节。
 - **设置**：全屏/窗口、窗口大小、垂直同步、屏幕震动、伤害数字、新角色提示开关，可重置进度。
 
 ## 截图
@@ -69,7 +69,7 @@
 2. 克隆本仓库，用 Godot 打开 `project.godot`，按 F5 运行。
 3. 导出：项目已包含 Windows / Linux / Web / Android 导出预设（安卓签名请使用你自己的密钥，通过环境变量 `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` 等传入，不要提交到仓库）。
 
-`art-source/` 里是用来生成全部 3D 美术的 Blender Python 脚本，`tools/` 里是音乐/音效合成脚本、平衡测试脚本和 Windows 安装包脚本。
+`art-source/` 里是用来生成全部 3D 美术的 Blender Python 脚本，`tools/` 里是音乐（compose_music.py）/音效（make_sfx2.py）合成脚本、平衡测试脚本和 Windows 安装包脚本。
 
 ## 反馈
 
@@ -77,4 +77,4 @@
 
 ## 许可
 
-代码以 [MIT 许可](LICENSE) 发布。游戏中的全部角色、美术、音乐和音效均为原创，同样以 MIT 许可发布。字体使用思源黑体 / Noto Sans CJK 的子集（SIL Open Font License 1.1，见 `fonts/OFL.txt`）。
+代码以 [MIT 许可](LICENSE) 发布。游戏中的全部角色、美术、音乐和音效均为原创，同样以 MIT 许可发布；音乐和部分音效用 [FluidR3_GM](https://member.keymusician.com/Member/FluidR3_GM/index.html) 音色库（Frank Wen，MIT 许可）渲染。字体使用思源黑体 / Noto Sans CJK 的子集（SIL Open Font License 1.1，见 `fonts/OFL.txt`）。

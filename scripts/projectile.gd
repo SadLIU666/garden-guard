@@ -130,7 +130,7 @@ func _bee(delta: float) -> void:
 		tw.tween_property(self, "modulate:a", 0.0, 0.25)
 		tw.tween_callback(queue_free)
 
-const PROJ_S := {"seed": 0.75, "ice": 0.85, "puff": 0.9, "bee": 0.8, "cone": 0.85}
+const PROJ_S := {"seed": 0.95, "ice": 0.85, "puff": 0.9, "bee": 0.8, "cone": 0.85}
 
 func _draw() -> void:
 	# 拖尾

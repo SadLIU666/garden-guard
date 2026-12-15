@@ -75,6 +75,13 @@ func _swap(n: Node) -> void:
 	current = n
 	add_child(n)
 	_refit()
+	# 切换画面：淡入
+	if n is CanvasItem:
+		var ci: CanvasItem = n
+		ci.modulate.a = 0.0
+		var tw := ci.create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(ci, "modulate:a", 1.0, 0.25)
 
 func _refit() -> void:
 	if current is Control:

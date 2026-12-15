@@ -364,8 +364,12 @@ func _draw() -> void:
 				_draw_lash(muzzle() - position)
 		"berry":
 			if armed and not icon:
+				# 已就绪：引信处明亮闪烁 + 脚下红色警示圈，一眼能看出“踩上去会爆”
 				var gl := 0.5 + 0.5 * sin(t * 6.0)
-				draw_circle(Vector2(9, -22), 6.0 + gl * 4.0, Color(1.0, 0.6, 0.2, 0.35 + gl * 0.35))
+				var fp := muzzle() - position
+				draw_circle(fp, 10.0 + gl * 7.0, Color(1.0, 0.55, 0.15, 0.25 + gl * 0.3))
+				draw_circle(fp, 5.0 + gl * 2.0, Color(1.0, 0.95, 0.6, 0.9))
+				draw_arc(FEET + Vector2(0, -4), 30.0 + gl * 6.0, 0, TAU, 32, Color(1.0, 0.4, 0.2, 0.55 - gl * 0.3), 3.0)
 			elif not icon and not ghost:
 				var k := 1.0 - arm_t / D.BERRY_ARM
 				draw_arc(Vector2(0, 52), 16, -PI * 0.5, -PI * 0.5 + TAU * k, 24, Color(1, 0.85, 0.4, 0.9), 3.0)
@@ -379,6 +383,18 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if webbed > 0.0:
 		_draw_web()
+	# 受伤的植物：脚下显示血条；血量很低时红色闪烁警告
+	if not icon and not ghost and game != null and hp < max_hp and kind != "chili":
+		var ratio := clampf(hp / max_hp, 0.0, 1.0)
+		var bw := 44.0
+		var by := FEET.y + 4.0
+		draw_rect(Rect2(-bw / 2 - 1, by - 1, bw + 2, 7), Color(0.1, 0.08, 0.05, 0.65))
+		var hc := Color(0.45, 0.85, 0.3) if ratio > 0.5 else (Color(1.0, 0.8, 0.25) if ratio > 0.25 else Color(1.0, 0.3, 0.25))
+		draw_rect(Rect2(-bw / 2, by, bw * ratio, 5), hc)
+		if ratio <= 0.25:
+			var bl := 0.5 + 0.5 * sin(t * 9.0)
+			draw_arc(FEET + Vector2(0, -6), 34.0, 0, TAU, 32, Color(1.0, 0.25, 0.2, 0.35 + 0.4 * bl), 3.0)
+			draw_string(G.font_bold, Vector2(18, -44), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.3, 0.25, 0.6 + 0.4 * bl))
 
 func _draw_cracks(h: Vector2) -> void:
 	var ratio := hp / max_hp
