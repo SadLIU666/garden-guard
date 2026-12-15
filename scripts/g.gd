@@ -865,7 +865,7 @@ var _skin_shader: Shader = null
 var _skin_mats := {}
 func skin_of(pid: String) -> String:
 	var s := str(skin_sel.get(pid, "base"))
-	if has_arg("--skin"):
+	if arg_value("--skin", "") != "":
 		s = arg_value("--skin", "base")
 	return s
 

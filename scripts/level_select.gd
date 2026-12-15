@@ -140,9 +140,9 @@ func _build_info() -> void:
 	var lv: Dictionary = D.level_at(sel)
 	var open: bool = G.level_open(sel)
 	var pc := PanelContainer.new()
-	pc.position = Vector2(20, 484)
-	pc.size = Vector2(1240, 222)
-	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 20.0))
+	pc.position = Vector2(20, 470)
+	pc.size = Vector2(1240, 238)
+	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 30.0))
 	add_child(pc)
 	UI.leaf_deco(pc, true, 0.8)
 	info = pc
