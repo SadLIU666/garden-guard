@@ -8,6 +8,7 @@ const INK2 := Color(0.5, 0.38, 0.22)
 var on_close: Callable
 var in_game := false
 var confirm: Control = null
+var diff_lbl: Label = null
 
 static func panel_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -32,17 +33,22 @@ func _ready() -> void:
 	cc.size = G.BASE
 	add_child(cc)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", panel_box())
+	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 24.0))
 	cc.add_child(pc)
+	UI.leaf_deco(pc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 6)
 	pc.add_child(vb)
 	vb.add_child(UI.label("设置", 36, Color(0.45, 0.25, 0.08), true))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 30)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("v_separation", 1)
 	vb.add_child(grid)
+	_choice(grid, "难度", ["简单", "普通", "困难"], G.difficulty, func(i):
+		G.difficulty = i
+		if diff_lbl != null:
+			diff_lbl.text = "难度：" + str(G.D.DIFFS[i]["desc"]) + "　·　花园守卫战 %s" % G.VERSION)
 	_slider(grid, "音乐音量", G.music_vol, func(v):
 		G.music_vol = v
 		G.apply_volume())
@@ -66,7 +72,6 @@ func _ready() -> void:
 	_toggle(grid, "伤害数字", G.dmg_nums, func(on): G.dmg_nums = on)
 	_toggle(grid, "自动收集露珠", G.auto_dew, func(on): G.auto_dew = on)
 	_toggle(grid, "新角色提示", G.tips_on, func(on): G.tips_on = on)
-	_choice(grid, "语言", ["中文"], 0, func(_i): pass)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 14)
@@ -82,13 +87,13 @@ func _ready() -> void:
 	var cl := UI.button("完成", Vector2(170, 48), 22)
 	cl.pressed.connect(_close)
 	hb.add_child(cl)
-	var ver := UI.label("花园守卫战 %s" % G.VERSION, 16, INK2)
-	vb.add_child(ver)
+	diff_lbl = UI.label("难度：" + str(G.D.DIFFS[G.difficulty]["desc"]) + "　·　花园守卫战 %s" % G.VERSION, 16, INK2)
+	vb.add_child(diff_lbl)
 
 func _label(grid: GridContainer, text: String) -> void:
 	var l := UI.label(text, 24, INK, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	l.custom_minimum_size = Vector2(170, 40)
+	l.custom_minimum_size = Vector2(170, 36)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	grid.add_child(l)
 
@@ -101,7 +106,7 @@ func _slider(grid: GridContainer, text: String, v: float, cb: Callable) -> void:
 	sl.max_value = 100
 	sl.step = 5
 	sl.value = v * 100.0
-	sl.custom_minimum_size = Vector2(260, 40)
+	sl.custom_minimum_size = Vector2(260, 36)
 	sl.focus_mode = Control.FOCUS_NONE
 	var pct := UI.label("%d%%" % int(v * 100.0), 20, INK2, true)
 	pct.custom_minimum_size = Vector2(60, 0)
@@ -114,7 +119,7 @@ func _slider(grid: GridContainer, text: String, v: float, cb: Callable) -> void:
 
 func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> void:
 	_label(grid, text)
-	var b := UI.button("开" if on else "关", Vector2(120, 40), 20)
+	var b := UI.button("开" if on else "关", Vector2(120, 36), 20)
 	if not on:
 		b.add_theme_stylebox_override("normal", UI._box(Color(0.55, 0.52, 0.45), Color(0.35, 0.32, 0.28)))
 	b.pressed.connect(func():
@@ -134,7 +139,7 @@ func _choice(grid: GridContainer, text: String, opts: Array, cur: int, cb: Calla
 	hb.add_theme_constant_override("separation", 6)
 	var btns := []
 	for i in opts.size():
-		var b := UI.button(str(opts[i]), Vector2(0, 40), 18)
+		var b := UI.button(str(opts[i]), Vector2(0, 36), 18)
 		btns.append(b)
 		hb.add_child(b)
 	var paint := func(sel: int):

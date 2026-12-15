@@ -37,6 +37,7 @@ var aura_t := 0.0
 
 func setup(k: String) -> void:
 	kind = k
+	material = G.plant_skin_mat(k)   # v1.2 皮肤
 	tier = G.upg_tier(k)
 	rate = G.upg_rate(k)
 	max_hp = float(D.PLANTS[k]["hp"]) * G.upg_hp(k)

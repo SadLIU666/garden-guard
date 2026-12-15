@@ -216,9 +216,161 @@ const MINI_BOSS_HP := 3200.0
 static func level_at(idx: int) -> Dictionary:
 	if idx == LEVELS.size() + 1:
 		return make_daily(Time.get_date_string_from_system())
+	if idx == LEVELS.size() + 2:
+		return make_weekly(iso_week_key())
+
 	if idx >= LEVELS.size():
 		return ENDLESS
 	return LEVELS[clampi(idx, 0, LEVELS.size() - 1)]
+
+# ---------------- v1.2：难度、每周特别关、皮肤、关卡编辑器 ----------------
+const DAILY_IDX := 25
+const WEEKLY_IDX := 26
+const CUSTOM_IDX := 27
+# 难度：害虫血量倍率、每波害虫数量倍率、开局露珠加减、移动速度倍率
+const DIFFS := [
+	{"name": "简单", "hp": 0.75, "budget": 0.85, "dew": 75, "speed": 0.92, "desc": "害虫血量 -25%，数量更少，开局多 75 露珠"},
+	{"name": "普通", "hp": 1.0, "budget": 1.0, "dew": 0, "speed": 1.0, "desc": "标准体验"},
+	{"name": "困难", "hp": 1.3, "budget": 1.15, "dew": -25, "speed": 1.06, "desc": "害虫血量 +30%，数量更多，跑得更快"},
+]
+
+# 当前日期所在的 ISO 周，例如 "2026-W51"
+static func iso_week_key(unix_day: int = -1) -> String:
+	if unix_day < 0:
+		var dd := Time.get_date_dict_from_system()
+		unix_day = int(Time.get_unix_time_from_datetime_dict({"year": dd["year"], "month": dd["month"], "day": dd["day"], "hour": 12, "minute": 0, "second": 0}) / 86400)
+	var wd := posmod(unix_day + 3, 7)          # 1970-01-01 是星期四：周一 = 0
+	var thu := unix_day - wd + 3
+	var ty := int(Time.get_date_dict_from_unix_time(thu * 86400)["year"])
+	var jan1 := int(Time.get_unix_time_from_datetime_dict({"year": ty, "month": 1, "day": 1, "hour": 12, "minute": 0, "second": 0}) / 86400)
+	var wk := int(floor(float(thu - jan1) / 7.0)) + 1
+	return "%d-W%02d" % [ty, wk]
+
+const WEEKLY_NAMES := ["周末花市", "长夜守望", "虫潮来袭", "风雨花园", "铁甲行军", "园丁大考", "星光温室", "丰收保卫战"]
+const WEEKLY_TWISTS := ["fixed", "mini_boss", "swarm", "armored", "night"]
+const TWIST_TEXT := {"fixed": "固定阵容：只能用本周指定的 8 种植物", "mini_boss": "最后一波蝗虫大王亲自来探路", "swarm": "虫潮：小虫数量翻倍", "armored": "铁甲周：硬壳害虫特别多", "night": "长夜：整关都在月夜温室"}
+
+# 每周特别关：同一周（ISO 周）所有玩家拿到同一关，12 波，一个本周特色 + 一条随机规则
+static func make_weekly(week: String) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("garden-guard-weekly-" + week)
+	var twist: String = WEEKLY_TWISTS[r.randi_range(0, WEEKLY_TWISTS.size() - 1)]
+	var lv := {"id": "每周", "ch": r.randi_range(0, 4), "name": WEEKLY_NAMES[r.randi_range(0, WEEKLY_NAMES.size() - 1)], "weekly": true, "week": week, "twist": twist,
+		"waves": 12, "base": 2.0, "growth": 0.9, "start": 300, "reward": {}}
+	var pool := [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2]]
+	var extra := DAILY_PESTS.slice(3)
+	for i in 5:
+		var k := r.randi_range(0, extra.size() - 1)
+		pool.append(extra[k])
+		extra.remove_at(k)
+	match twist:
+		"fixed":
+			var pl := PLANT_ORDER.duplicate()
+			pl.erase("dew")
+			var pick := ["dew"]
+			while pick.size() < 8:
+				var q: String = pl[r.randi_range(0, pl.size() - 1)]
+				pl.erase(q)
+				pick.append(q)
+			if not pick.has("burr") and not pick.has("reed") and not pick.has("cone"):
+				pick[7] = "burr"
+			lv["fixed"] = pick
+			lv["start"] = 325
+		"mini_boss":
+			lv["boss"] = true
+			lv["mini"] = true
+			lv["growth"] = 0.8
+		"swarm":
+			pool.append(["aphid", 0, 4])
+			pool.append(["ant", 1, 3])
+			lv["base"] = 2.6
+		"armored":
+			pool.append(["beetle", 0, 3])
+			pool.append(["weevil", 4, 2])
+			lv["growth"] = 0.8
+		"night":
+			lv["ch"] = 3
+			lv["fog"] = 7
+	lv["pool"] = pool
+	var mods := ["speed", "rows", "no_carts", "slots"]
+	var m: String = mods[r.randi_range(0, mods.size() - 1)]
+	match m:
+		"speed": lv["speed"] = 1.12
+		"rows":
+			lv["rows"] = [1, 2, 3]
+			lv["growth"] = float(lv["growth"]) * 0.85
+		"no_carts": lv["no_carts"] = true
+		"slots":
+			if not lv.has("fixed"):
+				lv["slots"] = 7
+	lv["sub"] = "%s 的每周特别关：%s。本周第一次通关奖励 5 颗花种！" % [week, TWIST_TEXT[twist]]
+	return lv
+
+# 植物皮肤：用着色器改颜色（不增加安装包体积）。mode 0 全身 / 1 只改叶子 / 2 只改花和身体
+const SKINS := [
+	{"id": "base", "name": "原色", "cost": 0, "desc": "植物本来的样子"},
+	{"id": "autumn", "name": "秋叶", "cost": 3, "mode": 1, "shift": -0.2, "sat": 1.12, "val": 1.0, "desc": "叶子换上秋天的橙红"},
+	{"id": "sakura", "name": "樱语", "cost": 4, "mode": 2, "set_hue": 0.93, "sat": 0.75, "val": 1.08, "desc": "花朵和身体染成樱花粉"},
+	{"id": "moon", "name": "月白", "cost": 4, "mode": 0, "shift": 0.0, "sat": 0.35, "val": 1.12, "tint": [0.88, 0.94, 1.0], "desc": "淡淡的月光白"},
+	{"id": "gold", "name": "金辉", "cost": 6, "mode": 2, "set_hue": 0.12, "sat": 1.15, "val": 1.08, "desc": "闪闪发亮的金色"},
+]
+
+static func skin_def(id: String) -> Dictionary:
+	for s in SKINS:
+		if s["id"] == id:
+			return s
+	return SKINS[0]
+
+# 关卡编辑器
+const EDITOR_PESTS := ["snail", "ant", "aphid", "beetle", "caterpillar", "pillbug", "hopper", "moth", "ladybug", "dragonfly", "spider", "leafbug", "medic", "thief", "mole", "weevil", "king"]
+const EDITOR_MAX_WAVES := 12
+const EDITOR_MAX_PER_WAVE := 30
+const THEME_NAMES := ["清晨菜园", "午后花圃", "黄昏果园", "月夜温室", "大王巢穴"]
+
+static func empty_custom() -> Dictionary:
+	return {"name": "我的关卡", "ch": 0, "start": 200, "fixed": ["dew", "burr", "shell", "frost", "chili", "mint"],
+		"wave_list": [["snail", "snail", "ant"], ["snail", "ant", "ant", "beetle"], ["beetle", "ant", "ant", "snail", "snail", "aphid"]],
+		"fog": false, "speed": false, "no_sky": false, "no_carts": false, "rows3": false}
+
+# 把编辑器里的数据变成游戏能玩的关卡
+static func custom_to_level(c: Dictionary) -> Dictionary:
+	var wl: Array = []
+	for w in c.get("wave_list", []):
+		var ww: Array = []
+		for k in w:
+			if ENEMIES.has(str(k)):
+				ww.append(str(k))
+		if not ww.is_empty():
+			wl.append(ww)
+	if wl.is_empty():
+		wl = [["snail"]]
+	var kinds := []
+	for w in wl:
+		for k in w:
+			if not kinds.has(k) and k != "king":
+				kinds.append(k)
+	var pool := []
+	for k in kinds:
+		pool.append([k, 0, 1])
+	var lv := {"id": "自制", "ch": clampi(int(c.get("ch", 0)), 0, 4), "name": str(c.get("name", "我的关卡")), "custom": true,
+		"waves": wl.size(), "wave_list": wl, "base": 0.0, "growth": 0.0, "pool": pool, "start": clampi(int(c.get("start", 200)), 50, 1000), "reward": {},
+		"sub": "自制关卡 · %d 波" % wl.size()}
+	var fx: Array = []
+	for p in c.get("fixed", []):
+		if PLANTS.has(str(p)) and not fx.has(str(p)):
+			fx.append(str(p))
+	if fx.is_empty():
+		fx = ["dew", "burr"]
+	lv["fixed"] = fx.slice(0, MAX_SLOTS)
+	if c.get("fog", false): lv["fog"] = 6
+	if c.get("speed", false): lv["speed"] = 1.15
+	if c.get("no_sky", false): lv["no_sky"] = true
+	if c.get("no_carts", false): lv["no_carts"] = true
+	if c.get("rows3", false): lv["rows"] = [1, 2, 3]
+	for w in wl:
+		if w.has("king"):
+			lv["boss_custom"] = true
+	return lv
 
 # 每日挑战：用日期做种子，随机场景、害虫组合和两条特殊规则
 const DAILY_PESTS := [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 1, 2], ["caterpillar", 1, 2], ["pillbug", 1, 2], ["hopper", 1, 2], ["moth", 2, 2], ["ladybug", 2, 2], ["dragonfly", 2, 1], ["spider", 2, 2], ["leafbug", 2, 1], ["medic", 3, 1], ["thief", 3, 1], ["mole", 3, 1], ["weevil", 4, 1]]

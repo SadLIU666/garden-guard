@@ -107,6 +107,12 @@ var base_off := Vector2.ZERO
 var tut = null
 var tut_freeze := false
 var daily := false
+var touch := false
+var press_cell := Vector2i(-1, -1)
+var press_pos := Vector2.ZERO
+var shovel_arm := Vector2i(-1, -1)
+var weekly := false
+var custom := false
 var won_seeds := 0
 var endless_rank := -1
 const TutS = preload("res://scripts/tutorial.gd")
@@ -117,11 +123,17 @@ var banner: Label
 var end_panel: Control = null
 
 func _ready() -> void:
-	level = D.level_at(level_idx)
+	if level_idx == D.CUSTOM_IDX and not G.custom_level.is_empty():
+		level = G.custom_level
+	else:
+		level = D.level_at(level_idx)
 	theme_idx = D.theme_of(level)
 	theme = THEMES[theme_idx]
 	endless = level.get("endless", false)
 	daily = level.get("daily", false)
+	touch = G.is_touch()
+	weekly = level.get("weekly", false)
+	custom = level.get("custom", false)
 	conveyor = level.has("belt") and not demo
 	if level.has("rows") and not demo:
 		active_rows = Array(level["rows"]).duplicate()
@@ -135,6 +147,8 @@ func _ready() -> void:
 			line.append(null)
 		grid.append(line)
 	dew = int(level["start"]) + (0 if conveyor else G.dew_bonus)
+	if not conveyor and not demo:
+		dew = maxi(50, dew + int(G.diff()["dew"]))
 	for i in 60:
 		decor.append([Vector2(randf_range(LAWN_X, LAWN_X + CW * COLS), randf_range(LAWN_Y, LAWN_Y + CH * ROWS)), randi() % 3])
 
@@ -369,6 +383,13 @@ func shovel_rect() -> Rect2:
 func _gen_waves() -> Array:
 	var res := []
 	var n := 3 if endless else int(level["waves"])
+	if level.has("wave_list"):
+		# 自制关卡：每一波就是编辑器里摆好的害虫
+		var wl: Array = level["wave_list"]
+		for i in wl.size():
+			var lst: Array = (wl[i] as Array).duplicate()
+			res.append({"list": lst, "big": i == wl.size() - 1 or lst.size() >= 10})
+		return res
 	for i in n:
 		res.append(_make_wave(i))
 	return res
@@ -380,6 +401,8 @@ func _make_wave(i: int) -> Dictionary:
 	var big := last or (n >= 8 and i == int(n / 2.0) - 1 and not endless) or (endless and i % 5 == 4)
 	if big:
 		budget *= 2.2
+	if not demo:
+		budget *= float(G.diff()["budget"])
 	var avail := []
 	var total_w := 0
 	for pe in level["pool"]:
@@ -448,8 +471,13 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 	e.game = self
 	e.row = r
 	e.speed *= speed_mul
+	if not demo:
+		var df: Dictionary = G.diff()
+		e.max_hp *= float(df["hp"])
+		e.hp = e.max_hp
+		e.speed *= float(df["speed"])
 	if kind == "king" and level.get("mini", false) and not demo:
-		e.max_hp = D.MINI_BOSS_HP
+		e.max_hp = D.MINI_BOSS_HP * float(G.diff()["hp"])
 		e.hp = e.max_hp
 	if not demo and not autoplay:
 		G.see_pest(kind)
@@ -999,6 +1027,11 @@ func thump(p) -> void:
 			var k: bool = e.take_damage(D.THUMP_DMG, false, "quake", 10.0)
 			hit_fx("quake", e.pt("body") + Vector2(0, 10), D.THUMP_DMG, k)
 	spawn_fx("ring", p.position + Vector2(40, 36), Color(0.85, 0.7, 0.45))
+	if not (G.fx_tex.get("stomp", []) as Array).is_empty():
+		var st = spawn_fx("sheet", p.position + Vector2(60, 30))
+		st.sheet = "stomp"
+		st.sheet_scale = 0.75
+		st.dur = 10.0 / 15.0
 	G.play("stomp", 0.1)
 	add_shake(0.12, 3.0)
 
@@ -1137,6 +1170,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover = cell_at(get_global_mouse_position() - position)
 		return
+	# v1.2 手机防误触：格子上的操作在“抬起手指”时才生效，手指滑动过远或换了格子就取消
+	if touch and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if state == "play" and press_cell.x >= 0:
+			var rp := get_global_mouse_position() - position
+			if rp.distance_to(press_pos) < 34.0 and _cell_touch(rp) == press_cell:
+				_click_cell(press_cell)
+		press_cell = Vector2i(-1, -1)
+		return
 	if not (event is InputEventMouseButton) or not event.pressed:
 		return
 	if state != "play":
@@ -1158,7 +1199,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				tut.on_event("dew")
 			return
 	for i in cards.size():
-		if card_rect(i).has_point(pos):
+		if _hit_rect(card_rect(i), true).has_point(pos):
 			if conveyor:
 				if sel_idx == i:
 					selected = ""
@@ -1170,13 +1211,35 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_click_card(cards[i])
 			return
-	if shovel_rect().has_point(pos):
+	if _hit_rect(shovel_rect(), false).has_point(pos):
 		selected = "" if selected == "shovel" else "shovel"
 		G.play("click")
 		return
-	var cell := cell_at(pos)
+	var cell := _cell_touch(pos) if touch else cell_at(pos)
 	if cell.x >= 0:
-		_click_cell(cell)
+		if touch:
+			press_cell = cell
+			press_pos = pos
+		else:
+			_click_cell(cell)
+
+# 手机上把卡片/铲子的可点范围放大一些（卡片之间不重叠）
+func _hit_rect(r: Rect2, card: bool) -> Rect2:
+	if not touch:
+		return r
+	if card:
+		return r.grow_individual(card_gap * 0.5, 10.0, card_gap * 0.5, 18.0)
+	return r.grow(12.0)
+
+# 手机上点在格子缝隙/草坪边缘附近也算点中最近的格子
+func _cell_touch(p: Vector2) -> Vector2i:
+	var c := cell_at(p)
+	if c.x >= 0 or not touch:
+		return c
+	var q := p.clamp(Vector2(LAWN_X + 1, LAWN_Y + 1), Vector2(LAWN_X + CW * COLS - 1, LAWN_Y + CH * ROWS - 1))
+	if q.distance_to(p) < 22.0:
+		return cell_at(q)
+	return Vector2i(-1, -1)
 
 func _click_card(id: String) -> void:
 	if selected == id:
@@ -1196,6 +1259,11 @@ func _click_card(id: String) -> void:
 func _click_cell(cell: Vector2i) -> void:
 	var p = grid[cell.y][cell.x]
 	if selected == "shovel":
+		if p != null and touch and shovel_arm != cell:
+			shovel_arm = cell
+			_say("再点一次确认铲除")
+			return
+		shovel_arm = Vector2i(-1, -1)
 		if p != null:
 			remove_plant(p)
 			spawn_fx("dust", cell_center(cell.y, cell.x))
@@ -1234,6 +1302,10 @@ func _win() -> void:
 	won_seeds = 0
 	if not demo and not autoplay and daily:
 		won_seeds = G.daily_won(won_stars)
+	elif not demo and not autoplay and weekly:
+		won_seeds = G.weekly_won(won_stars)
+	elif custom:
+		pass
 	elif not demo and not autoplay and not endless:
 		won_reward = G.level_won(level_idx, won_stars)
 		won_seeds = G.last_seeds
@@ -1493,7 +1565,18 @@ func _show_end_panel() -> void:
 	var title := ""
 	var sub := ""
 	var extra: Control = null
-	if state == "won" and daily:
+	if state == "won" and custom:
+		title = "自制关卡通关！"
+		extra = _stars_box()
+		sub = "「%s」守住了！回到编辑器再改改，挑战更难的版本吧。" % level["name"]
+		btns.append(["再玩一次", func(): main.start_level(level_idx)])
+	elif state == "won" and weekly:
+		title = "每周特别关完成！"
+		extra = _stars_box()
+		sub = "本周的挑战：%s
+%s" % [level["name"], ("本周首次通关奖励：花种 +%d" % won_seeds) if won_seeds > 0 else "下周一会换一关新的特别关！"]
+		btns.append(["再玩一次", func(): main.start_level(level_idx)])
+	elif state == "won" and daily:
 		title = "每日挑战完成！"
 		extra = _stars_box()
 		sub = "今天的挑战：%s
@@ -1526,13 +1609,28 @@ func _show_end_panel() -> void:
 		title = "失败了……"
 		sub = "害虫闯进了花园小屋。\n试试换一套植物，或者先多种些露珠花！"
 		btns.append(["再试一次", func(): main.start_level(level_idx)])
-	if daily:
+	if custom:
+		btns.append(["返回编辑器", func(): main.show_editor()])
+	elif daily or weekly:
 		btns.append(["返回标题", func(): main.show_title()])
 	else:
 		btns.append(["关卡选择", func(): main.show_select(int(level["ch"]))])
 	end_panel = UI.panel(title, sub, btns, extra)
 	ui.add_child(end_panel)
 	pause_btn.visible = false
+
+func _back_label() -> String:
+	if custom:
+		return "返回编辑器"
+	return "返回标题" if daily or weekly else "返回选关"
+
+func _back() -> void:
+	if custom:
+		main.show_editor()
+	elif daily or weekly:
+		main.show_title()
+	else:
+		main.show_select(int(level["ch"]))
 
 # 结算星星：通关 / 没用小车 / 没损失植物
 func _stars_box() -> Control:
@@ -1665,8 +1763,8 @@ func _build_ui() -> void:
 	ui.size = G.BASE
 	ui.position = G.off()
 	ui_layer.add_child(ui)
-	pause_btn = UI.button("暂停", Vector2(104, 48), 24)
-	pause_btn.position = Vector2(1164, 20)
+	pause_btn = UI.button("暂停", Vector2(104, 48) if not G.is_touch() else Vector2(116, 60), 24)
+	pause_btn.position = Vector2(1164, 20) if not G.is_touch() else Vector2(1154, 14)
 	pause_btn.pressed.connect(toggle_pause)
 	ui.add_child(pause_btn)
 	banner = UI.label("", 72, Color.WHITE, true, 16)
@@ -1676,7 +1774,7 @@ func _build_ui() -> void:
 	banner.visible = false
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(banner)
-	pause_panel = UI.panel("游戏暂停", "休息一下，害虫们也停下来了。", [["继续", toggle_pause], ["图鉴", open_almanac], ["设置", open_settings], ["重新开始", restart], ["返回标题" if daily else "返回选关", func(): main.show_title() if daily else main.show_select(int(level["ch"]))]])
+	pause_panel = UI.panel("游戏暂停", "休息一下，害虫们也停下来了。", [["继续", toggle_pause], ["图鉴", open_almanac], ["设置", open_settings], ["重新开始", restart], [_back_label(), _back]])
 	pause_panel.visible = false
 	ui.add_child(pause_panel)
 	if G.has_arg("--test-pause"):

@@ -18,6 +18,84 @@ static func _box(col: Color, border: Color) -> StyleBoxFlat:
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
+# ---------------- v1.2：木纹 + 叶子 风格 ----------------
+const WOOD_MARGIN := {"wood_panel": 40, "wood_card": 20, "wood_card_sel": 20, "wood_card_off": 20, "wood_bar": 18}
+static var _wood_cache := {}
+static func wood(name: String = "wood_panel", pad: float = -1.0) -> StyleBoxTexture:
+	var key := "%s_%d" % [name, int(pad)]
+	if _wood_cache.has(key):
+		return _wood_cache[key]
+	var sb := StyleBoxTexture.new()
+	sb.texture = load("res://art/ui/%s.png" % name)
+	var m := float(WOOD_MARGIN.get(name, 20))
+	sb.texture_margin_left = m
+	sb.texture_margin_right = m
+	sb.texture_margin_top = m
+	sb.texture_margin_bottom = m
+	var cm := pad if pad >= 0.0 else (m * 0.85 if name == "wood_panel" else m * 0.6)
+	sb.content_margin_left = cm + 6.0
+	sb.content_margin_right = cm + 6.0
+	sb.content_margin_top = cm
+	sb.content_margin_bottom = cm
+	_wood_cache[key] = sb
+	return sb
+
+# 面板左上角/右上角的叶子装饰（不挡点击）
+static func leaf_deco(target: Control, both: bool = true, s: float = 1.0) -> void:
+	var d := LeafDeco.new()
+	d.both = both
+	d.k = s
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	d.top_level = false
+	target.add_child(d)
+
+class LeafDeco extends Control:
+	var both := true
+	var k := 1.0
+	var tex: Texture2D = null
+	func _ready() -> void:
+		tex = load("res://art/ui/leaf_corner.png")
+		# 放在容器里会被铺满内容区；这里改成跟随父节点的整块区域
+		if get_parent() is Container:
+			get_parent().sort_children.connect(_fit)
+		_fit()
+	func _fit() -> void:
+		var p := get_parent() as Control
+		if p == null:
+			return
+		position = Vector2.ZERO
+		size = p.size
+	func _draw() -> void:
+		if tex == null:
+			return
+		var sz := tex.get_size() * 0.85 * k
+		draw_texture_rect(tex, Rect2(Vector2(-sz.x * 0.28, -sz.y * 0.42), sz), false)
+		if both:
+			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
+			draw_texture_rect(tex, Rect2(Vector2(-sz.x * 0.28, -sz.y * 0.42), sz), false)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+
+# 页面标题 + 返回按钮（木牌风格）
+static func header(root: Control, title: String, on_back: Callable) -> void:
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel", wood("wood_bar"))
+	bar.position = Vector2(400, 14)
+	bar.size = Vector2(480, 76)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bar)
+	leaf_deco(bar, true, 0.6)
+	var tl := label(title, 46, Color(1.0, 0.92, 0.35), true, 12)
+	tl.position = Vector2(0, 16)
+	tl.size = Vector2(1280, 70)
+	root.add_child(tl)
+	var back := button("返回", Vector2(140, 56), 24)
+	back.position = Vector2(30, 24)
+	back.pressed.connect(func():
+		if on_back.is_valid():
+			on_back.call())
+	root.add_child(back)
+
 static func button(text: String, min_size: Vector2 = Vector2(240, 60), font_size: int = 28) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -80,15 +158,9 @@ static func panel(title: String, sub: String, buttons: Array, extra: Control = n
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var pc := PanelContainer.new()
-	var sb := _box(Color(0.96, 0.9, 0.72), Color(0.5, 0.33, 0.15))
-	sb.set_corner_radius_all(24)
-	sb.set_border_width_all(6)
-	sb.content_margin_left = 50
-	sb.content_margin_right = 50
-	sb.content_margin_top = 30
-	sb.content_margin_bottom = 34
-	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_theme_stylebox_override("panel", wood("wood_panel", 44.0))
 	cc.add_child(pc)
+	leaf_deco(pc)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 16)
 	pc.add_child(vb)
@@ -151,15 +223,9 @@ static func unlock_panel(ids: Array, on_close: Callable) -> Control:
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var pc := PanelContainer.new()
-	var sb := _box(Color(0.96, 0.9, 0.72), Color(0.5, 0.33, 0.15))
-	sb.set_corner_radius_all(24)
-	sb.set_border_width_all(6)
-	sb.content_margin_left = 40
-	sb.content_margin_right = 40
-	sb.content_margin_top = 24
-	sb.content_margin_bottom = 28
-	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_theme_stylebox_override("panel", wood("wood_panel", 38.0))
 	cc.add_child(pc)
+	leaf_deco(pc)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	pc.add_child(vb)

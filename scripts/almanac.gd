@@ -124,11 +124,9 @@ func _build_left() -> void:
 	left_panel = PanelContainer.new()
 	left_panel.position = Vector2(28, 92)
 	left_panel.size = Vector2(404, 604)
-	var s := sb(PAPER, Color(0.5, 0.33, 0.15), 22, 6)
-	s.content_margin_left = 14
-	s.content_margin_right = 8
-	s.content_margin_top = 14
-	s.content_margin_bottom = 14
+	var s: StyleBox = UI.wood("wood_panel", 22.0).duplicate()
+	s.content_margin_left = 24
+	s.content_margin_right = 16
 	left_panel.add_theme_stylebox_override("panel", s)
 	add_child(left_panel)
 	var sc := ScrollContainer.new()
@@ -144,11 +142,9 @@ func _build_right() -> void:
 	right_panel = PanelContainer.new()
 	right_panel.position = Vector2(444, 92)
 	right_panel.size = Vector2(808, 604)
-	var s := sb(PAPER, Color(0.5, 0.33, 0.15), 22, 6)
-	s.content_margin_left = 18
-	s.content_margin_right = 8
-	s.content_margin_top = 14
-	s.content_margin_bottom = 14
+	var s: StyleBox = UI.wood("wood_panel", 22.0).duplicate()
+	s.content_margin_left = 26
+	s.content_margin_right = 16
 	right_panel.add_theme_stylebox_override("panel", s)
 	add_child(right_panel)
 	detail_scroll = ScrollContainer.new()
@@ -163,16 +159,16 @@ func _build_matrix() -> void:
 	matrix_panel = PanelContainer.new()
 	matrix_panel.position = Vector2(28, 92)
 	matrix_panel.size = Vector2(1224, 604)
-	var s := sb(PAPER, Color(0.5, 0.33, 0.15), 22, 6)
-	s.content_margin_left = 18
-	s.content_margin_top = 14
+	var s: StyleBox = UI.wood("wood_panel", 22.0).duplicate()
+	s.content_margin_left = 24
+	s.content_margin_right = 18
 	matrix_panel.add_theme_stylebox_override("panel", s)
 	add_child(matrix_panel)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
 	matrix_panel.add_child(hb)
 	matrix = Matrix.new()
-	matrix.custom_minimum_size = Vector2(880, 576)
+	matrix.custom_minimum_size = Vector2(942, 556)
 	matrix.clip_contents = true
 	matrix.hovered.connect(_on_pair_hover)
 	matrix.picked.connect(func(p: String, e: String):
@@ -180,7 +176,7 @@ func _build_matrix() -> void:
 		_set_tab("plant", p))
 	hb.add_child(matrix)
 	pair_vb = VBoxContainer.new()
-	pair_vb.custom_minimum_size = Vector2(300, 0)
+	pair_vb.custom_minimum_size = Vector2(196, 0)
 	pair_vb.add_theme_constant_override("separation", 10)
 	hb.add_child(pair_vb)
 	_on_pair_hover("", "")
@@ -197,31 +193,31 @@ func _on_pair_hover(p: String, e: String) -> void:
 		cr.color = lg[0]
 		cr.custom_minimum_size = Vector2(22, 22)
 		hb.add_child(cr)
-		hb.add_child(lbl(lg[1], 16, INK2, false, 260))
+		hb.add_child(lbl(lg[1], 16, INK2, false, 160))
 		pair_vb.add_child(hb)
 	pair_vb.add_child(HSeparator.new())
 	if p == "":
-		pair_vb.add_child(lbl("把鼠标移到格子上，就能看到为什么。\n点击格子可以跳到这株植物的详情。\n滚动鼠标滚轮查看更多植物。", 16, INK2, false, 290))
+		pair_vb.add_child(lbl("把鼠标移到格子上，就能看到为什么。\n点击格子可以跳到这株植物的详情。\n滚动鼠标滚轮查看更多植物。", 16, INK2, false, 190))
 		return
 	var pu := A.is_unlocked(p)
 	var eu := A.is_unlocked(e)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 6)
 	var i1 := Icon.new()
 	i1.id = p
 	i1.locked = not pu
-	i1.custom_minimum_size = Vector2(84, 84)
+	i1.custom_minimum_size = Vector2(70, 70)
 	row.add_child(i1)
-	row.add_child(lbl("VS", 30, INK, true))
+	row.add_child(lbl("VS", 22, INK, true))
 	var i2 := Icon.new()
 	i2.id = e
 	i2.locked = not eu
-	i2.custom_minimum_size = Vector2(84, 84)
+	i2.custom_minimum_size = Vector2(70, 70)
 	row.add_child(i2)
 	pair_vb.add_child(row)
 	if not (pu and eu):
-		pair_vb.add_child(lbl("还有角色没解锁，继续闯关就能看到。", 20, INK2, true, 380))
+		pair_vb.add_child(lbl("还有角色没解锁，继续闯关就能看到。", 20, INK2, true, 190))
 		return
 	var pr: Dictionary = A.pair_between(p, e)
 	var verdict := "没有特别的克制关系"
@@ -232,11 +228,11 @@ func _on_pair_hover(p: String, e: String) -> void:
 	elif pr["win"] == "pest":
 		verdict = "%s 克制 %s" % [A.name_of(e), A.name_of(p)]
 		vc = BAD
-	pair_vb.add_child(lbl(verdict, 26, vc, true, 380))
+	pair_vb.add_child(lbl(verdict, 22, vc, true, 190))
 	if str(pr["reason"]) != "":
-		pair_vb.add_child(lbl(str(pr["reason"]), 20, INK, false, 380))
+		pair_vb.add_child(lbl(str(pr["reason"]), 20, INK, false, 190))
 	else:
-		pair_vb.add_child(lbl("它们之间主要看谁先出手、血量和位置，没有特别的机制。", 18, INK2, false, 380))
+		pair_vb.add_child(lbl("它们之间主要看谁先出手、血量和位置，没有特别的机制。", 18, INK2, false, 190))
 
 # ---------------- 切换标签 ----------------
 func _tab_of(id: String) -> String:
@@ -652,9 +648,9 @@ class Matrix extends Control:
 	signal hovered(plant: String, pest: String)
 	signal picked(plant: String, pest: String)
 	const A = preload("res://scripts/almanac_data.gd")
-	const CELL := Vector2(45, 38)
-	const HEAD := 52.0
-	const LEFT := 52.0
+	const CELL := Vector2(48, 46)   # v1.2：格子和图标放大
+	const HEAD := 68.0
+	const LEFT := 66.0
 	var scroll := 0.0
 	var rows: Array = []
 	var cols: Array = []

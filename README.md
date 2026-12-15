@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v1.1.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v1.2.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,10 +10,10 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-1.1.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Windows-Setup.exe) |
-| 🪟 Windows 免安装版 | [GardenGuard-1.1.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Windows-Portable.zip) |
-| 🤖 安卓 APK | [GardenGuard-1.1.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Android.apk) |
-| 🐧 Linux | [GardenGuard-1.1.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.1.0/GardenGuard-1.1.0-Linux-x86_64.zip) |
+| 🪟 Windows 安装包 | [GardenGuard-1.2.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Windows-Setup.exe) |
+| 🪟 Windows 免安装版 | [GardenGuard-1.2.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Windows-Portable.zip) |
+| 🤖 安卓 APK | [GardenGuard-1.2.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Android.apk) |
+| 🐧 Linux | [GardenGuard-1.2.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v1.2.0/GardenGuard-1.2.0-Linux-x86_64.zip) |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。

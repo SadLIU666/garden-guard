@@ -10,6 +10,11 @@ var text := ""
 var pts: PackedVector2Array = PackedVector2Array()
 var amount := 1.0
 var branches: Array = []
+var sheet := ""          # v1.2 逐帧特效名
+var sheet_fps := 15.0
+var sheet_scale := 1.0
+var sheet_off := Vector2.ZERO
+var zap_seed := 0
 
 const ADD_KINDS := ["blast_glow", "bolt", "spark", "fire", "whip", "sparkle", "muzzle"]
 static var _tex := {}
@@ -67,6 +72,16 @@ func _tx(n: String, c: Vector2, r: float, cl: Color, rot: float = 0.0) -> void:
 func _ready() -> void:
 	if kind == "boom":
 		kind = "blast"
+		# v1.2：叠一层 Blender 渲染的逐帧爆炸（爆浆莓用紫红色那套）
+		var nm := "berry" if (col.r > 0.8 and col.g < 0.4 and col.b > 0.35) else "boom"
+		if not (G.fx_tex.get(nm, []) as Array).is_empty():
+			var sh = get_script().new()
+			sh.kind = "sheet"
+			sh.sheet = nm
+			sh.sheet_scale = 1.05 * amount
+			sh.sheet_off = Vector2(0, -58) * amount
+			add_child(sh)
+			sheet = nm
 	if ADD_KINDS.has(kind):
 		if _add_mat == null:
 			_add_mat = CanvasItemMaterial.new()
@@ -78,7 +93,12 @@ func _ready() -> void:
 		glow.col = col
 		glow.amount = amount
 		add_child(glow)
+	if kind == "sheet":
+		var fr: Array = G.fx_tex.get(sheet, [])
+		dur = float(maxi(1, fr.size())) / sheet_fps
+	zap_seed = randi() % 6
 	match kind:
+		"sheet": pass
 		"blast": dur = 1.3
 		"blast_glow": dur = 0.8
 		"whip": dur = 0.3
@@ -120,7 +140,9 @@ func _branches() -> void:
 					br.append(a)
 				branches.append(br)
 
+var anchors: PackedVector2Array = PackedVector2Array()
 func _jag() -> void:
+	anchors = pts.duplicate()
 	# 把电弧折线随机化（相对本节点坐标）
 	var out := PackedVector2Array()
 	for i in pts.size() - 1:
@@ -146,6 +168,15 @@ func _draw() -> void:
 	var k := clampf(t / dur, 0.0, 1.0)
 	var ik := 1.0 - k
 	match kind:
+		"sheet":
+			# 逐帧播放，不做淡入淡出、不混合相邻帧
+			var fr2: Array = G.fx_tex.get(sheet, [])
+			if fr2.is_empty():
+				return
+			var fi := mini(int(t * sheet_fps), fr2.size() - 1)
+			var tx: Texture2D = fr2[fi]
+			var sz := tx.get_size() * sheet_scale
+			draw_texture_rect(tx, Rect2(sheet_off - sz * 0.5, sz), false)
 		"blast":
 			# 地面焦痕
 			draw_set_transform(Vector2(0, 26), 0.0, Vector2(1.0, 0.32))
@@ -157,7 +188,7 @@ func _draw() -> void:
 				var d: Vector2 = sd[0]
 				var p2: Vector2 = Vector2(d.x * 120.0, d.y * 50.0) * sqrt(k) + Vector2(0, -70.0 * k * float(sd[1]))
 				var rr := (26.0 + 46.0 * k) * float(sd[1]) * amount
-				var a2 := clampf(k * 8.0, 0.0, 1.0) * clampf((1.0 - k) * 1.5, 0.0, 0.85)
+				var a2 := clampf(k * 8.0, 0.0, 1.0) * clampf((1.0 - k) * 1.5, 0.0, 0.85) * (0.35 if sheet != "" else 1.0)
 				var gc := 0.22 + 0.16 * float(sd[1])
 				_tx("smoke", p2, rr, Color(gc, gc * 0.92, gc * 0.85, a2), float(sd[2]) + k * 1.5)
 			# 碎屑
@@ -260,11 +291,25 @@ func _draw() -> void:
 				var flick := 0.6 + 0.4 * absf(sin(t * 70.0))
 				for i in range(0, pts.size(), 2):
 					_tx("glow", pts[i], 26.0, Color(0.45, 0.65, 1.0, 0.45 * ik * flick))
-				for br in branches:
-					draw_polyline(br, Color(0.7, 0.85, 1.0, 0.7 * ik * flick), 2.0, true)
-				draw_polyline(pts, Color(0.5, 0.75, 1.0, 0.35 * ik), 10.0, true)
-				draw_polyline(pts, Color(0.75, 0.9, 1.0, ik * flick), 4.0, true)
-				draw_polyline(pts, Color(1, 1, 1, ik), 1.6, true)
+				var zt: Array = G.fx_tex.get("zap", [])
+				if not zt.is_empty() and anchors.size() >= 2:
+					var fi2 := int(t * 20.0)
+					for i in anchors.size() - 1:
+						var a6: Vector2 = anchors[i]
+						var b6: Vector2 = anchors[i + 1]
+						var ln := a6.distance_to(b6)
+						if ln < 4.0:
+							continue
+						var tz: Texture2D = zt[(fi2 + zap_seed + i * 2) % zt.size()]
+						draw_set_transform(a6, (b6 - a6).angle(), Vector2(ln / tz.get_width(), clampf(ln / 300.0, 0.45, 0.7)))
+						draw_texture_rect(tz, Rect2(Vector2(0, -tz.get_height() * 0.5), tz.get_size()), false, Color(1, 1, 1, ik))
+					draw_set_transform_matrix(Transform2D.IDENTITY)
+				else:
+					for br in branches:
+						draw_polyline(br, Color(0.7, 0.85, 1.0, 0.7 * ik * flick), 2.0, true)
+					draw_polyline(pts, Color(0.5, 0.75, 1.0, 0.35 * ik), 10.0, true)
+					draw_polyline(pts, Color(0.75, 0.9, 1.0, ik * flick), 4.0, true)
+					draw_polyline(pts, Color(1, 1, 1, ik), 1.6, true)
 		"splash":
 			draw_arc(Vector2.ZERO, 8.0 + 26.0 * k, 0, TAU, 24, Color(0.7, 0.9, 1.0, ik), 3.0 * ik + 0.5)
 			for s in seeds.slice(0, 8):

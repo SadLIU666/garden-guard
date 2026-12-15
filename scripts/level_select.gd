@@ -19,6 +19,8 @@ var tabs: Array = []
 var info: Control = null
 var chap_lbl: Label
 var hover_node := -1
+var _log: Texture2D = null
+var _leaf: Texture2D = null
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -122,7 +124,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _node_at(p: Vector2) -> int:
 	var lvls := _chapter_levels(chapter)
 	for k in lvls.size():
-		if p.distance_to(_node_pos(k)) < _node_r(lvls[k]) + 8.0:
+		if p.distance_to(_node_pos(k)) < _node_r(lvls[k]) + (22.0 if G.is_touch() else 8.0):
 			return lvls[k]
 	return -1
 
@@ -140,8 +142,9 @@ func _build_info() -> void:
 	var pc := PanelContainer.new()
 	pc.position = Vector2(20, 484)
 	pc.size = Vector2(1240, 222)
-	pc.add_theme_stylebox_override("panel", ChooseS.sb(Color(0.96, 0.9, 0.72, 0.97), Color(0.5, 0.33, 0.15)))
+	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 20.0))
 	add_child(pc)
+	UI.leaf_deco(pc, true, 0.8)
 	info = pc
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 22)
@@ -237,7 +240,7 @@ func _draw() -> void:
 	var o := G.off()
 	G.draw_mirror(self, tex, o.x, 0.0)
 	draw_rect(Rect2(-o.x, 0, 1280 + o.x * 2.0, 720), Color(0, 0, 0, 0.18))
-	draw_rect(Rect2(-o.x, 0, 1280 + o.x * 2.0, 134), Color(0.08, 0.12, 0.05, 0.55))
+	draw_style_box(UI.wood("wood_bar"), Rect2(-o.x + 4, 4, 1280 + o.x * 2.0 - 8, 130))
 	draw_string(G.font_bold, Vector2(600, 52), "★ %d / %d" % [G.total_stars(), D.LEVELS.size() * 3], HORIZONTAL_ALIGNMENT_RIGHT, 380, 30, Color(1.0, 0.85, 0.25))
 	draw_string(G.font_bold, Vector2(600, 112), "植物 %d / %d　卡槽 %d" % [G.owned.size(), D.PLANT_ORDER.size(), G.slots], HORIZONTAL_ALIGNMENT_RIGHT, 650, 20, Color(1, 1, 0.9))
 	var lvls := _chapter_levels(chapter)
@@ -250,8 +253,13 @@ func _draw() -> void:
 		for j in 15:
 			var u := float(j + 1) / 16.0
 			var p := a.lerp(mid, u).lerp(mid.lerp(b, u), u)
-			draw_circle(p, 7.0, Color(0.35, 0.22, 0.08, 0.6))
-			draw_circle(p, 5.0, Color(1, 0.95, 0.75) if open else Color(0.75, 0.72, 0.65))
+			if j % 2 == 1:
+				continue
+			draw_set_transform(p, 0.0, Vector2(1.0, 0.7))
+			draw_circle(Vector2(1, 2), 9.0, Color(0.2, 0.14, 0.06, 0.45))
+			draw_circle(Vector2.ZERO, 8.0, Color(0.95, 0.9, 0.78) if open else Color(0.7, 0.68, 0.62))
+			draw_circle(Vector2(-2, -2), 3.5, Color(1, 1, 1, 0.35))
+			draw_set_transform_matrix(Transform2D.IDENTITY)
 	for k in lvls.size():
 		_draw_node(lvls[k], _node_pos(k))
 
@@ -274,9 +282,26 @@ func _draw_node(idx: int, c: Vector2) -> void:
 		fill = Color(1.0, 0.8, 0.28).lerp(Color(1.0, 0.9, 0.5), 0.5 + 0.5 * sin(t * 3.0))
 	if idx == hover_node:
 		fill = fill.lightened(0.12)
-	draw_circle(c, r + 5.0, Color(0.35, 0.2, 0.06))
-	draw_circle(c, r, fill)
-	draw_circle(c + Vector2(-r * 0.3, -r * 0.35), r * 0.35, Color(1, 1, 1, 0.22))
+	# v1.2：木桩年轮做关卡节点；状态用外圈颜色和叶环表示
+	if open:
+		draw_arc(c, r + 4.0, 0, TAU, 48, fill, 7.0, true)
+	if _log == null:
+		_log = load("res://art/ui/node_log.png")
+	var lm := Color.WHITE if open else Color(0.62, 0.6, 0.58)
+	if lv.get("endless", false):
+		lm = Color(0.85, 0.7, 1.0) if open else Color(0.6, 0.55, 0.65)
+	if idx == hover_node:
+		lm = lm.lightened(0.15)
+	draw_texture_rect(_log, Rect2(c - Vector2(r, r) * 1.08, Vector2(r, r) * 2.16), false, lm)
+	if done:
+		if _leaf == null:
+			_leaf = load("res://art/ui/leaf_single.png")
+		for i in 9:
+			var a := -PI * 0.95 + float(i) * PI * 0.9 / 8.0 + PI * 0.5
+			var lp := c + Vector2.from_angle(a) * (r + 6.0)
+			draw_set_transform(lp, a + PI * 0.5 + (0.35 if i % 2 == 0 else -0.35), Vector2(0.42, 0.42))
+			draw_texture_rect(_leaf, Rect2(Vector2(-45, -25), Vector2(90, 50)), false)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not open:
 		# 小锁
 		draw_rect(Rect2(c + Vector2(-16, -6), Vector2(32, 26)), Color(0.4, 0.38, 0.35))
@@ -285,6 +310,7 @@ func _draw_node(idx: int, c: Vector2) -> void:
 	elif lv.get("endless", false):
 		draw_string(G.font_bold, Vector2(c.x - r, c.y + 22), "∞", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 62, Color(1, 0.92, 0.5))
 	else:
+		draw_string_outline(G.font_bold, Vector2(c.x - r, c.y + 11), str(lv["id"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 32 if big else 28, 6, Color(1, 0.95, 0.8, 0.85))
 		draw_string(G.font_bold, Vector2(c.x - r, c.y + 11), str(lv["id"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 32 if big else 28, Color(0.3, 0.17, 0.04))
 	# 首领 / 关底标记
 	if lv.get("boss", false) or lv.get("mini", false):
@@ -340,13 +366,9 @@ func _star(p: Vector2, r: float, col: Color) -> void:
 
 class RewardIcon extends Control:
 	const RewardS = preload("res://scripts/reward.gd")
+	const UI2 = preload("res://scripts/ui.gd")
 	var reward: Dictionary = {}
 	var done := false
 	func _draw() -> void:
-		var s := StyleBoxFlat.new()
-		s.bg_color = Color(1, 0.97, 0.85)
-		s.border_color = Color(0.6, 0.42, 0.2)
-		s.set_border_width_all(3)
-		s.set_corner_radius_all(14)
-		draw_style_box(s, Rect2(Vector2.ZERO, size))
+		draw_style_box(UI2.wood("wood_card_sel" if not done else "wood_card"), Rect2(Vector2.ZERO, size))
 		RewardS.draw_icon(self, reward, Rect2(Vector2.ZERO, size).grow(-8), 0.0)

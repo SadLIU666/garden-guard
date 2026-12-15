@@ -1,0 +1,374 @@
+extends Control
+# v1.2 关卡编辑器：摆害虫波次、挑植物、设规则，保存到本地后直接试玩
+const D = preload("res://scripts/data.gd")
+const A = preload("res://scripts/almanac_data.gd")
+const UI = preload("res://scripts/ui.gd")
+const INK := Color(0.35, 0.22, 0.08)
+const INK2 := Color(0.5, 0.38, 0.22)
+
+var main = null
+var on_close: Callable
+var t := 0.0
+var data: Dictionary = {}
+var cur := 0
+var slot := 0
+var left_vb: VBoxContainer
+var mid_vb: VBoxContainer
+var right_vb: VBoxContainer
+var bottom: HBoxContainer
+var name_edit: LineEdit
+var msg: Label
+var msg_t := 0.0
+
+func _process(delta: float) -> void:
+	t += delta
+	if msg_t > 0.0:
+		msg_t -= delta
+		msg.modulate.a = clampf(msg_t, 0.0, 1.0)
+	queue_redraw()
+
+func _draw() -> void:
+	UI.draw_bg(self, Vector2(1280, 720), t)
+	var o := G.off()
+	draw_rect(Rect2(-o, Vector2(1280, 720) + o * 2.0), Color(0.05, 0.08, 0.03, 0.5))
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	if not G.editor_state.is_empty():
+		data = (G.editor_state["data"] as Dictionary).duplicate(true)
+		slot = int(G.editor_state["slot"])
+	else:
+		var all := G.custom_load_all()
+		data = (all[0] as Dictionary).duplicate(true) if all[0] != null else D.empty_custom()
+	UI.header(self, "关卡编辑器", func():
+		_remember()
+		if on_close.is_valid():
+			on_close.call())
+	left_vb = _panel(Vector2(16, 100), Vector2(372, 508))
+	mid_vb = _panel(Vector2(398, 100), Vector2(500, 508))
+	right_vb = _panel(Vector2(908, 100), Vector2(356, 508))
+	bottom = HBoxContainer.new()
+	bottom.position = Vector2(16, 622)
+	bottom.add_theme_constant_override("separation", 8)
+	add_child(bottom)
+	msg = UI.label("", 22, Color(1, 0.95, 0.6), true, 6)
+	msg.position = Vector2(0, 92)
+	msg.size = Vector2(1280, 30)
+	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	msg.z_index = 5
+	add_child(msg)
+	_rebuild()
+
+func _panel(pos: Vector2, sz: Vector2) -> VBoxContainer:
+	var pc := PanelContainer.new()
+	pc.position = pos
+	pc.size = sz
+	pc.custom_minimum_size = sz
+	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 26.0))
+	add_child(pc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	pc.add_child(vb)
+	return vb
+
+func _say(s: String) -> void:
+	msg.text = s
+	msg_t = 2.5
+
+func _remember() -> void:
+	G.editor_state = {"data": data.duplicate(true), "slot": slot}
+
+func _clear(c: Node) -> void:
+	for k in c.get_children():
+		c.remove_child(k)
+		k.queue_free()
+
+func _rebuild() -> void:
+	_build_left()
+	_build_mid()
+	_build_right()
+	_build_bottom()
+
+func _title(vb: VBoxContainer, s: String) -> void:
+	var l := UI.label(s, 26, INK, true)
+	vb.add_child(l)
+
+func _small(text: String, on: bool, w: float = 0.0, h: float = 48.0) -> Button:
+	var b := UI.button(text, Vector2(w, h), 18)
+	if not on:
+		b.add_theme_stylebox_override("normal", UI._box(Color(0.62, 0.56, 0.45), Color(0.4, 0.34, 0.26)))
+		b.add_theme_stylebox_override("hover", UI._box(Color(0.7, 0.64, 0.5), Color(0.4, 0.34, 0.26)))
+	return b
+
+# ---------------- 左：关卡设置 ----------------
+func _build_left() -> void:
+	_clear(left_vb)
+	_title(left_vb, "关卡设置")
+	var nh := HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 8)
+	nh.add_child(_lb("名称"))
+	name_edit = LineEdit.new()
+	name_edit.text = str(data.get("name", "我的关卡"))
+	name_edit.max_length = 12
+	name_edit.custom_minimum_size = Vector2(240, 44)
+	name_edit.add_theme_font_size_override("font_size", 20)
+	name_edit.text_changed.connect(func(s: String): data["name"] = s)
+	nh.add_child(name_edit)
+	left_vb.add_child(nh)
+	left_vb.add_child(_lb("场景"))
+	var sg := GridContainer.new()
+	sg.columns = 3
+	sg.add_theme_constant_override("h_separation", 6)
+	sg.add_theme_constant_override("v_separation", 6)
+	for i in D.THEME_NAMES.size():
+		var ii := i
+		var b := _small(D.THEME_NAMES[i], int(data.get("ch", 0)) == i, 104, 46)
+		b.pressed.connect(func():
+			data["ch"] = ii
+			_build_left())
+		sg.add_child(b)
+	left_vb.add_child(sg)
+	var dh := HBoxContainer.new()
+	dh.add_theme_constant_override("separation", 8)
+	dh.add_child(_lb("初始露珠"))
+	var mb := _small("－", true, 52, 46)
+	var vl := UI.label(str(int(data.get("start", 200))), 26, Color(0.15, 0.35, 0.6), true)
+	vl.custom_minimum_size = Vector2(70, 0)
+	var pb := _small("＋", true, 52, 46)
+	mb.pressed.connect(func():
+		data["start"] = maxi(50, int(data.get("start", 200)) - 25)
+		vl.text = str(int(data["start"])))
+	pb.pressed.connect(func():
+		data["start"] = mini(1000, int(data.get("start", 200)) + 25)
+		vl.text = str(int(data["start"])))
+	dh.add_child(mb)
+	dh.add_child(vl)
+	dh.add_child(pb)
+	left_vb.add_child(dh)
+	left_vb.add_child(_lb("特殊规则（点一下开关）"))
+	var rg := GridContainer.new()
+	rg.columns = 2
+	rg.add_theme_constant_override("h_separation", 6)
+	rg.add_theme_constant_override("v_separation", 6)
+	for r in [["fog", "浓雾"], ["speed", "害虫加速"], ["no_sky", "不掉露珠"], ["no_carts", "没有小车"], ["rows3", "只有 3 行"]]:
+		var key: String = r[0]
+		var on: bool = data.get(key, false)
+		var b := _small(("✓ " if on else "") + str(r[1]), on, 160, 46)
+		b.pressed.connect(func():
+			data[key] = not data.get(key, false)
+			_build_left())
+		rg.add_child(b)
+	left_vb.add_child(rg)
+
+func _lb(s: String) -> Label:
+	var l := UI.label(s, 20, INK2, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.custom_minimum_size = Vector2(0, 30)
+	return l
+
+# ---------------- 中：害虫波次 ----------------
+func _waves() -> Array:
+	if not data.has("wave_list") or (data["wave_list"] as Array).is_empty():
+		data["wave_list"] = [[]]
+	return data["wave_list"]
+
+func _build_mid() -> void:
+	_clear(mid_vb)
+	var wl := _waves()
+	cur = clampi(cur, 0, wl.size() - 1)
+	_title(mid_vb, "害虫波次（共 %d 波）" % wl.size())
+	var wf := HFlowContainer.new()
+	wf.add_theme_constant_override("h_separation", 5)
+	wf.add_theme_constant_override("v_separation", 5)
+	for i in wl.size():
+		var ii := i
+		var b := _small(str(i + 1), i == cur, 48, 46)
+		b.pressed.connect(func():
+			cur = ii
+			_build_mid())
+		wf.add_child(b)
+	if wl.size() < D.EDITOR_MAX_WAVES:
+		var ab := _small("＋波", true, 70, 46)
+		ab.pressed.connect(func():
+			wl.insert(cur + 1, [])
+			cur += 1
+			_build_mid())
+		wf.add_child(ab)
+	if wl.size() > 1:
+		var rb := _small("删波", true, 70, 46)
+		rb.add_theme_stylebox_override("normal", UI._box(Color(0.75, 0.35, 0.25), Color(0.45, 0.18, 0.1)))
+		rb.pressed.connect(func():
+			wl.remove_at(cur)
+			cur = maxi(0, cur - 1)
+			_build_mid())
+		wf.add_child(rb)
+	mid_vb.add_child(wf)
+	var w: Array = wl[cur]
+	mid_vb.add_child(_lb("第 %d 波：%d 只（点下面的害虫可以拿掉一只）" % [cur + 1, w.size()]))
+	var cf := HFlowContainer.new()
+	cf.custom_minimum_size = Vector2(440, 120)
+	cf.add_theme_constant_override("h_separation", 4)
+	cf.add_theme_constant_override("v_separation", 4)
+	var counts := {}
+	var order := []
+	for k in w:
+		if not counts.has(k):
+			order.append(k)
+		counts[k] = int(counts.get(k, 0)) + 1
+	for k in order:
+		var kk: String = k
+		var ic := _icon_btn(kk, false, Vector2(60, 58), int(counts[k]))
+		ic.pressed.connect(func():
+			w.erase(kk)
+			_build_mid())
+		cf.add_child(ic)
+	if w.is_empty():
+		var hint := UI.label("这一波还是空的 —— 从下面点害虫加进来", 17, INK2)
+		cf.add_child(hint)
+	mid_vb.add_child(cf)
+	mid_vb.add_child(_lb("点害虫加到这一波"))
+	var pg := GridContainer.new()
+	pg.columns = 7
+	pg.add_theme_constant_override("h_separation", 4)
+	pg.add_theme_constant_override("v_separation", 4)
+	for k in D.EDITOR_PESTS:
+		var kk: String = k
+		var b := _icon_btn(kk, false, Vector2(62, 58))
+		b.tooltip_text = A.name_of(kk)
+		b.pressed.connect(func():
+			if w.size() >= D.EDITOR_MAX_PER_WAVE:
+				_say("一波最多 %d 只害虫" % D.EDITOR_MAX_PER_WAVE)
+				return
+			if kk == "king" and w.has("king"):
+				_say("一波只能有一只蝗虫大王")
+				return
+			w.append(kk)
+			_build_mid())
+		pg.add_child(b)
+	mid_vb.add_child(pg)
+
+func _icon_btn(id: String, off: bool, sz: Vector2, count: int = 0) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = sz
+	b.focus_mode = Control.FOCUS_NONE
+	var st := UI.wood("wood_card_off" if off else "wood_card", 4.0)
+	for k in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(k, st)
+	var ic := Icon.new()
+	ic.id = id
+	ic.count = count
+	ic.off = off
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(ic)
+	b.pressed.connect(func(): G.play("click"))
+	UI._juice(b)
+	return b
+
+# ---------------- 右：植物 ----------------
+func _build_right() -> void:
+	_clear(right_vb)
+	var fx: Array = data.get("fixed", [])
+	data["fixed"] = fx
+	_title(right_vb, "带哪些植物（%d / %d）" % [fx.size(), D.MAX_SLOTS])
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
+	for id in D.PLANT_ORDER:
+		var pid: String = id
+		var own := G.has_plant(pid) or G.has_arg("--force-unlock")
+		var on := fx.has(pid)
+		var b := _icon_btn(pid, not own, Vector2(74, 74), -1 if on else 0)
+		if not own:
+			b.disabled = true
+			b.tooltip_text = "还没获得这株植物"
+		else:
+			b.pressed.connect(func():
+				if fx.has(pid):
+					fx.erase(pid)
+				elif fx.size() >= D.MAX_SLOTS:
+					_say("最多带 %d 种植物" % D.MAX_SLOTS)
+					return
+				else:
+					fx.append(pid)
+				_build_right())
+		g.add_child(b)
+	right_vb.add_child(g)
+	var tip := UI.label("只能选已经获得的植物", 15, INK2)
+	right_vb.add_child(tip)
+
+# ---------------- 下：存档位 / 试玩 ----------------
+func _build_bottom() -> void:
+	_clear(bottom)
+	var all := G.custom_load_all()
+	for i in G.CUSTOM_SLOTS:
+		var ii := i
+		var nm := "空" if all[i] == null else str((all[i] as Dictionary).get("name", "关卡"))
+		if nm.length() > 4:
+			nm = nm.substr(0, 4) + "…"
+		var b := _small("%d·%s" % [i + 1, nm], i == slot, 112, 58)
+		b.add_theme_font_size_override("font_size", 17)
+		b.pressed.connect(func():
+			slot = ii
+			_build_bottom())
+		bottom.add_child(b)
+	var sv := UI.button("保存", Vector2(96, 58), 22)
+	sv.pressed.connect(func():
+		G.custom_save(slot, data.duplicate(true))
+		_say("已保存到存档位 %d" % (slot + 1))
+		_build_bottom())
+	bottom.add_child(sv)
+	var ld := UI.button("读取", Vector2(96, 58), 22)
+	ld.pressed.connect(func():
+		var a2 := G.custom_load_all()
+		if a2[slot] == null:
+			_say("存档位 %d 还是空的" % (slot + 1))
+			return
+		data = (a2[slot] as Dictionary).duplicate(true)
+		cur = 0
+		_say("已读取存档位 %d" % (slot + 1))
+		_rebuild())
+	bottom.add_child(ld)
+	var nw := UI.button("新建", Vector2(96, 58), 22)
+	nw.pressed.connect(func():
+		data = D.empty_custom()
+		cur = 0
+		_rebuild())
+	bottom.add_child(nw)
+	var go := UI.button("试玩！", Vector2(150, 58), 28)
+	go.pressed.connect(_play)
+	bottom.add_child(go)
+
+func _play() -> void:
+	var n := 0
+	for w in _waves():
+		n += (w as Array).size()
+	if n == 0:
+		_say("先放几只害虫再试玩吧")
+		return
+	if (data.get("fixed", []) as Array).is_empty():
+		_say("至少带一种植物")
+		return
+	_remember()
+	main.play_custom(data)
+
+class Icon extends Control:
+	const A2 = preload("res://scripts/almanac_data.gd")
+	var id := ""
+	var count := 0
+	var off := false
+	func _draw() -> void:
+		A2.draw_entry(self, id, Rect2(Vector2(5, 4), size - Vector2(10, 10)), 0.0, false, -1, 1.0)
+		if off:
+			draw_rect(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(0.3, 0.28, 0.25, 0.55))
+		if count > 0:
+			var c := Vector2(size.x - 13, 13)
+			draw_circle(c, 12, Color(0.45, 0.22, 0.06))
+			draw_circle(c, 10, Color(1.0, 0.85, 0.3))
+			draw_string(G.font_bold, Vector2(c.x - 12, c.y + 6), str(count), HORIZONTAL_ALIGNMENT_CENTER, 24, 16, Color(0.35, 0.18, 0.04))
+		elif count < 0:
+			var c2 := Vector2(size.x - 13, 13)
+			draw_circle(c2, 12, Color(0.2, 0.45, 0.1))
+			draw_polyline(PackedVector2Array([c2 + Vector2(-6, 0), c2 + Vector2(-2, 5), c2 + Vector2(6, -5)]), Color.WHITE, 3.0, true)

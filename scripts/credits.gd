@@ -10,28 +10,17 @@ var on_close: Callable
 var t := 0.0
 
 func _header(title: String) -> void:
-	var tl := UI.label(title, 52, Color(1.0, 0.92, 0.35), true, 12)
-	tl.position = Vector2(0, 18)
-	tl.size = Vector2(1280, 70)
-	add_child(tl)
-	var back := UI.button("返回", Vector2(140, 52), 24)
-	back.position = Vector2(30, 26)
-	back.pressed.connect(func():
+	UI.header(self, title, func():
 		if on_close.is_valid():
 			on_close.call())
-	add_child(back)
 
-static func card_box(bg: Color = Color(0.96, 0.9, 0.72), border: Color = Color(0.5, 0.33, 0.15)) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(4)
-	sb.set_corner_radius_all(16)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	return sb
+static func card_box(bg: Color = Color(0.96, 0.9, 0.72), border: Color = Color(0.5, 0.33, 0.15)) -> StyleBox:
+	# v1.2：统一成木框卡片（选中 = 金色木框，未拥有/未达成 = 灰色）
+	if border.r > 0.7 and border.g > 0.5:
+		return UI.wood("wood_card_sel").duplicate()
+	if bg.r < 0.8 and absf(bg.r - bg.g) < 0.06:
+		return UI.wood("wood_card_off").duplicate()
+	return UI.wood("wood_card").duplicate()
 
 func _process(delta: float) -> void:
 	t += delta

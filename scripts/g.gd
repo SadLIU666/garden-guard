@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 3
-const VERSION := "v1.1.0"
+const VERSION := "v1.2.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -60,6 +60,15 @@ var seeds := 0               # 花种：升级植物用
 var upg: Dictionary = {}     # 植物 -> 等级 0-3
 var endless_scores: Array = []  # [{"wave": n, "date": "..."}]
 var daily_best: Dictionary = {} # 日期 -> 星数
+# v1.2
+var difficulty := 1             # 0 简单 / 1 普通 / 2 困难
+var weekly_best: Dictionary = {} # "2026-W51" -> 星数
+var skins_owned: Dictionary = {} # 植物 -> [皮肤 id]
+var skin_sel: Dictionary = {}    # 植物 -> 当前皮肤 id
+var custom_level: Dictionary = {} # 编辑器正在试玩的关卡
+var editor_state: Dictionary = {} # 从试玩回到编辑器时恢复
+const CUSTOM_PATH := "user://custom_levels.cfg"
+const CUSTOM_SLOTS := 6
 var music: AudioStreamPlayer
 var music_name := ""
 var toast_layer: CanvasLayer
@@ -71,6 +80,8 @@ const SPR_SCALE := 0.45   # 精灵按 2 倍分辨率渲染，绘制时缩一半
 var spr := {}
 var bg_tex: Array = []
 var title_tex: Texture2D
+const FX_SHEETS := {"boom": 12, "berry": 12, "stomp": 10, "zap": 6}
+var fx_tex := {}
 
 func _load_art() -> void:
 	for k in ART.SPRITES:
@@ -85,6 +96,14 @@ func _load_art() -> void:
 	for n in ART.BGS:
 		bg_tex.append(load("res://art/bg/%s.png" % n))
 	title_tex = load("res://art/title.png")
+	# v1.2：Blender 渲染的逐帧特效
+	for k in FX_SHEETS:
+		var arr: Array = []
+		for i in int(FX_SHEETS[k]):
+			var pth := "res://art/fx/%s_%d.png" % [k, i]
+			if ResourceLoader.exists(pth):
+				arr.append(load(pth))
+		fx_tex[k] = arr
 
 func spr_frames(key: String) -> int:
 	if not spr.has(key):
@@ -299,6 +318,14 @@ func load_save() -> void:
 	endless_scores = e0 if e0 is Array else []
 	var d0 = cf.get_value("extra", "daily_best", {})
 	daily_best = d0 if d0 is Dictionary else {}
+	# v1.2 新字段：旧存档没有这些键，读到默认值就行（自然迁移）
+	difficulty = clampi(int(cf.get_value("settings", "difficulty", 1)), 0, 2)
+	var w0 = cf.get_value("extra", "weekly_best", {})
+	weekly_best = w0 if w0 is Dictionary else {}
+	var so = cf.get_value("extra", "skins_owned", {})
+	skins_owned = so if so is Dictionary else {}
+	var ss = cf.get_value("extra", "skin_sel", {})
+	skin_sel = ss if ss is Dictionary else {}
 	seen_plants = Array(cf.get_value("progress", "seen_plants", []))
 	var ver := int(cf.get_value("meta", "version", 1))
 	if ver < 2:
@@ -425,6 +452,10 @@ func save_game() -> void:
 	cf.set_value("extra", "upg", upg)
 	cf.set_value("extra", "endless_scores", endless_scores)
 	cf.set_value("extra", "daily_best", daily_best)
+	cf.set_value("settings", "difficulty", difficulty)
+	cf.set_value("extra", "weekly_best", weekly_best)
+	cf.set_value("extra", "skins_owned", skins_owned)
+	cf.set_value("extra", "skin_sel", skin_sel)
 	if has_arg("--no-save"):
 		return
 	cf.save(SAVE_PATH)
@@ -800,6 +831,100 @@ func daily_won(got_stars: int) -> int:
 		stat_add("daily_wins")
 	save_game()
 	return gain
+
+# ---------------- v1.2：难度 ----------------
+func diff_idx() -> int:
+	if has_arg("--difficulty"):
+		return clampi(int(arg_value("--difficulty", "1")), 0, 2)
+	return difficulty
+
+func diff() -> Dictionary:
+	return D.DIFFS[diff_idx()]
+
+# ---------------- v1.2：每周特别关 ----------------
+func week_key() -> String:
+	return D.iso_week_key()
+
+func weekly_open() -> bool:
+	return has_arg("--force-unlock") or cleared.has(9)
+
+func weekly_won(got_stars: int) -> int:
+	var k := week_key()
+	var first := not weekly_best.has(k)
+	weekly_best[k] = maxi(int(weekly_best.get(k, 0)), got_stars)
+	var gain := 0
+	if first:
+		gain = 5
+		seeds += gain
+		stat_add("weekly_wins")
+	save_game()
+	return gain
+
+# ---------------- v1.2：植物皮肤 ----------------
+var _skin_shader: Shader = null
+var _skin_mats := {}
+func skin_of(pid: String) -> String:
+	var s := str(skin_sel.get(pid, "base"))
+	if has_arg("--skin"):
+		s = arg_value("--skin", "base")
+	return s
+
+func owns_skin(pid: String, sid: String) -> bool:
+	return sid == "base" or has_arg("--force-unlock") or (skins_owned.get(pid, []) as Array).has(sid)
+
+func buy_skin(pid: String, sid: String) -> bool:
+	var d: Dictionary = D.skin_def(sid)
+	if owns_skin(pid, sid) or seeds < int(d["cost"]):
+		return false
+	seeds -= int(d["cost"])
+	var arr: Array = (skins_owned.get(pid, []) as Array).duplicate()
+	arr.append(sid)
+	skins_owned[pid] = arr
+	skin_sel[pid] = sid
+	stat_add("skins_bought")
+	save_game()
+	return true
+
+func skin_mat(sid: String) -> Material:
+	if sid == "base" or sid == "":
+		return null
+	if _skin_mats.has(sid):
+		return _skin_mats[sid]
+	if _skin_shader == null:
+		_skin_shader = load("res://scripts/skin.gdshader")
+	var d: Dictionary = D.skin_def(sid)
+	var m := ShaderMaterial.new()
+	m.shader = _skin_shader
+	m.set_shader_parameter("mode", int(d.get("mode", 0)))
+	m.set_shader_parameter("shift", float(d.get("shift", 0.0)))
+	m.set_shader_parameter("set_hue", float(d.get("set_hue", -1.0)))
+	m.set_shader_parameter("sat", float(d.get("sat", 1.0)))
+	m.set_shader_parameter("val", float(d.get("val", 1.0)))
+	var tn: Array = d.get("tint", [1.0, 1.0, 1.0])
+	m.set_shader_parameter("tint", Vector3(tn[0], tn[1], tn[2]))
+	_skin_mats[sid] = m
+	return m
+
+func plant_skin_mat(pid: String) -> Material:
+	return skin_mat(skin_of(pid))
+
+# ---------------- v1.2：自制关卡（本地保存） ----------------
+func custom_load_all() -> Array:
+	var cf := ConfigFile.new()
+	var res := []
+	var ok := cf.load(CUSTOM_PATH) == OK
+	for i in CUSTOM_SLOTS:
+		var v = cf.get_value("levels", "slot%d" % i, null) if ok else null
+		res.append(v if v is Dictionary else null)
+	return res
+
+func custom_save(slot: int, data: Dictionary) -> void:
+	var cf := ConfigFile.new()
+	cf.load(CUSTOM_PATH)
+	cf.set_value("levels", "slot%d" % slot, data)
+	if has_arg("--no-save"):
+		return
+	cf.save(CUSTOM_PATH)
 
 func add_endless_score(wave: int) -> int:
 	endless_scores.append({"wave": wave, "date": today()})

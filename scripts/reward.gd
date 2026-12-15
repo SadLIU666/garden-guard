@@ -76,6 +76,13 @@ func _ready() -> void:
 	title.position = Vector2(0, 40)
 	title.size = Vector2(1280, 80)
 	add_child(title)
+	var board := Panel.new()
+	board.add_theme_stylebox_override("panel", UI.wood("wood_panel"))
+	board.position = Vector2(270, 458)
+	board.size = Vector2(740, 170)
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(board)
+	UI.leaf_deco(board)
 	var nm := UI.label(reward_name(reward), 44, Color(1, 1, 1), true, 10)
 	nm.position = Vector2(0, 470)
 	nm.size = Vector2(1280, 60)
@@ -84,11 +91,11 @@ func _ready() -> void:
 	if reward.has("plant"):
 		role = A.role_of(reward["plant"])
 	if role != "":
-		var rl := UI.label(role, 22, Color(1.0, 0.85, 0.45), true, 6)
+		var rl := UI.label(role, 22, Color(0.75, 0.42, 0.05), true, 0)
 		rl.position = Vector2(0, 528)
 		rl.size = Vector2(1280, 30)
 		add_child(rl)
-	var ds := UI.label(reward_desc(reward), 22, Color(0.95, 0.97, 0.9), false, 6)
+	var ds := UI.label(reward_desc(reward), 22, Color(0.35, 0.24, 0.12), false, 0)
 	ds.position = Vector2(290, 560)
 	ds.size = Vector2(700, 60)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -109,6 +116,8 @@ func _ready() -> void:
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.25)
 	G.play("collect", 0.0, 0.8)
 
+var _log: Texture2D = null
+
 func _process(delta: float) -> void:
 	t += delta
 	queue_redraw()
@@ -127,8 +136,10 @@ func _draw() -> void:
 		draw_circle(C, 200.0 - float(i) * 28.0, Color(1.0, 0.9, 0.5, 0.06 + float(i) * 0.03))
 	# 底座
 	draw_set_transform(C + Vector2(0, 128), 0.0, Vector2(1.0, 0.3))
-	draw_circle(Vector2.ZERO, 120, Color(0.35, 0.55, 0.22))
-	draw_circle(Vector2.ZERO, 104, Color(0.5, 0.75, 0.32))
+	if _log == null:
+		_log = load("res://art/ui/node_log.png")
+	draw_circle(Vector2(0, 30), 124, Color(0.25, 0.16, 0.07))
+	draw_texture_rect(_log, Rect2(-128, -128, 256, 256), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# 弹出
 	var k := clampf(t / 0.55, 0.0, 1.0)

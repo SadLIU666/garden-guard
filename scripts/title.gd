@@ -28,27 +28,37 @@ func _ready() -> void:
 		["开始游戏", func(): main.start_level(G.next_level())],
 		["关卡选择", func(): main.show_select()],
 		["每日挑战", _daily],
+		["每周特别关", _weekly],
+		["关卡编辑器", func(): main.show_editor()],
+	], [
 		["图鉴", func(): main.show_almanac("title")],
 		["植物升级", func(): main.show_upgrades()],
-	], [
+		["植物皮肤", func(): main.show_skins()],
 		["成就", func(): main.show_achievements()],
+	], [
 		["设置", func(): main.show_settings()],
 		["制作人员", func(): main.show_credits()],
 		["反馈", G.open_feedback],
 	]]
 	if not web_or_mobile:
-		cols[1].append(["退出", func(): get_tree().quit()])
+		cols[2].append(["退出", func(): get_tree().quit()])
+	var bw := 250.0 if not G.is_touch() else 262.0
+	var bh := 54.0 if not G.is_touch() else 58.0
 	for ci in cols.size():
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 10)
-		vb.position = Vector2(372 + ci * 296, 270)
+		vb.add_theme_constant_override("separation", 10 if not G.is_touch() else 8)
+		vb.position = Vector2(640.0 - bw * 1.5 - 30.0 + float(ci) * (bw + 30.0), 262)
 		add_child(vb)
 		for bd in cols[ci]:
-			var b := UI.button(bd[0], Vector2(240, 54), 26)
+			var b := UI.button(bd[0], Vector2(bw, bh), 26)
 			b.pressed.connect(bd[1])
 			if bd[0] == "每日挑战" and not G.daily_open():
 				b.text = "每日挑战（未解锁）"
 				b.add_theme_font_size_override("font_size", 20)
+				b.modulate = Color(0.78, 0.78, 0.78)
+			if bd[0] == "每周特别关" and not G.weekly_open():
+				b.text = "每周特别关（未解锁）"
+				b.add_theme_font_size_override("font_size", 19)
 				b.modulate = Color(0.78, 0.78, 0.78)
 			vb.add_child(b)
 	var prog := UI.label("已通关：%d / %d　·　★ %d / %d　·　植物 %d / %d" % [G.cleared.size(), D.LEVELS.size(), G.total_stars(), D.LEVELS.size() * 3, G.owned.size(), D.PLANT_ORDER.size()], 22, Color(1, 1, 0.9), true, 6)
@@ -76,6 +86,15 @@ func _ready() -> void:
 		sd.size = Vector2(1280, 34)
 		add_child(sd)
 	G.play_music("title")
+
+func _weekly() -> void:
+	if not G.weekly_open():
+		var p: Control
+		p = UI.panel("每周特别关未解锁", "通关第 2-5 关后开启。
+每周一换一关 12 波的特别关（本周特色 + 随机规则），每周首次通关奖励花种 +5！", [["知道了", func(): p.queue_free()]])
+		add_child(p)
+		return
+	main.start_weekly()
 
 func _daily() -> void:
 	if not G.daily_open():

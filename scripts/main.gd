@@ -11,6 +11,8 @@ const AchS = preload("res://scripts/ach_screen.gd")
 const UpgS = preload("res://scripts/upgrade.gd")
 const CreditsS = preload("res://scripts/credits.gd")
 const SettingsS = preload("res://scripts/settings.gd")
+const SkinsS = preload("res://scripts/skins.gd")
+const EditorS = preload("res://scripts/editor.gd")
 
 var current: Node = null
 
@@ -54,6 +56,19 @@ func _ready() -> void:
 		show_settings()
 	elif G.arg_value("--screen", "") == "daily":
 		start_daily()
+	elif G.arg_value("--screen", "") == "weekly":
+		start_weekly()
+	elif G.arg_value("--screen", "") == "skins":
+		show_skins()
+	elif G.arg_value("--screen", "") == "editor":
+		show_editor()
+	elif G.has_arg("--custom-demo"):
+		# 测试用：直接试玩一个示例自制关卡
+		var c := D.empty_custom()
+		c["fixed"] = ["dew", "burr", "shell", "frost", "chili", "mint", "bell", "reed"]
+		c["wave_list"] = [["snail", "ant", "ant"], ["beetle", "snail", "ant", "aphid"], ["beetle", "beetle", "hopper", "ant", "ant"], ["weevil", "beetle", "moth", "ant", "ant", "snail", "snail", "king"]]
+		G.custom_level = D.custom_to_level(c)
+		start_level(D.CUSTOM_IDX)
 	else:
 		show_title()
 
@@ -109,6 +124,25 @@ func show_settings() -> void:
 	var s = SettingsS.new()
 	s.on_close = func(): show_title()
 	current.add_child(s)
+
+func start_weekly() -> void:
+	start_level(D.WEEKLY_IDX)
+
+func show_skins(back: String = "title") -> void:
+	var s = SkinsS.new()
+	s.main = self
+	s.on_close = (func(): show_almanac("title")) if back == "almanac" else (func(): show_title())
+	_swap(s)
+
+func show_editor() -> void:
+	var s = EditorS.new()
+	s.main = self
+	s.on_close = func(): show_title()
+	_swap(s)
+
+func play_custom(c: Dictionary) -> void:
+	G.custom_level = D.custom_to_level(c)
+	start_level(D.CUSTOM_IDX)
 
 func start_daily() -> void:
 	start_level(D.LEVELS.size() + 1)
