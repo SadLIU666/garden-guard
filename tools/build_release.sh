@@ -22,6 +22,7 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYS/release.keystore"
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$(grep '^alias=' $KEYS/release.keystore.txt | cut -d= -f2-)"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(grep '^password=' $KEYS/release.keystore.txt | cut -d= -f2-)"
 godot --headless --export-release "Android" "$OUT/android/GardenGuard.apk" 2>&1 | grep -iE "error|warn" || true
+godot --headless --export-release "Android32" "$OUT/android/GardenGuard-armv7.apk" 2>&1 | grep -iE "error|warn" || true
 unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 
 cp LICENSE "$OUT/windows/LICENSE.txt"; cp LICENSE "$OUT/linux/LICENSE.txt"
@@ -54,5 +55,6 @@ z(os.path.join(out, 'windows'), f'GardenGuard-{ver}-Windows-Portable.zip', 'Gard
 z(os.path.join(out, 'web'), f'GardenGuard-{ver}-Web.zip', '')
 PY
 cp "$OUT/android/GardenGuard.apk" "$ASSETS/GardenGuard-$VER-Android.apk"
+cp "$OUT/android/GardenGuard-armv7.apk" "$ASSETS/GardenGuard-$VER-Android-armv7-32bit.apk"
 makensis -V2 -DSRC="$OUT/windows" -DOUT="$ASSETS/GardenGuard-$VER-Windows-Setup.exe" -DICON="$PWD/icon.ico" tools/installer.nsi
 ls -la "$ASSETS"
