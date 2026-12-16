@@ -689,7 +689,7 @@ func spr_key() -> String:
 		return "mole_mound"
 	return kind
 
-const BOSS_DRAW := {"king": 0.74, "longhorn": 0.62, "termqueen": 0.6}
+const BOSS_DRAW := {"king": 0.74, "longhorn": 1.0, "termqueen": 0.88}
 
 func draw_mul() -> float:
 	if BOSS_DRAW.has(kind):

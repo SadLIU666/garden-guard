@@ -21,6 +21,10 @@ static func reward_title(rw: Dictionary) -> String:
 		return "开局露珠增加！"
 	if rw.has("endless"):
 		return "无尽模式开启！"
+	if rw.has("skin"):
+		return "获得新皮肤！"
+	if rw.has("seeds"):
+		return "获得花种！"
 	return "获得奖励！"
 
 static func reward_name(rw: Dictionary) -> String:
@@ -32,6 +36,10 @@ static func reward_name(rw: Dictionary) -> String:
 		return "每关开局露珠 +%d" % int(rw["dew"])
 	if rw.has("endless"):
 		return "无尽花园"
+	if rw.has("skin"):
+		return "「%s」皮肤" % str(D.skin_def(str(rw["skin"]))["name"])
+	if rw.has("seeds"):
+		return "花种 ×%d" % int(rw["seeds"])
 	return ""
 
 static func reward_desc(rw: Dictionary) -> String:
@@ -43,6 +51,10 @@ static func reward_desc(rw: Dictionary) -> String:
 		return "以后每一关开始时，都会多给你 %d 露珠。" % int(rw["dew"])
 	if rw.has("endless"):
 		return "害虫一波接一波，永不停歇。看看你能守住多少波！在关卡选择的最后找到它。"
+	if rw.has("skin"):
+		return "%s。在「植物皮肤」里给植物换上。" % str(D.skin_def(str(rw["skin"]))["desc"])
+	if rw.has("seeds"):
+		return "花种可以用来升级植物、解锁皮肤。"
 	return ""
 
 # 奖励图标：植物精灵 / 卡槽 / 露珠 / 无尽
@@ -63,6 +75,36 @@ static func draw_icon(ci: CanvasItem, rw: Dictionary, rect: Rect2, phase: float 
 	elif rw.has("dew"):
 		G.draw_spr_fit(ci, "proj_dew", Rect2(c - Vector2(s * 0.3, s * 0.42), Vector2(s * 0.6, s * 0.6)), phase, mod)
 		ci.draw_string(G.font_bold, Vector2(rect.position.x, c.y + s * 0.44), "+%d" % int(rw["dew"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, int(s * 0.3), Color(0.15, 0.4, 0.75) * mod)
+	elif rw.has("seeds"):
+		# 一颗饱满的花种 + 数量
+		var sc := c + Vector2(0, -s * 0.08)
+		var pts := PackedVector2Array()
+		for i in 24:
+			var a := TAU * float(i) / 24.0
+			var rr := s * 0.26 * (1.0 + 0.35 * maxf(0.0, -sin(a)))
+			pts.append(sc + Vector2(cos(a) * s * 0.24, sin(a) * rr))
+		ci.draw_colored_polygon(pts, Color(0.62, 0.4, 0.2) * mod)
+		ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.38, 0.22, 0.1) * mod, maxf(1.5, s * 0.035), true)
+		ci.draw_circle(sc + Vector2(-s * 0.08, -s * 0.1), s * 0.06, Color(1, 0.92, 0.75, 0.8) * mod)
+		ci.draw_line(sc + Vector2(0, -s * 0.34), sc + Vector2(s * 0.1, -s * 0.46), Color(0.35, 0.65, 0.2) * mod, maxf(2.0, s * 0.05), true)
+		ci.draw_string(G.font_bold, Vector2(rect.position.x, c.y + s * 0.46), "×%d" % int(rw["seeds"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, int(s * 0.3), Color(0.45, 0.28, 0.1) * mod)
+	elif rw.has("skin"):
+		# 调色盘：用皮肤的主色画三个颜料点
+		var d: Dictionary = D.skin_def(str(rw["skin"]))
+		var col := Color(0.55, 0.8, 0.45)
+		if float(d.get("set_hue", -1.0)) >= 0.0:
+			col = Color.from_hsv(float(d["set_hue"]), 0.6, 0.95)
+		elif d.has("tint"):
+			var tt: Array = d["tint"]
+			col = Color(float(tt[0]) * 0.8, float(tt[1]) * 0.85, float(tt[2]) * 0.95)
+		elif d.has("shift"):
+			col = Color.from_hsv(fposmod(0.3 + float(d["shift"]), 1.0), 0.55 * float(d.get("sat", 1.0)), 0.9)
+		ci.draw_circle(c, s * 0.4, Color(0.95, 0.86, 0.68) * mod)
+		ci.draw_arc(c, s * 0.4, 0, TAU, 32, Color(0.55, 0.36, 0.16) * mod, maxf(2.0, s * 0.04), true)
+		ci.draw_circle(c + Vector2(s * 0.14, s * 0.16), s * 0.08, Color(0.75, 0.62, 0.45) * mod)
+		ci.draw_circle(c + Vector2(-s * 0.16, -s * 0.08), s * 0.11, col * mod)
+		ci.draw_circle(c + Vector2(s * 0.06, -s * 0.2), s * 0.09, col.lightened(0.3) * mod)
+		ci.draw_circle(c + Vector2(-s * 0.08, s * 0.18), s * 0.09, col.darkened(0.25) * mod)
 	elif rw.has("endless"):
 		ci.draw_circle(c, s * 0.44, Color(0.45, 0.25, 0.65) * mod)
 		ci.draw_arc(c, s * 0.44, 0, TAU, 40, Color(1, 0.85, 0.4) * mod, maxf(2.0, s * 0.05), true)

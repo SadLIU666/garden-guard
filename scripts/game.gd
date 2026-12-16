@@ -2624,6 +2624,16 @@ func _setup_demo() -> void:
 		spawn_enemy(e[0], e[1], e[2])
 	if G.has_arg("--demo-boss"):
 		spawn_enemy("king", 2, 1010.0)
+	# 截图用：--demo-boss2=longhorn|termqueen 让 v2.0 首领直接登场；--demo-banner=秒 弹出大波横幅
+	var b2 := G.arg_value("--demo-boss2", "")
+	if b2 != "" and D.ENEMIES.has(b2):
+		spawn_enemy(b2, 2, 980.0)
+	var bt := float(G.arg_value("--demo-banner", "0"))
+	if bt > 0.0:
+		get_tree().create_timer(bt, false).timeout.connect(func():
+			warn_t = 3.0
+			G.play("banner_big", 0.1)
+			_show_banner("一大波害虫正在接近！", Color(1, 0.6, 0.3), 2.0))
 	spawn_dew(Vector2(700, 300), 25, false)
 	spawn_dew(Vector2(520, 520), 25, false)
 	wave_idx = 3
@@ -2857,40 +2867,73 @@ func _draw_shovel(ci: CanvasItem, c: Vector2, s: float) -> void:
 	ci.draw_line(c + Vector2(-22, -22) * s, c + Vector2(-14, -22) * s, Color(0.4, 0.25, 0.1), 6.0 * s)
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(2, 10) * s, c + Vector2(10, 2) * s, c + Vector2(26, 14) * s, c + Vector2(24, 24) * s, c + Vector2(14, 26) * s]), Color(0.7, 0.72, 0.78))
 
+var _fog_puff: Texture2D = null
+var _fog_edge: Texture2D = null
+
+# 柔和的雾团贴图（径向渐变）和雾边缘（横向渐变），第一次用时生成
+func _fog_textures() -> void:
+	if _fog_puff != null:
+		return
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.45, Color(1, 1, 1, 0.6))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 128
+	_fog_puff = gt
+	var g2 := Gradient.new()
+	g2.set_color(0, Color(1, 1, 1, 0))
+	g2.set_color(1, Color(1, 1, 1, 1))
+	var et := GradientTexture2D.new()
+	et.gradient = g2
+	et.width = 64
+	et.height = 4
+	_fog_edge = et
+
 func _draw_fog(ci: CanvasItem) -> void:
 	fog_t += get_process_delta_time()
 	if fog_col >= COLS:
 		return
-	# v2.0：雾按格子画（灯笼果照亮的格子、蒲扇叶吹过后会散开），边缘用大团云雾羽化
+	_fog_textures()
+	# v2.0：雾按格子画（灯笼果照亮的格子、蒲扇叶吹过后会散开），用柔和的雾团叠出云雾感
 	var clear_k := clampf(fog_clear_t / 2.0, 0.0, 1.0)
-	var base_a := 0.5 * (1.0 - clear_k)
+	var base_a := 0.62 * (1.0 - clear_k)
 	if base_a <= 0.01:
 		return
+	var fc := Color(0.84, 0.87, 0.92)
+	var x0 := LAWN_X + CW * float(fog_col)
+	var x1 := LAWN_X + CW * COLS
+	var xr := 1280.0 + G.off().x + 40.0
+	# 底层：没被照亮的格子铺一层薄雾
 	for r in ROWS:
 		for c in range(fog_col, COLS):
 			if lit_cells.has(Vector2i(c, r)):
 				continue
-			var cr := Rect2(LAWN_X + CW * float(c), LAWN_Y + CH * float(r), CW, CH)
-			ci.draw_rect(cr, Color(0.86, 0.88, 0.92, base_a))
+			ci.draw_rect(Rect2(LAWN_X + CW * float(c), LAWN_Y + CH * float(r), CW, CH), Color(fc, base_a * 0.85))
+	ci.draw_rect(Rect2(x1, LAWN_Y, xr - x1, CH * ROWS), Color(fc, base_a * 0.85))
+	# 雾的左边缘：横向渐变，不是硬边
+	ci.draw_texture_rect(_fog_edge, Rect2(x0 - 70.0, LAWN_Y, 70.0, CH * ROWS), false, Color(fc, base_a * 0.5))
+	# 上层：缓慢飘动的大雾团
+	for r in ROWS + 1:
+		for c in range(fog_col, COLS + 3):
 			var ph := float(r * 7 + c * 3)
-			for k in 2:
-				var cx := cr.position.x + CW * (0.3 + 0.4 * float(k)) + sin(fog_t * 0.4 + ph + float(k)) * 14.0
-				var cy := cr.position.y + CH * 0.5 + cos(fog_t * 0.33 + ph) * 8.0
-				ci.draw_circle(Vector2(cx, cy), 46.0, Color(0.93, 0.95, 0.98, base_a * 0.55))
-	# 右侧场外一直是雾
-	var xr := 1280.0 + G.off().x + 40.0
-	var x1 := LAWN_X + CW * COLS
-	ci.draw_rect(Rect2(x1, LAWN_Y - 10, xr - x1, CH * ROWS + 20), Color(0.86, 0.88, 0.92, base_a))
-	# 雾的左边缘羽化
-	var x0 := LAWN_X + CW * float(fog_col)
-	for i in 8:
-		ci.draw_circle(Vector2(x0 + 6.0, LAWN_Y + float(i) * 60.0 + 20.0 + sin(fog_t + float(i)) * 8.0), 40.0, Color(0.9, 0.92, 0.95, base_a * 0.5))
+			var lit := lit_cells.has(Vector2i(c, r)) or lit_cells.has(Vector2i(c, r - 1))
+			var a := base_a * (0.2 if lit else 0.6)
+			var cx := LAWN_X + CW * (float(c) + 0.5) + sin(fog_t * 0.35 + ph) * 22.0
+			var cy := LAWN_Y + CH * float(r) + cos(fog_t * 0.27 + ph * 1.3) * 12.0
+			var sz := CW * (1.9 + 0.35 * sin(ph))
+			ci.draw_texture_rect(_fog_puff, Rect2(cx - sz * 0.5, cy - sz * 0.42, sz, sz * 0.84), false, Color(0.95, 0.96, 0.99, a))
 	# 灯笼果的暖光
 	for k in lit_cells.keys():
 		var cc: Vector2i = k
 		if cc.x >= fog_col:
 			var cp := Vector2(LAWN_X + CW * (float(cc.x) + 0.5), LAWN_Y + CH * (float(cc.y) + 0.5))
-			ci.draw_circle(cp, 40.0, Color(1.0, 0.85, 0.5, 0.05))
+			ci.draw_texture_rect(_fog_puff, Rect2(cp - Vector2(CW, CW) * 0.7, Vector2(CW, CW) * 1.4), false, Color(1.0, 0.85, 0.5, 0.12))
 
 func _draw_hud(ci: CanvasItem) -> void:
 	var f: Font = G.font_bold

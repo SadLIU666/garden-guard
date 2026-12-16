@@ -37,6 +37,10 @@ func _ready() -> void:
 			rw = {"dew": 25}
 		elif tr == "endless":
 			rw = {"endless": true}
+		elif tr == "seeds":
+			rw = {"seeds": 5}
+		elif tr.begins_with("skin:"):
+			rw = {"skin": tr.substr(5)}
 		else:
 			rw = {"plant": tr}
 		var rp = RewardS.new()
