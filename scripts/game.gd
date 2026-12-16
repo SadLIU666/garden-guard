@@ -534,7 +534,7 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 		add_shake(0.4, 7.0)
 
 const SPAWN_SND := {"strider": "strider", "diver": "diver", "hornet": "hornet", "rhino": "rhino", "tiger": "tiger", "balloon": "flutter", "longhorn": "longhorn", "termqueen": "queen", "dung": "dung", "slug": "slug"}
-const BOSS_MINIONS := {"king": ["ant"], "longhorn": ["beetle", "ant", "ant", "tiger"], "termqueen": ["termite", "termite", "ant", "maggot"]}
+const BOSS_MINIONS := {"king": ["ant"], "longhorn": ["beetle", "ant", "ant", "snail"], "termqueen": ["termite", "termite", "ant", "maggot"]}
 func boss_summon(b) -> void:
 	G.play("boss_summon", 1.0)
 	var pool: Array = BOSS_MINIONS.get(b.kind, ["ant"])
@@ -2074,6 +2074,12 @@ func _auto_put(id: String, r: int, cols: Array) -> bool:
 			return true
 	return false
 
+func _pool_has(kind: String) -> bool:
+	for pe in level.get("pool", []):
+		if str(pe[0]) == kind:
+			return true
+	return false
+
 func _count_flat(r: int, ec: int) -> int:
 	var n := 0
 	for c in range(0, mini(ec + 1, COLS)):
@@ -2198,6 +2204,11 @@ func _auto_smart() -> bool:
 
 # v2 自动玩家：水路、雾、寒潮、首领的额外规则
 func _auto_v2(rows_by: Array, threat: Dictionary, air: Dictionary) -> bool:
+	# 灯笼果：本关会来隐身螳螂时，每行提前放一株（便宜，照亮 3×3）
+	if cards.has("lantern") and _pool_has("mantis") and _auto_can("lantern"):
+		for r in rows_by:
+			if not is_water(r) and _auto_count(r, ["lantern"]) == 0 and _auto_count(r, AUTO_GROUND) >= 1 and _auto_put("lantern", r, [4, 3, 5]):
+				return true
 	# 灯笼果：雾里有隐身螳螂
 	if cards.has("lantern"):
 		for e in enemies:
