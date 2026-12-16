@@ -8,6 +8,14 @@ d = json.load(open(os.path.join(SRC, "sprites.json")))
 # emit.json：由 garden-guard-3d/scripts/gg_emit.py 从 3D 模型投影得到的每帧挂点（发射口/身体中心/头顶），精灵像素坐标
 E = json.load(open(os.path.join(SRC, "emit.json"))) if os.path.exists(os.path.join(SRC, "emit.json")) else {}
 E["ladybug_noshield"] = E.get("ladybug", {})
+# v2.0：第四批植物 / 害虫（单独的 sprites_v2.json / emit_v2.json）
+if os.path.exists(os.path.join(SRC, "sprites_v2.json")):
+    d.update(json.load(open(os.path.join(SRC, "sprites_v2.json"))))
+if os.path.exists(os.path.join(SRC, "emit_v2.json")):
+    E.update(json.load(open(os.path.join(SRC, "emit_v2.json"))))
+for var, base in (("dung_noball", "dung"), ("tortoise_nodome", "tortoise"), ("longhorn_noarmor", "longhorn")):
+    if var not in E and base in E:
+        E[var] = E[base]
 def pts_of(k):
     e = E.get(k)
     if not e: return "{}"
@@ -34,6 +42,6 @@ for k, v in d.items():
     lines.append('\t"%s": {"frames": [%s], "atk": [%s], "anchor": Vector2(%.1f, %.1f), "size": Vector2(%d, %d), "body_w": %d, "bbox": Rect2(%d, %d, %d, %d), "pts": %s},' % (
         k, fr, at, v["anchor"][0], v["anchor"][1], v["size"][0], v["size"][1], w, bb[0], bb[1], w, h, pts_of(k)))
 lines.append("}")
-lines.append('const BGS := ["level1_morning", "level2_afternoon", "level3_dusk", "level4_greenhouse", "level5_boss"]')
+lines.append('const BGS := ["level1_morning", "level2_afternoon", "level3_dusk", "level4_greenhouse", "level5_boss", "level6_pond", "level7_bamboo", "level8_roof", "level9_snow", "level10_lair"]')
 open(OUT, "w").write("\n".join(lines) + "\n")
 print("wrote", len(d), "sprites")

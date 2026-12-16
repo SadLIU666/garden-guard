@@ -16,7 +16,7 @@ var sheet_scale := 1.0
 var sheet_off := Vector2.ZERO
 var zap_seed := 0
 
-const ADD_KINDS := ["blast_glow", "bolt", "spark", "fire", "whip", "sparkle", "muzzle"]
+const ADD_KINDS := ["blast_glow", "bolt", "spark", "fire", "whip", "sparkle", "muzzle", "beam"]
 static var _tex := {}
 static var _add_mat: CanvasItemMaterial
 
@@ -119,6 +119,9 @@ func _ready() -> void:
 		"sparkle": dur = 0.45
 		"leaves": dur = 0.7
 		"lash": dur = 0.22
+		"beam": dur = 0.32
+		"cloud": dur = 0.9
+		"chew": dur = 0.3
 		_: dur = 0.3
 	var n := 14
 	for i in n:
@@ -362,6 +365,28 @@ func _draw() -> void:
 		"sparkle":
 			for s in seeds.slice(0, 6):
 				DUstar(s[0] * 30.0 * k, 7.0 * ik + 1.0, Color(1, 1, 0.8, ik), s[2] + k * 4.0)
+		"beam":
+			# 棱镜花：彩虹光束，逐渐收细
+			var bw := 16.0 * ik + 2.0
+			var rb := [Color(1.0, 0.45, 0.5), Color(1.0, 0.85, 0.4), Color(0.5, 1.0, 0.55), Color(0.45, 0.75, 1.0), Color(0.8, 0.5, 1.0)]
+			for i in 5:
+				var oy := (float(i) - 2.0) * bw * 0.32
+				draw_line(Vector2(0, oy), Vector2(amount, oy), Color(rb[i].r, rb[i].g, rb[i].b, 0.75 * ik), bw * 0.34)
+			draw_line(Vector2.ZERO, Vector2(amount, 0), Color(1, 1, 1, 0.9 * ik), bw * 0.25)
+			_tx("glow", Vector2.ZERO, 30.0 * ik + 8.0, Color(1, 1, 1, 0.8 * ik))
+		"cloud":
+			# 孢雾菇：一团向前铺开的紫色孢子雾
+			for s in seeds:
+				var cx: float = (absf(s[0].x) * 0.8 + 0.2) * amount * minf(1.0, k * 2.2)
+				var cy: float = s[0].y * 16.0 - 10.0 - k * 10.0
+				var rr: float = 18.0 + absf(s[0].y) * 12.0 + k * 10.0
+				draw_circle(Vector2(cx, cy), rr, Color(0.72, 0.58, 0.88, 0.32 * ik))
+				draw_circle(Vector2(cx - 4, cy - 4), rr * 0.5, Color(0.88, 0.8, 0.98, 0.25 * ik))
+		"chew":
+			# 啃咬：小碎叶屑
+			for s in seeds.slice(0, 5):
+				var cp: Vector2 = Vector2(s[0].x * 18.0 * k, -10.0 * absf(s[0].y) * sin(k * PI) + 14.0 * k * k)
+				draw_rect(Rect2(cp - Vector2(2.5, 1.5), Vector2(5, 3)), Color(0.45, 0.75, 0.3, ik))
 		"lash":
 			draw_arc(Vector2.ZERO, 26.0, -PI * 0.5, PI * 0.5, 14, Color(0.75, 1.0, 0.5, ik), 6.0 * ik + 1.0)
 			for s in seeds.slice(0, 5):

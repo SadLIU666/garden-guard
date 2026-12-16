@@ -34,6 +34,15 @@ var arm_t := 0.0
 var armed := false
 var pulse := 0.0
 var aura_t := 0.0
+# v2.0 第四批植物
+var buff := 1.0          # 鼓舞金盏的加速
+var warm := false        # 炭火菊的暖意（不会被冻住）
+var iced := 0.0          # 被寒潮 / 雪蛾冻住
+var dazed := 0.0         # 被鸣蝉吵晕
+var armor_hp := 0.0      # 藤编甲
+var armor_max := 1.0
+var grow_t := 0.0        # 萤光苔长大
+var tick_t := 0.0
 
 func setup(k: String) -> void:
 	kind = k
@@ -59,9 +68,34 @@ func setup(k: String) -> void:
 		"twin": timer = D.TWIN_FIRST
 		"cone": timer = 1.2
 		"thump": timer = 1.0
+		"honey": timer = D.HONEY_FIRST
+		"moss": timer = D.MOSS_FIRST
+		"crystal", "fan": fuse = 0.55
+		"pome": timer = 1.5
+		"prism": timer = 1.0
+		"acorn": timer = 1.0
+		"puffball": timer = 0.8
+		"hyacinth": timer = 0.6
+		"netfern": timer = 0.6
+		"marigold": timer = 0.5
+		"ember": timer = 0.8
+		"snare": timer = 1.0
+		"corona": timer = D.CORONA_CHARGE
+		"burrking": timer = 0.5
 
 func take_damage(d: float) -> void:
-	if kind == "chili":
+	if D.INSTANT.has(kind):
+		return
+	if armor_hp > 0.0:
+		armor_hp -= d
+		if hurt_cd <= 0.0:
+			flash = 0.06
+			hurt_cd = 0.45
+		if armor_hp <= 0.0:
+			armor_hp = 0.0
+			if game != null:
+				game.spawn_fx("leaves", position + Vector2(0, 20), Color(0.75, 0.55, 0.3))
+				G.play("wilt", 0.1, 1.3)
 		return
 	hp -= d
 	if hurt_cd <= 0.0:
@@ -72,9 +106,25 @@ func take_damage(d: float) -> void:
 		game.remove_plant(self, true)
 
 func web(dur: float) -> void:
-	if kind == "chili":
+	if D.INSTANT.has(kind):
 		return
 	webbed = dur
+
+# 被寒潮 / 雪蛾冻住（炭火菊身边的不会）
+func freeze(dur: float) -> bool:
+	if D.INSTANT.has(kind) or warm or D.FLAT_PLANTS.has(kind):
+		return false
+	iced = maxf(iced, dur)
+	return true
+
+# 被鸣蝉吵晕
+func daze(dur: float) -> void:
+	if D.INSTANT.has(kind) or D.FLAT_PLANTS.has(kind):
+		return
+	dazed = maxf(dazed, dur)
+
+func is_night_sleeper() -> bool:
+	return D.NIGHT_ONLY.has(kind) and game != null and not game.is_night()
 
 func _process(delta: float) -> void:
 	t += delta
@@ -105,9 +155,13 @@ func _process(delta: float) -> void:
 	if webbed > 0.0:
 		webbed -= delta
 		return
+	if iced > 0.0 or dazed > 0.0:
+		iced = maxf(0.0, iced - delta)
+		dazed = maxf(0.0, dazed - delta)
+		return
 	match kind:
 		"dew":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			glow = clampf(1.0 - timer / 2.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = D.DEW_RATE
@@ -115,15 +169,15 @@ func _process(delta: float) -> void:
 				game.spawn_dew(muzzle() + Vector2(randf_range(-6, 6), -4), D.DEW_VALUE, false)
 				G.play("dew_make", 0.3)
 		"burr", "frost":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = D.SEED_RATE if kind == "burr" else D.ICE_RATE
 				recoil = 1.0
 				game.shoot(self, "seed" if kind == "burr" else "ice")
 		"puff":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
-				var tgt = game.first_enemy_ahead(row, position.x)
+				var tgt = game.lob_target(row, position.x)
 				if tgt != null:
 					timer = D.PUFF_RATE
 					recoil = 1.0
@@ -133,13 +187,13 @@ func _process(delta: float) -> void:
 			if fuse <= 0.0:
 				game.explode(self)
 		"vine":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0 and game.enemy_in_reach(row, position.x, game.CW * D.VINE_RANGE + 30.0):
 				timer = D.VINE_RATE
 				lash_t = 0.0
 				game.vine_lash(self)
 		"bell":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			charge = clampf(1.0 - timer / 0.8, 0.0, 1.0)
 			if timer <= 0.0:
 				var tgt = game.first_enemy_ahead(row, position.x)
@@ -150,7 +204,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"bubble":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			charge = clampf(1.0 - timer / 1.2, 0.0, 1.0)
 			if timer <= 0.0:
 				if game.first_enemy_ahead(row, position.x, true) != null:
@@ -170,7 +224,7 @@ func _process(delta: float) -> void:
 			elif game.berry_check(self):
 				game.berry_pop(self)
 		"thistle":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
 				var air = game.air_target(row, position.x)
 				if air != null:
@@ -184,7 +238,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"mint":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
 				timer = 0.5
 				if game.mint_aura(self):
@@ -192,14 +246,14 @@ func _process(delta: float) -> void:
 						G.play("mint", 1.5)
 					pulse = maxf(pulse, 0.25)
 		"aloe":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
 				timer = D.ALOE_RATE
 				if game.aloe_heal(self):
 					recoil = 1.0
 					pulse = 0.6
 		"reed":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = D.REED_RATE
 				recoil = 1.0
@@ -207,13 +261,13 @@ func _process(delta: float) -> void:
 		"glow":
 			if not game.is_night():
 				return
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0 and game.enemy_in_reach(row, position.x, game.CW * D.GLOW_RANGE):
 				timer = D.GLOW_RATE
 				recoil = 1.0
 				game.shoot(self, "spore", D.GLOW_DMG)
 		"twin":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			glow = clampf(1.0 - timer / 2.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = D.TWIN_RATE
@@ -222,9 +276,9 @@ func _process(delta: float) -> void:
 					game.spawn_dew(muzzle() + Vector2(-16.0 + 32.0 * float(i), -4), D.DEW_VALUE, false)
 				G.play("dew_make", 0.3)
 		"cone":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
-				var tgt = game.first_enemy_ahead(row, position.x)
+				var tgt = game.lob_target(row, position.x)
 				if tgt != null:
 					timer = D.CONE_RATE
 					recoil = 1.0
@@ -232,7 +286,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"thump":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
 				if game.thump_check(self):
 					timer = D.THUMP_RATE
@@ -241,8 +295,134 @@ func _process(delta: float) -> void:
 					game.thump(self)
 				else:
 					timer = 0.2
+		"honey":
+			timer -= delta * rate * buff
+			glow = clampf(1.0 - timer / 3.0, 0.0, 1.0)
+			if timer <= 0.0:
+				timer = D.HONEY_RATE
+				recoil = 1.0
+				game.spawn_dew(muzzle() + Vector2(0, -4), D.HONEY_VALUE, false)
+				if not game.demo and not game.autoplay:
+					G.stat_add("honey")
+				G.play("honey", 0.3)
+		"moss":
+			if is_night_sleeper():
+				return
+			grow_t += delta
+			timer -= delta * rate * buff
+			glow = clampf(1.0 - timer / 2.0, 0.0, 1.0)
+			if timer <= 0.0:
+				timer = D.MOSS_RATE
+				recoil = 1.0
+				game.spawn_dew(muzzle(), D.DEW_VALUE if grow_t >= D.MOSS_GROW else D.MOSS_SMALL, false)
+				G.play("moss", 0.3)
+		"crystal", "fan":
+			fuse -= delta
+			if fuse <= 0.0:
+				if kind == "crystal":
+					game.freeze_all(self)
+				else:
+					game.blow(self)
+		"pome", "acorn":
+			timer -= delta * rate * buff
+			if timer <= 0.0:
+				var tgt = game.lob_target(row, position.x)
+				if tgt != null:
+					timer = D.POME_RATE if kind == "pome" else D.ACORN_RATE
+					recoil = 1.0
+					game.lob(self, tgt, kind)
+				else:
+					timer = 0.15
+		"prism":
+			timer -= delta * rate * buff
+			charge = clampf(1.0 - timer / 0.8, 0.0, 1.0)
+			if timer <= 0.0:
+				if game.enemy_ahead(row, position.x):
+					timer = D.PRISM_RATE
+					recoil = 1.0
+					game.prism_beam(self)
+				else:
+					timer = 0.15
+		"puffball":
+			if is_night_sleeper():
+				return
+			timer -= delta * rate * buff
+			if timer <= 0.0:
+				if game.puff_cloud_check(self):
+					timer = D.PUFFBALL_RATE
+					recoil = 1.0
+					game.puff_cloud(self)
+				else:
+					timer = 0.2
+		"hyacinth":
+			timer -= delta * rate * buff
+			if timer <= 0.0 and game.first_enemy_ahead(row, position.x, false, true) != null:
+				timer = D.HYACINTH_RATE
+				recoil = 1.0
+				game.shoot(self, "water", D.HYACINTH_DMG)
+		"caltrop":
+			if game.caltrop_check(self):
+				game.caltrop_drag(self)
+		"netfern":
+			timer -= delta * rate * buff
+			if timer <= 0.0:
+				var air = game.air_target(row, position.x)
+				if air != null:
+					timer = D.NETFERN_RATE
+					recoil = 1.0
+					game.shoot_net(self, air)
+				elif game.enemy_ahead(row, position.x):
+					timer = D.NETFERN_RATE
+					recoil = 1.0
+					game.shoot(self, "seed", 10.0)
+				else:
+					timer = 0.15
+		"marigold":
+			timer -= delta
+			if timer <= 0.0:
+				timer = 1.0
+				pulse = 0.4
+		"nettle":
+			tick_t -= delta
+			if tick_t <= 0.0:
+				tick_t = D.NETTLE_RATE
+				if game.nettle_tick(self):
+					pulse = 0.3
+		"ember":
+			timer -= delta * rate * buff
+			if timer <= 0.0 and game.enemy_ahead(row, position.x):
+				timer = D.EMBER_RATE
+				recoil = 1.0
+				game.shoot(self, "ember", D.EMBER_DMG)
+		"snare":
+			timer -= delta * rate * buff
+			if timer <= 0.0:
+				var tgt = game.snare_target(self)
+				if tgt != null:
+					timer = D.SNARE_RATE
+					recoil = 1.0
+					game.snare(self, tgt)
+				else:
+					timer = 0.2
+		"corona":
+			timer -= delta * rate * buff
+			charge = clampf(1.0 - timer / D.CORONA_CHARGE, 0.0, 1.0)
+			if timer <= 0.0:
+				var tgt = game.lob_target(row, position.x)
+				if tgt != null:
+					timer = D.CORONA_CHARGE
+					recoil = 1.0
+					game.lob(self, tgt, "sun")
+				else:
+					timer = 0.1
+		"burrking":
+			timer -= delta * rate * buff
+			if timer <= 0.0 and game.burrking_has_target(self):
+				timer = D.SEED_RATE
+				recoil = 1.0
+				game.burrking_fire(self)
 		"hive":
-			timer -= delta * rate
+			timer -= delta * rate * buff
 			if timer <= 0.0:
 				if game.bee_target(position) != null:
 					timer = D.HIVE_RATE
@@ -285,7 +465,7 @@ func _has_target() -> bool:
 		"burr", "frost", "reed", "thistle":
 			return game.enemy_ahead(row, position.x) or (kind == "thistle" and game.air_target(row, position.x) != null)
 		"puff", "cone", "bell":
-			return game.first_enemy_ahead(row, position.x) != null
+			return game.lob_target(row, position.x) != null
 		"bubble":
 			return game.first_enemy_ahead(row, position.x, true) != null
 		"vine":
@@ -294,8 +474,18 @@ func _has_target() -> bool:
 			return game.is_night() and game.enemy_in_reach(row, position.x, game.CW * D.GLOW_RANGE)
 		"thump":
 			return game.thump_check(self)
-		"dew", "twin", "hive":
+		"dew", "twin", "hive", "honey", "moss", "marigold", "corona":
 			return true
+		"pome", "acorn", "prism", "ember", "burrking":
+			return game.first_enemy_ahead(row, position.x) != null
+		"hyacinth":
+			return game.first_enemy_ahead(row, position.x, false, true) != null
+		"netfern":
+			return game.air_target(row, position.x) != null or game.enemy_ahead(row, position.x)
+		"puffball":
+			return game.is_night() and game.puff_cloud_check(self)
+		"snare":
+			return game.snare_target(self) != null
 	return false
 
 # 当前该用哪张攻击帧（-1 = 待机循环）：8 帧攻击动画按 12 帧/秒逐帧播放
@@ -305,7 +495,7 @@ func _atk_frame() -> int:
 	var n := G.spr_atk_frames(kind)
 	if n < 8:
 		return -1
-	if kind == "glow" and game != null and not game.is_night():
+	if (kind == "glow" or kind == "moss" or kind == "puffball") and game != null and not game.is_night():
 		return -1
 	if recoil >= 1.0:
 		return G.FIRE_FRAME
@@ -319,6 +509,8 @@ func _atk_frame() -> int:
 func _draw() -> void:
 	if flash > 0.0:
 		modulate = Color(1.9, 1.9, 1.9)
+	elif iced > 0.0:
+		modulate = Color(0.7, 0.85, 1.25)
 	elif webbed > 0.0:
 		modulate = Color(0.75, 0.75, 0.8)
 	else:
@@ -340,8 +532,15 @@ func _draw() -> void:
 		# 还没就绪：半埋在土里，颜色暗一些
 		sy *= 0.72
 		mod = Color(0.62, 0.55, 0.55)
-	if kind == "glow" and not icon and game != null and not game.is_night():
+	if (kind == "glow" or kind == "moss" or kind == "puffball") and not icon and game != null and not game.is_night():
 		mod = Color(0.65, 0.65, 0.78)
+	if kind == "moss" and not icon and grow_t < D.MOSS_GROW:
+		sx *= 0.8
+		sy *= 0.8
+	if D.INSTANT.has(kind) and kind != "chili" and fuse >= 0.0 and not icon:
+		var swell2 := 1.0 + (0.55 - fuse) * 0.7
+		sx *= swell2
+		sy *= swell2
 	if kind == "chili" and fuse >= 0.0 and not icon:
 		var swell := 1.0 + (D.CHILI_FUSE - fuse) * 0.45 + sin(t * 40.0) * 0.04
 		sx *= swell
@@ -363,6 +562,21 @@ func _draw() -> void:
 	if kind == "aloe" and pulse > 0.0:
 		var k := 1.0 - pulse / 0.6
 		DU.ellipse(self, FEET + Vector2(0, -6), 40.0 + k * 110.0, 16.0 + k * 50.0, Color(0.5, 1.0, 0.55, 0.35 * (1.0 - k)))
+	if (kind == "honey" or kind == "moss") and glow > 0.0:
+		draw_circle(h, 30 + glow * 8.0, Color(1.0, 0.8, 0.35, 0.25 * glow))
+	if kind == "lantern" and not icon:
+		var lr := 1.0 + sin(aura_t * 2.0) * 0.05
+		DU.ellipse(self, FEET + Vector2(0, -10), 150.0 * lr, 70.0 * lr, Color(1.0, 0.75, 0.35, 0.07))
+		draw_circle(h, 34.0 * lr, Color(1.0, 0.7, 0.3, 0.18))
+	if kind == "marigold" and not icon and game != null:
+		DU.ellipse(self, FEET + Vector2(0, -4), 150.0, 60.0, Color(1.0, 0.65, 0.2, 0.05 + pulse * 0.12))
+	if kind == "ember" and not icon and game != null:
+		DU.ellipse(self, FEET + Vector2(0, -4), 140.0, 56.0, Color(1.0, 0.45, 0.15, 0.06 + 0.02 * sin(aura_t * 3.0)))
+	if kind == "corona" and charge > 0.0 and not icon:
+		var cp: Vector2 = muzzle() - position
+		draw_circle(cp, 10.0 + charge * 22.0, Color(1.0, 0.8, 0.3, 0.15 + 0.25 * charge))
+	if (kind == "prism") and charge > 0.3 and not icon:
+		draw_circle(muzzle() - position, 8.0 + charge * 8.0, Color(1, 1, 1, 0.3 * charge))
 	if kind == "bell" and charge > 0.2:
 		draw_circle(h, 30.0 + charge * 8.0, Color(0.6, 0.8, 1.0, 0.2 * charge))
 	if af >= 0:
@@ -370,6 +584,20 @@ func _draw() -> void:
 	else:
 		# Blender 待机动画（摇摆 + 叶片/花瓣摆动），12 帧/秒逐帧循环
 		G.draw_spr_loop(self, kind, t * G.ANIM_FPS, FEET, 1.0, mod)
+	# 藤编甲套在外面
+	if armor_hp > 0.0 and not icon:
+		var am := Color(1, 1, 1, 1) if armor_hp > armor_max * 0.4 else Color(0.85, 0.75, 0.65, 1)
+		G.draw_spr(self, "armor", 0, FEET + Vector2(0, 6), 1.0, am)
+	# 冻住 / 吵晕 的提示
+	if iced > 0.0 and not icon:
+		var ib := FEET + Vector2(0, -36)
+		draw_colored_polygon(PackedVector2Array([ib + Vector2(-34, 30), ib + Vector2(-26, -26), ib + Vector2(20, -34), ib + Vector2(34, 22), ib + Vector2(0, 36)]), Color(0.75, 0.92, 1.0, 0.35))
+		draw_polyline(PackedVector2Array([ib + Vector2(-26, -26), ib + Vector2(20, -34), ib + Vector2(34, 22)]), Color(1, 1, 1, 0.85), 2.0)
+	if dazed > 0.0 and not icon:
+		for i in 3:
+			var a := t * 5.0 + float(i) * TAU / 3.0
+			var sp := h + Vector2(cos(a) * 22.0, -30.0 + sin(a) * 6.0)
+			DU.star(self, sp, 6.0, 2.5, 5, Color(1.0, 0.95, 0.4))
 	# 身前的特效
 	match kind:
 		"shell":

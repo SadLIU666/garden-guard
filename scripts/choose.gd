@@ -144,8 +144,8 @@ static func level_pests(lv: Dictionary) -> Array:
 	for pe in lv["pool"]:
 		if not res.has(pe[0]):
 			res.append(pe[0])
-	if lv.get("boss", false):
-		res.append("king")
+	if D.boss_key(lv) != "":
+		res.append(D.boss_key(lv))
 	return res
 
 func _chip(text: String) -> Control:

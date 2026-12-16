@@ -9,7 +9,11 @@ const RewardS = preload("res://scripts/reward.gd")
 const INK := Color(0.35, 0.22, 0.08)
 const INK2 := Color(0.5, 0.38, 0.22)
 const NODE_POS := [Vector2(150, 372), Vector2(380, 252), Vector2(615, 360), Vector2(850, 240), Vector2(1095, 340)]
-const CH_NUM := ["第一章", "第二章", "第三章", "第四章", "第五章"]
+const CH_NUM := ["第一章", "第二章", "第三章", "第四章", "第五章", "第六章", "第七章", "第八章", "第九章", "第十章"]
+# v2.0：10 关的章节用蛇形两排
+const NODE_POS10 := [Vector2(130, 205), Vector2(370, 232), Vector2(610, 205), Vector2(850, 232), Vector2(1090, 205),
+	Vector2(1090, 362), Vector2(850, 385), Vector2(610, 362), Vector2(370, 385), Vector2(130, 362), Vector2(130, 362)]
+const ENDLESS_CH := 4
 
 var main = null
 var chapter := -1
@@ -39,7 +43,7 @@ func _ready() -> void:
 	hb.position = Vector2(28, 84)
 	add_child(hb)
 	for c in D.CHAPTERS.size():
-		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(150, 40), 18)
+		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(114, 40), 15)
 		var cc := c
 		b.pressed.connect(func(): _goto(cc))
 		hb.add_child(b)
@@ -65,7 +69,7 @@ func _chapter_levels(c: int) -> Array:
 	for i in D.LEVELS.size():
 		if int(D.LEVELS[i]["ch"]) == c:
 			res.append(i)
-	if c == D.CHAPTERS.size() - 1:
+	if c == ENDLESS_CH:
 		res.append(D.LEVELS.size())
 	return res
 
@@ -92,11 +96,17 @@ func _refresh() -> void:
 	_build_info()
 
 func _node_pos(k: int) -> Vector2:
-	return NODE_POS[k] + Vector2(0, sin(t * 1.4 + float(k)) * 3.0)
+	var many := _chapter_levels(chapter).size() > 6
+	var base: Vector2 = NODE_POS10[mini(k, 10)] if many else NODE_POS[mini(k, 4)]
+	return base + Vector2(0, sin(t * 1.4 + float(k)) * 3.0)
 
 func _node_r(idx: int) -> float:
 	var lv: Dictionary = D.level_at(idx)
-	return 56.0 if lv.get("finale", false) or lv.get("boss", false) or lv.get("mini", false) or lv.get("endless", false) else 46.0
+	var many := _chapter_levels(chapter).size() > 6
+	var big: bool = lv.get("finale", false) or D.boss_key(lv) != "" or lv.get("endless", false)
+	if many:
+		return 46.0 if big else 38.0
+	return 56.0 if big else 46.0
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
@@ -249,6 +259,8 @@ func _draw() -> void:
 		var a := _node_pos(k)
 		var b := _node_pos(k + 1)
 		var mid := (a + b) * 0.5 + Vector2(0, 50 if k % 2 == 0 else -50)
+		if absf(a.x - b.x) < 20.0:
+			mid = (a + b) * 0.5 + Vector2(70, 0)
 		var open: bool = G.level_open(lvls[k + 1])
 		for j in 15:
 			var u := float(j + 1) / 16.0
@@ -313,10 +325,11 @@ func _draw_node(idx: int, c: Vector2) -> void:
 		draw_string_outline(G.font_bold, Vector2(c.x - r, c.y + 11), str(lv["id"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 32 if big else 28, 6, Color(1, 0.95, 0.8, 0.85))
 		draw_string(G.font_bold, Vector2(c.x - r, c.y + 11), str(lv["id"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 32 if big else 28, Color(0.3, 0.17, 0.04))
 	# 首领 / 关底标记
-	if lv.get("boss", false) or lv.get("mini", false):
-		G.draw_spr_fit(self, "king", Rect2(c + Vector2(-r - 62, -30), Vector2(64, 64)), t * G.ANIM_FPS)
+	var bk := D.boss_key(lv)
+	if bk != "":
+		G.draw_spr_fit(self, bk, Rect2(c + Vector2(-r - 62, -30), Vector2(64, 64)), t * G.ANIM_FPS)
 	if big and not lv.get("endless", false):
-		var tag := "首领" if lv.get("boss", false) else ("小首领" if lv.get("mini", false) else "关底")
+		var tag := "小首领" if lv.get("mini", false) else ("首领" if bk != "" else "关底")
 		_tag(c + Vector2(0, -r - 16), tag, Color(0.85, 0.25, 0.2), Color(1, 1, 1))
 	# 奖励气泡
 	var rw: Dictionary = lv.get("reward", {})
@@ -331,8 +344,8 @@ func _draw_node(idx: int, c: Vector2) -> void:
 	if not lv.get("endless", false):
 		var st := int(G.stars.get(idx, 0))
 		for i in 3:
-			var sp := c + Vector2((float(i) - 1.0) * 26.0, r + 18.0 + (4.0 if i == 1 else 0.0))
-			_star(sp, 12.0, Color(1.0, 0.82, 0.15) if i < st else Color(0.4, 0.36, 0.3, 0.8))
+			var sp := c + Vector2((float(i) - 1.0) * 24.0, r + 16.0 + (4.0 if i == 1 else 0.0))
+			_star(sp, 11.0, Color(1.0, 0.82, 0.15) if i < st else Color(0.4, 0.36, 0.3, 0.8))
 	else:
 		_tag(c + Vector2(0, r + 20), "最佳 %d 波" % G.endless_best, Color(0.4, 0.25, 0.55), Color(1, 0.95, 0.8))
 	# 规则
@@ -341,7 +354,7 @@ func _draw_node(idx: int, c: Vector2) -> void:
 		var txt := str(rules[0][0])
 		if rules.size() > 1:
 			txt += " +%d" % (rules.size() - 1)
-		_tag(c + Vector2(0, r + 46), txt, Color(0.95, 0.75, 0.35), Color(0.35, 0.18, 0.04))
+		_tag(c + Vector2(0, r + 40), txt, Color(0.95, 0.75, 0.35), Color(0.35, 0.18, 0.04))
 
 func _tag(c: Vector2, text: String, bg: Color, fg: Color) -> void:
 	var w := G.font_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 18.0

@@ -24,6 +24,8 @@ var range_left := 99999.0
 # 直线子弹：从发射口出来后平滑落到目标身体的高度（INF = 不调整）
 var aim_y := INF
 var end_y := INF
+var origin_x := -INF   # 发射植物的位置（屋顶：屋脊左边的直线子弹会撞墙）
+var y_speed := 260.0
 
 func _process(delta: float) -> void:
 	# v1.2.1 倍速：一帧推进太多时拆成小步（每步不超过 1/60 秒游戏时间），避免子弹穿过害虫
@@ -41,8 +43,28 @@ func _step(delta: float) -> void:
 	if trail.size() > (10 if kind == "bee" else 7):
 		trail.pop_back()
 	match kind:
-		"spine":
+		"spine", "net":
 			_spine(delta)
+			return
+		"acorn", "pome", "sun":
+			var k2 := clampf(t / flight, 0.0, 1.0)
+			if target != null and is_instance_valid(target) and not target.dead:
+				target_x = target.position.x
+				end_y = target.hit_point().y
+			if end_y == INF:
+				end_y = start.y + 30.0
+			position.x = lerpf(start.x, target_x, k2)
+			position.y = lerpf(start.y, end_y, k2) - sin(k2 * PI) * (220.0 if kind == "sun" else 160.0)
+			if k2 >= 1.0:
+				game.lob2_land(self)
+				queue_free()
+			return
+		"bomb":
+			var k3 := clampf(t / flight, 0.0, 1.0)
+			position = start.lerp(target_pos, k3 * k3)
+			if k3 >= 1.0:
+				game.bomb_land(self)
+				queue_free()
 			return
 		"needle":
 			position.x += 560.0 * delta
@@ -85,15 +107,30 @@ func _step(delta: float) -> void:
 	var spd := 300.0 if kind == "bubble" else 430.0
 	position.x += spd * delta
 	if aim_y != INF:
-		position.y = move_toward(position.y, aim_y, (200.0 if kind == "bubble" else 260.0) * delta)
+		position.y = move_toward(position.y, aim_y, (200.0 if kind == "bubble" else y_speed) * delta)
+	if game.ridge_blocks(origin_x) and position.x > game.ridge_x() - 8.0:
+		game.spawn_fx("pop", position, Color(0.85, 0.6, 0.45))
+		game.spawn_fx("dust", position + Vector2(0, 6), Color(0.8, 0.55, 0.45))
+		G.play("hit_blunt", 0.08, 1.4)
+		queue_free()
+		return
 	range_left -= spd * delta
 	if range_left <= 0.0:
 		game.spawn_fx("pop", position, Color(0.6, 0.85, 1.0))
 		queue_free()
 		return
-	var e = game.enemy_hit_at(row, position.x, kind == "bubble")
+	var e = game.enemy_hit_at(row, position.x, kind == "bubble", kind == "water")
 	if e != null:
-		if kind == "bubble":
+		if kind == "ember":
+			var ke: bool = e.take_damage(dmg, false, "ember")
+			game.hit_fx("ember", Vector2(position.x, e.hit_point().y), dmg, ke)
+			for o in game.enemies.duplicate():
+				if o != e and o.row == row and o.ground_ok() and absf(o.position.x - e.position.x) < 60.0:
+					o.take_damage(D.EMBER_SPLASH, false, "ember")
+		elif kind == "water":
+			var kw: bool = e.take_damage(dmg, false, "water")
+			game.hit_fx("water", Vector2(position.x, e.hit_point().y), dmg, kw)
+		elif kind == "bubble":
 			game.bubble_hit(self, e)
 		else:
 			var heavy: bool = e.take_damage(dmg, kind == "ice", kind)
@@ -110,6 +147,10 @@ func _spine(delta: float) -> void:
 		var want: Vector2 = (tp - position).normalized() * 560.0
 		vel = vel.lerp(want, minf(1.0, delta * 9.0))
 		if position.distance_to(tp) < 28.0:
+			if kind == "net":
+				game.net_hit(self, target)
+				queue_free()
+				return
 			var k: bool = target.take_damage(dmg, false, "spine")
 			game.hit_fx("spine", position, dmg, k)
 			queue_free()
@@ -159,6 +200,13 @@ func _draw() -> void:
 			"needle": draw_line(p, p + Vector2(8, 0), Color(1, 1, 0.9, 0.4 * k), 2.0)
 			"spore": draw_circle(p, 5.0 * k, Color(0.55, 0.85, 1.0, 0.35 * k))
 			"cone": draw_circle(p, 2.5 * k, Color(0.7, 0.5, 0.3, 0.35 * k))
+			"water": draw_circle(p, 5.0 * k, Color(0.6, 0.85, 1.0, 0.35 * k))
+			"ember": draw_circle(p + Vector2(0, -2.0 * float(i)), 7.0 * k, Color(1.0, 0.5 + 0.3 * k, 0.15, 0.4 * k))
+			"net": draw_circle(p, 2.5 * k, Color(0.8, 1.0, 0.7, 0.4 * k))
+			"acorn": draw_circle(p, 2.5 * k, Color(0.7, 0.5, 0.3, 0.3 * k))
+			"pome": draw_circle(p, 3.5 * k, Color(1.0, 0.35, 0.4, 0.3 * k))
+			"sun": draw_circle(p, 12.0 * k, Color(1.0, 0.8, 0.3, 0.3 * k))
+			"bomb": draw_circle(p, 3.0 * k, Color(0.4, 0.3, 0.25, 0.3 * k))
 	match kind:
 		"seed":
 			# 3D 渲染的尖刺种子，边飞边转
@@ -178,6 +226,51 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO, t * 6.0, Vector2.ONE)
 			G.draw_spr(self, "proj_cone", 0, Vector2.ZERO, PROJ_S["cone"])
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"water":
+			var wv := 1.0 + sin(t * 24.0) * 0.08
+			DU.ellipse(self, Vector2.ZERO, 12.0 * wv, 8.0 / wv, Color(0.35, 0.65, 0.95, 0.9))
+			DU.ellipse(self, Vector2(-1, -1), 9.0 * wv, 5.5 / wv, Color(0.6, 0.85, 1.0))
+			draw_circle(Vector2(-4, -3), 2.5, Color(1, 1, 1, 0.9))
+		"ember":
+			var fl := 1.0 + sin(t * 30.0) * 0.12
+			draw_circle(Vector2.ZERO, 15.0 * fl, Color(1.0, 0.45, 0.1, 0.25))
+			draw_colored_polygon(PackedVector2Array([Vector2(-14, 0), Vector2(-4, -11 * fl), Vector2(9, -6), Vector2(12, 2), Vector2(4, 9), Vector2(-6, 7)]), Color(0.95, 0.35, 0.12))
+			draw_circle(Vector2(3, 0), 7.0, Color(1.0, 0.7, 0.25))
+			draw_circle(Vector2(5, -1), 3.5, Color(1.0, 0.95, 0.7))
+		"net":
+			for i in 6:
+				var a := float(i) * TAU / 6.0 + t * 4.0
+				draw_line(Vector2.ZERO, Vector2(cos(a), sin(a)) * 13.0, Color(0.85, 1.0, 0.75, 0.9), 1.5)
+			draw_arc(Vector2.ZERO, 8.0, 0, TAU, 6, Color(0.85, 1.0, 0.75, 0.9), 1.5)
+			draw_arc(Vector2.ZERO, 12.0, 0, TAU, 6, Color(0.7, 0.95, 0.6, 0.7), 1.2)
+		"acorn":
+			draw_set_transform(Vector2.ZERO, t * 7.0, Vector2.ONE)
+			DU.ellipse(self, Vector2(0, 3), 8.5, 10.0, Color(0.72, 0.45, 0.2))
+			DU.ellipse(self, Vector2(-2, 2), 4.0, 6.0, Color(0.85, 0.6, 0.32))
+			DU.ellipse(self, Vector2(0, -5), 10.0, 5.5, Color(0.45, 0.3, 0.16))
+			draw_line(Vector2(0, -9), Vector2(2, -14), Color(0.4, 0.26, 0.12), 2.5)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"pome":
+			draw_set_transform(Vector2.ZERO, t * 4.0, Vector2.ONE)
+			draw_circle(Vector2.ZERO, 14.0, Color(0.7, 0.12, 0.18))
+			draw_circle(Vector2(-2, -2), 12.0, Color(0.9, 0.22, 0.28))
+			draw_circle(Vector2(-5, -5), 4.0, Color(1.0, 0.6, 0.6, 0.85))
+			draw_colored_polygon(PackedVector2Array([Vector2(-5, -13), Vector2(0, -19), Vector2(5, -13), Vector2(0, -11)]), Color(0.55, 0.12, 0.15))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"sun":
+			var sg := 1.0 + sin(t * 12.0) * 0.08
+			draw_circle(Vector2.ZERO, 30.0 * sg, Color(1.0, 0.75, 0.25, 0.2))
+			for i in 10:
+				var a := float(i) * TAU / 10.0 + t * 3.0
+				draw_line(Vector2(cos(a), sin(a)) * 16.0, Vector2(cos(a), sin(a)) * 25.0 * sg, Color(1.0, 0.8, 0.3, 0.8), 3.0)
+			draw_circle(Vector2.ZERO, 16.0, Color(1.0, 0.68, 0.2))
+			draw_circle(Vector2(-2, -2), 12.0, Color(1.0, 0.85, 0.4))
+			draw_circle(Vector2(-5, -5), 4.5, Color(1.0, 0.97, 0.8))
+		"bomb":
+			draw_circle(Vector2.ZERO, 10.0, Color(0.35, 0.26, 0.2))
+			draw_circle(Vector2(-3, -3), 4.0, Color(0.6, 0.48, 0.38))
+			draw_line(Vector2(4, -8), Vector2(8, -14), Color(0.9, 0.8, 0.5), 2.0)
+			draw_circle(Vector2(8, -15), 2.5 + sin(t * 30.0), Color(1.0, 0.7, 0.2))
 		"spine":
 			var dirv := vel.normalized() if vel.length() > 1.0 else Vector2.UP
 			var tip := dirv * 14.0

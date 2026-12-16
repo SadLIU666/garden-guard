@@ -24,7 +24,7 @@ func _ready() -> void:
 	elif G.has_arg("--demo-boss"):
 		start_level(D.LEVELS.size() - 1, true)
 	elif G.arg_value("--autolevel", "") != "":
-		start_level(clampi(int(G.arg_value("--autolevel", "1")) - 1, 0, D.LEVELS.size()))
+		start_level(clampi(int(G.arg_value("--autolevel", "1")) - 1, 0, D.WEEKLY_IDX))
 	elif G.arg_value("--screen", "") == "select":
 		show_select(int(G.arg_value("--chapter", "-1")))
 	elif G.arg_value("--test-reward", "") != "":

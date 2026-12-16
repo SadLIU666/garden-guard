@@ -6,7 +6,9 @@ const D = preload("res://scripts/data.gd")
 const EnemyS = preload("res://scripts/enemy.gd")
 
 const TABS := [["plant", "植物"], ["pest", "害虫"], ["boss", "首领"], ["item", "道具"], ["counter", "克制总览"]]
-const PEST_IDS := ["snail", "ant", "beetle", "caterpillar", "caterpillar_small", "hopper", "moth", "ladybug", "spider", "weevil", "aphid", "pillbug", "dragonfly", "medic", "thief", "leafbug", "mole"]
+const PEST_IDS := ["snail", "ant", "beetle", "caterpillar", "caterpillar_small", "hopper", "moth", "ladybug", "spider", "weevil", "aphid", "pillbug", "dragonfly", "medic", "thief", "leafbug", "mole",
+	"strider", "diver", "balloon", "tortoise", "slug", "hornet", "cutworm", "eggfly", "maggot", "clicker", "cricket", "shepherd", "tiger", "rhino", "cicada", "mantis", "stick", "termite", "dung", "snowmoth", "stag"]
+const BOSS_IDS := ["king", "longhorn", "termqueen"]
 const ITEM_IDS := ["cart", "dewdrop", "shovel"]
 const ITEM_NAMES := {"cart": "喷水小车", "dewdrop": "露珠", "shovel": "铲子"}
 const SHOT_NAMES := {"seed": "刺球藤的尖刺", "ice": "冰霜蕨的冰晶", "bubble": "泡泡莲的泡泡"}
@@ -51,6 +53,51 @@ const LORE := {
 	"spider": ["控制 · 远程", "手脚麻利的织网高手，吐出的网又粘又韧。", "尽快困住或解决它；前排放石壳瓜可以替后排挡网。"],
 	"weevil": ["重甲 · 高伤害", "披着铆钉铁甲，长长的鼻子专啃植物根。", "最危险的普通害虫，别让它靠近植物，用爆发或控制解决。"],
 	"king": ["首领 · 召唤", "头戴金冠、披着红斗篷的害虫军团首领。", "血厚伤害高。减速、爆发和小车一起上，才能耗光它的血。"],
+	# ---- v2.0 第四批植物 ----
+	"hyacinth": ["水生 · 直线输出", "浮在水面上的紫色水葫芦，喝饱了池水就往外喷。", "只能种在水面上；水花能打到潜在水下的龙虱。"],
+	"caltrop": ["水生 · 一次性陷阱", "长着四只尖角的菱角，静静漂在水面等猎物。", "第一只碰到它的害虫会被拖进水里；对首领造成 {CALTROP_BOSS} 点伤害。"],
+	"honey": ["经济 · 大额", "罐子里攒满了花蜜，攒够了就倒出一大勺。", "第一次产出要等 {HONEY_FIRST} 秒，之后每 {HONEY_RATE} 秒产出 {HONEY_VALUE} 露珠，适合长关卡。"],
+	"netfern": ["对空 · 击落", "叶子卷成小网兜，专门兜住天上飞的。", "射出粘网把飞虫打下来，落地后普通子弹就能打到；蒲公英蚜会直接被打掉种子。"],
+	"acorn": ["抛射 · 便宜", "戴着小帽子的橡果，扔起东西来又稳又准。", "屋顶关卡的主力：抛射不怕屋脊，也能越过护盾。"],
+	"pome": ["抛射 · 溅射", "石榴籽一颗颗挤在一起，砸下去会四处飞溅。", "落点附近 3 行都会被溅到，适合压制成群的害虫。"],
+	"marigold": ["光环 · 加速", "金盏花一鼓劲，身边的植物都跟着精神起来。", "周围 3×3 格的植物攻击和产出速度 ×{MARIGOLD_PCT}%。"],
+	"pear": ["护墙 · 反伤", "满身尖刺的仙人掌果，谁啃谁疼。", "生命 {PEAR_HP}，啃它的害虫每秒受到 {PEAR_THORN} 点反伤。"],
+	"armor": ["叠种 · 护甲", "用老藤编成的护甲，能套在任何植物外面。", "种在已有的植物上，先替它挨 {ARMOR_HP} 点伤害。"],
+	"fan": ["一次性 · 吹风", "一扇就起风，吹得满天的虫子找不着北。", "吹走场上所有飞虫，把地面害虫往后推，还会暂时吹散雾气。"],
+	"moss": ["夜间 · 便宜经济", "夜里会发光的小苔藓，越长越亮。", "只要 25 露珠；刚种下产出小露珠，长大后产出普通露珠。白天会睡觉。"],
+	"lantern": ["照明 · 辅助", "暖洋洋的灯笼果，一亮就照透了浓雾。", "照亮周围 3×3 格：雾散开，隐身螳螂也藏不住。"],
+	"puffball": ["夜间 · 范围毒雾", "一捏就噗地喷出一团紫色孢子雾。", "夜晚喷出 {PUFFBALL_RANGE} 格长的毒雾，雾里的害虫都会受伤。白天会睡觉。"],
+	"nettle": ["地毯 · 持续伤害", "贴着地面长的荨麻，叶背全是细毛刺。", "害虫会从上面走过去，不会啃它；但碾压型的犀牛甲和推雪球甲虫会把它压扁。"],
+	"snare": ["控制 · 缠绕", "地下伸出一把细根，缠住就不放。", "缠住前方 {SNARE_RANGE} 格内最近的害虫 {SNARE_TIME} 秒。"],
+	"prism": ["穿透 · 光束", "透明的晶体花，阳光穿过就变成一道彩虹。", "光束穿透整行所有害虫；会被屋脊挡住，但能射穿推雪球甲虫的雪球。"],
+	"burrking": ["叠种 · 三行输出", "老刺球藤长出了紫色的王冠，一次能吐三颗刺。", "只能种在刺球藤上，同时向上中下三行射击。"],
+	"crystal": ["一次性 · 全屏冻结", "一颗冰透的果子，咔嚓一声满园结霜。", "冻住场上所有害虫 {CRYSTAL_FREEZE} 秒（首领时间缩短）。"],
+	"corona": ["蓄力 · 重炮", "把正午的阳光攒在花心里，憋足了才发射。", "每 {CORONA_CHARGE} 秒抛出一颗日球，造成 {CORONA_DMG} 点范围伤害并点燃害虫。"],
+	"ember": ["燃烧 · 暖意", "花瓣像跳动的火苗，身边总是暖烘烘的。", "火种会让害虫持续燃烧，对龟甲虫的壳 ×{DOME_FIRE}；周围 3×3 的植物不会被寒潮冻住。"],
+	# ---- v2.0 第四批害虫 ----
+	"strider": ["水面 · 快速", "细长的腿踩着水面滑行，连水花都不溅。", "只在水面行出现，跑得快但很脆。"],
+	"diver": ["水下潜行", "背着一个小气泡潜在水下，等靠近了才冒头。", "在水下时只有水葫芦的水花打得到；它咬住植物时会浮上来。"],
+	"balloon": ["飘浮 · 越过防线", "抓着一朵蒲公英，风往哪儿吹就往哪儿飘。", "飘在高空越过植物；对空攻击把种子打掉后，蚜虫会掉下来。"],
+	"tortoise": ["甲壳 · 全防", "背着一口小锅似的硬壳，缩进去谁都打不着。", "硬壳挡住几乎所有攻击；火焰和日球对壳造成双倍伤害。"],
+	"slug": ["分裂 · 两次", "黏糊糊的大蛞蝓，一碰就分成两半。", "大蛞蝓 → 2 只中蛞蝓 → 各 2 只小蛞蝓，范围攻击最好用。"],
+	"hornet": ["空中 · 悬停蜇刺", "黑黄条纹的大胡蜂，悬在半空专蜇植物。", "停在植物上方蜇它，普通子弹打不到；用对空攻击或粘网蕨。"],
+	"cutworm": ["地下啃根", "躲在土里的灰色大虫，专啃植物的根。", "在地下也能啃植物；荨麻毯和跺跺菇能伤到地下的它。"],
+	"eggfly": ["空中 · 下蛋", "绿莹莹的小蝇，飞过时往地里丢卵。", "边飞边丢下白色蛆虫，尽快用对空攻击打下来。"],
+	"maggot": ["小怪 · 成群", "刚孵出来的白色小蛆，扭来扭去往前拱。", "血很少，但数量多；范围攻击清理。"],
+	"clicker": ["连跳", "背一弓就能“咔”地弹起来。", "能连续跳过 {CLICK_HOPS} 株植物；高墙竹拦得住它。"],
+	"cricket": ["鼓舞", "一唱歌，周围的害虫都兴奋起来。", "定期鸣叫让周围害虫加速，优先处理。"],
+	"shepherd": ["召唤 · 牧蚜", "养蚜虫的蚂蚁，走到哪儿都带着一群。", "定期放出蚜虫，越拖越多。"],
+	"tiger": ["冲刺", "跑起来像一道绿光，撞到植物才停。", "前半程速度极快，撞上第一株植物后变慢。"],
+	"rhino": ["冲撞 · 碾压", "头顶一只大角，一头撞上去植物都发抖。", "第一下冲撞造成 {RHINO_RAM} 点伤害，还会压扁地上的荨麻毯。"],
+	"cicada": ["尖鸣 · 眩晕", "一张嘴就是震耳的长鸣，植物都被吵晕了。", "定期让附近的植物晕 {CICADA_STUN} 秒，停止工作。"],
+	"mantis": ["隐身", "绿得和竹叶一模一样，站着不动就看不见。", "雾里隐身时打不到；灯笼果照亮或蒲扇叶吹散雾后现形。"],
+	"stick": ["撑竿跳", "像根树枝，关键时刻还能当撑竿。", "第一次遇到植物会撑竿跳过去，之后变慢；高墙竹拦得住它。"],
+	"termite": ["蛀蚀 · 破墙", "白白胖胖，专挑最硬的木头啃。", "啃护墙类植物（石壳瓜、高墙竹、刺梨盾、藤编甲）时伤害 ×{TERMITE_MUL}。"],
+	"dung": ["推雪球 · 碾压", "推着一颗大雪球，滚到哪儿压到哪儿。", "雪球直接压扁第一株植物（重型植物只受 {SNOWBALL_CRUSH} 伤害）；棱镜光束能射穿雪球。"],
+	"snowmoth": ["空中 · 冻结", "翅膀上落满白霜，飞过之处一片冰凉。", "飞过植物时把它冻住 {FROST_TIME} 秒；炭火菊身边的植物不会被冻。"],
+	"stag": ["重甲 · 大颚", "一对大颚像钳子，夹住了就不松口。", "血厚、啃咬凶，用减速和爆发处理。"],
+	"longhorn": ["首领 · 三阶段", "长长的触角像两根鞭子，铠甲上全是铆钉。", "一阶段铠甲减伤并召唤；二阶段甲碎后飞起来投弹，只有抛射和对空攻击打得到；三阶段落地狂暴。"],
+	"termqueen": ["首领 · 三阶段", "白蚁之国的女王，肚子里装满了卵。", "一阶段召唤白蚁；二阶段钻地换行；三阶段狂暴产卵。准备好范围攻击。"],
 	"cart": ["最后防线", "每一行都有一辆，小车里的水箱永远是满的。", "每行只能用一次，别让害虫太早把它逼出来。"],
 	"dewdrop": ["货币", "天上掉下来的小水珠，植物们最爱的零钱。", "点击就能收集；放太久会消失。"],
 	"shovel": ["工具", "园丁的老伙计，种错了就铲掉重来。", "铲掉植物不会退还露珠，放之前想清楚。"],
@@ -129,6 +176,40 @@ const PAIRS := [
 	["mole", "dew", "从地下钻过整片防线，钻出来时就在后排的晨露花旁边"],
 	["mole", "burr", "在地下时尖刺打不到它"],
 	["caterpillar", "burr", "单体子弹每打倒一只就分裂成 {SPLIT} 只小毛虫，越打越多"],
+	# ---- v2.0 ----
+	["hyacinth", "diver", "水花能打到潜在水下的龙虱"],
+	["caltrop", "rhino", "一口把冲过来的犀牛甲拖进水里"],
+	["netfern", "hornet", "粘网把悬停的大胡蜂打下来"],
+	["netfern", "balloon", "粘网直接打掉蒲公英种子"],
+	["netfern", "eggfly", "在它下蛋之前把它网下来"],
+	["thistle", "snowmoth", "追踪尖刺打得到高空的雪蛾"],
+	["ember", "tortoise", "火种对龟甲虫的壳造成 ×{DOME_FIRE} 伤害"],
+	["ember", "snowmoth", "暖意让身边的植物不会被冻住"],
+	["corona", "tortoise", "日球对硬壳双倍伤害，还会点燃本体"],
+	["prism", "dung", "光束直接射穿雪球打到本体"],
+	["lantern", "mantis", "照亮后隐身螳螂无处可藏"],
+	["fan", "balloon", "一阵风把所有飘着的害虫吹出场外"],
+	["bamboo", "clicker", "太高了，叩头虫跳不过去"],
+	["bamboo", "stick", "竹节虫的撑竿也越不过高墙竹"],
+	["pome", "slug", "溅射一次打到分裂出来的一群小蛞蝓"],
+	["puffball", "maggot", "毒雾一次熏倒一排小蛆"],
+	["nettle", "cutworm", "地下的地老虎也会被荨麻扎到"],
+	["snare", "tiger", "缠住冲刺中的虎甲虫"],
+	["pear", "stag", "锹甲啃得越狠，扎得越疼"],
+	["crystal", "cricket", "冻住整群被鼓舞的害虫"],
+	["termite", "shell", "啃护墙伤害 ×{TERMITE_MUL}"],
+	["termite", "pear", "刺梨盾也是护墙，挡不住白蚁"],
+	["dung", "shell", "雪球直接碾过护墙"],
+	["rhino", "nettle", "犀牛甲直接压扁荨麻毯"],
+	["cicada", "burr", "尖鸣让附近的植物晕 {CICADA_STUN} 秒"],
+	["tortoise", "burr", "直线子弹全被硬壳挡下"],
+	["hornet", "burr", "悬停在高处，地面子弹打不到"],
+	["diver", "reed", "潜在水下时长枪也扎不到"],
+	["mantis", "burr", "隐身时子弹直接穿过去"],
+	["snowmoth", "frost", "被冻住的植物一段时间不能攻击"],
+	["longhorn", "burr", "飞起来以后直线子弹打不到"],
+	["acorn", "longhorn", "抛射能砸到低飞的天牛将军"],
+	["chili", "termqueen", "女王狂暴前用爆发压掉一大截血"],
 ]
 
 static var _vars: Dictionary = {}
@@ -186,6 +267,39 @@ static func vars() -> Dictionary:
 	v["PILL_ARMOR_PCT"] = _n(D.PILL_ARMOR * 100.0)
 	v["MEDIC_RATE"] = _n(D.MEDIC_RATE)
 	v["MEDIC_HEAL"] = _n(D.MEDIC_HEAL)
+	v["CALTROP_BOSS"] = _n(D.CALTROP_BOSS_DMG)
+	v["HONEY_FIRST"] = _n(D.HONEY_FIRST)
+	v["HONEY_RATE"] = _n(D.HONEY_RATE)
+	v["HONEY_VALUE"] = str(D.HONEY_VALUE)
+	v["MARIGOLD_PCT"] = _n(D.MARIGOLD_BOOST * 100.0)
+	v["PEAR_HP"] = _n(float(P["pear"]["hp"]))
+	v["PEAR_THORN"] = _n(D.PEAR_THORN)
+	v["ARMOR_HP"] = _n(float(P["armor"]["hp"]))
+	v["PUFFBALL_RANGE"] = _n(D.PUFFBALL_RANGE)
+	v["SNARE_RANGE"] = _n(D.SNARE_RANGE)
+	v["SNARE_TIME"] = _n(D.SNARE_TIME)
+	v["CRYSTAL_FREEZE"] = _n(D.CRYSTAL_FREEZE)
+	v["CORONA_CHARGE"] = _n(D.CORONA_CHARGE)
+	v["CORONA_DMG"] = _n(D.CORONA_DMG)
+	v["DOME_FIRE"] = _n(D.DOME_FIRE_MUL)
+	v["CLICK_HOPS"] = str(D.CLICK_HOPS)
+	v["RHINO_RAM"] = _n(D.RHINO_RAM)
+	v["CICADA_STUN"] = _n(D.CICADA_STUN)
+	v["TERMITE_MUL"] = _n(D.TERMITE_MUL)
+	v["SNOWBALL_CRUSH"] = _n(D.SNOWBALL_CRUSH)
+	v["FROST_TIME"] = _n(D.FROST_TIME)
+	v["HYA_DMG"] = _n(D.HYACINTH_DMG)
+	v["NET_DMG"] = _n(D.NETFERN_DMG)
+	v["ACORN_DMG"] = _n(D.ACORN_DMG)
+	v["POME_DMG"] = _n(D.POME_DMG)
+	v["POME_SPLASH"] = _n(D.POME_SPLASH)
+	v["MOSS_RATE"] = _n(D.MOSS_RATE)
+	v["MOSS_SMALL"] = str(D.MOSS_SMALL)
+	v["PUFFBALL_DMG"] = _n(D.PUFFBALL_DMG)
+	v["NETTLE_DMG"] = _n(D.NETTLE_DMG)
+	v["PRISM_DMG"] = _n(D.PRISM_DMG)
+	v["SEED_DMG"] = _n(D.SEED_DMG)
+	v["EMBER_DMG"] = _n(D.EMBER_DMG)
 	_vars = v
 	return v
 
@@ -199,7 +313,7 @@ static func fmt(text: String) -> String:
 static func kind_of(id: String) -> String:
 	if D.PLANTS.has(id):
 		return "plant"
-	if id == "king":
+	if D.BOSSES.has(id):
 		return "boss"
 	if D.ENEMIES.has(id):
 		return "pest"
@@ -209,7 +323,7 @@ static func ids_of(tab: String) -> Array:
 	match tab:
 		"plant": return D.PLANT_ORDER.duplicate()
 		"pest": return PEST_IDS.duplicate()
-		"boss": return ["king"]
+		"boss": return BOSS_IDS.duplicate()
 		"item": return ITEM_IDS.duplicate()
 	return []
 
@@ -279,8 +393,8 @@ static func levels_text(id: String) -> String:
 	var key := "caterpillar" if id == "caterpillar_small" else id
 	var parts := PackedStringArray()
 	for lv in D.LEVELS:
-		if key == "king":
-			if lv.get("boss", false):
+		if D.BOSSES.has(key):
+			if D.boss_key(lv) == key:
 				parts.append(str(lv["id"]))
 			continue
 		for pe in lv["pool"]:
@@ -326,6 +440,17 @@ static func plant_dps(id: String) -> float:
 		"bell": return float(D.BELL_DMG[0]) / D.BELL_RATE
 		"bubble": return D.BUBBLE_DMG / D.BUBBLE_RATE
 		"hive": return float(D.HIVE_BEES) * D.BEE_DMG / D.HIVE_RATE
+		"hyacinth": return D.HYACINTH_DMG / D.HYACINTH_RATE
+		"acorn": return D.ACORN_DMG / D.ACORN_RATE
+		"pome": return D.POME_DMG / D.POME_RATE
+		"prism": return D.PRISM_DMG / D.PRISM_RATE
+		"puffball": return D.PUFFBALL_DMG / D.PUFFBALL_RATE
+		"netfern": return D.NETFERN_DMG / D.NETFERN_RATE
+		"nettle": return D.NETTLE_DMG / D.NETTLE_RATE
+		"ember": return D.EMBER_DMG / D.EMBER_RATE + D.BURN_DPS
+		"snare": return D.SNARE_DMG / D.SNARE_RATE
+		"corona": return D.CORONA_DMG / D.CORONA_CHARGE
+		"burrking": return 3.0 * D.SEED_DMG / D.SEED_RATE
 	return 0.0
 
 static func _max_plant(key: String) -> float:
@@ -349,8 +474,8 @@ static func plant_stats(id: String) -> Array:
 	var cost := float(p["cost"])
 	rows.append(row("花费", "%s 露珠" % _n(cost), cost / _max_plant("cost"), Color(0.3, 0.6, 0.9)))
 	rows.append(row("冷却", "%s 秒（种下后多久能再种）" % _n(float(p["cd"])), float(p["cd"]) / _max_plant("cd"), Color(0.55, 0.55, 0.8)))
-	if id == "chili":
-		rows.append(row("生命", "不会被啃（炸完就消失）"))
+	if D.INSTANT.has(id):
+		rows.append(row("生命", "不会被啃（用完就消失）"))
 	else:
 		var hp := float(p["hp"])
 		rows.append(row("生命", _n(hp), sqrt(hp) / sqrt(_max_plant("hp")), Color(0.4, 0.75, 0.3)))
@@ -410,7 +535,13 @@ static func plant_stats(id: String) -> Array:
 			rows.append(row("攻击间隔", "%s 秒" % _n(D.HIVE_RATE)))
 			rows.append(row("秒伤", "%s" % _n(dps), dbar, Color(0.95, 0.6, 0.2)))
 			rows.append(row("射程", "全场：追踪离它最近的害虫，不限行数，无视护盾"))
-	if id == "chili":
+		_:
+			if V2_STATS.has(id):
+				for kv in V2_STATS[id]:
+					rows.append(row(kv[0], fmt(kv[1])))
+				if dps > 0.0:
+					rows.append(row("秒伤", "%s" % _n(dps), dbar, Color(0.95, 0.6, 0.2)))
+	if D.INSTANT.has(id):
 		rows.append(row("升级", "一次性植物，不能升级"))
 	else:
 		var tr := G.upg_tier(id)
@@ -421,13 +552,60 @@ static func plant_stats(id: String) -> Array:
 	rows.append(row("获得方式", levels_text(id)))
 	return rows
 
+const V2_STATS := {
+	"hyacinth": [["伤害", "{HYA_DMG} / 发"], ["位置", "只能种在水面上"], ["特点", "水花能打到潜在水下的龙虱"]],
+	"caltrop": [["效果", "把第一只碰到它的害虫拖进水里（首领受到 {CALTROP_BOSS} 点伤害）"], ["位置", "只能种在水面上"]],
+	"honey": [["产出", "每 {HONEY_RATE} 秒 +{HONEY_VALUE} 露珠（第一次需要 {HONEY_FIRST} 秒）"]],
+	"netfern": [["伤害", "粘网 {NET_DMG}，没有飞虫时吐小刺球"], ["效果", "把飞虫打下来变成地面害虫"]],
+	"acorn": [["伤害", "{ACORN_DMG} / 发"], ["射程", "抛射，不怕屋脊和护盾"]],
+	"pome": [["伤害", "{POME_DMG} / 发，周围 3 行溅射 {POME_SPLASH}"], ["射程", "抛射，不怕屋脊和护盾"]],
+	"marigold": [["光环", "周围 3×3 格植物攻击/产出速度 ×{MARIGOLD_PCT}%"]],
+	"pear": [["反伤", "啃它的害虫每秒受到 {PEAR_THORN} 伤害"]],
+	"armor": [["护甲", "{ARMOR_HP} 点，替里面的植物挨打"], ["种法", "种在已有的植物上（一次性、即时植物和地毯除外）"]],
+	"fan": [["效果", "吹走所有飞虫，地面害虫后退一格，吹散雾气 15 秒"]],
+	"moss": [["产出", "每 {MOSS_RATE} 秒产出露珠（长大前 {MOSS_SMALL}，长大后 25）"], ["时间", "只在夜晚工作"]],
+	"lantern": [["照明", "照亮周围 3×3 格，驱散雾气、让隐身螳螂现形"]],
+	"puffball": [["伤害", "{PUFFBALL_DMG} / 次，前方 {PUFFBALL_RANGE} 格内全部命中"], ["时间", "只在夜晚工作"]],
+	"nettle": [["伤害", "每秒 {NETTLE_DMG}，地下的害虫也算"], ["特点", "害虫会从上面走过去；会被犀牛甲、推雪球甲虫压扁"]],
+	"snare": [["控制", "缠住前方 {SNARE_RANGE} 格内最近的害虫 {SNARE_TIME} 秒（首领时间缩短）"]],
+	"prism": [["伤害", "{PRISM_DMG}，穿透整行"], ["特点", "屋顶上会被屋脊挡住"]],
+	"burrking": [["伤害", "三行各 {SEED_DMG} / 发"], ["种法", "只能种在刺球藤上"]],
+	"crystal": [["效果", "冻住全场害虫 {CRYSTAL_FREEZE} 秒，并造成少量伤害"]],
+	"corona": [["伤害", "{CORONA_DMG} 范围伤害 + 燃烧"], ["蓄力", "{CORONA_CHARGE} 秒"]],
+	"ember": [["伤害", "{EMBER_DMG} / 发 + 燃烧"], ["暖意", "周围 3×3 的植物不会被寒潮和雪蛾冻住"]],
+}
+
 static func _max_pest(key: String) -> float:
 	var m := 1.0
 	for id in D.ENEMIES:
-		if id == "king":
+		if D.BOSSES.has(id):
 			continue
 		m = maxf(m, float(D.ENEMIES[id][key]))
 	return m
+
+const V2_PEST_STATS := {
+	"strider": [["路线", "只走水面行"]],
+	"diver": [["路线", "只走水面行，潜在水下"], ["弱点", "水葫芦的水花"]],
+	"balloon": [["飞行", "高空飘过所有植物"], ["落地", "种子被打掉后变成一只蚜虫"]],
+	"tortoise": [["硬壳", "壳挡住几乎所有攻击，火焰 ×{DOME_FIRE}"]],
+	"slug": [["分裂", "大 → 2 中 → 4 小"]],
+	"hornet": [["飞行", "悬停在植物上方蜇它"]],
+	"cutworm": [["地下", "在地下也能啃植物"]],
+	"eggfly": [["下蛋", "飞行中定期丢下蛆虫"]],
+	"clicker": [["连跳", "最多跳过 {CLICK_HOPS} 株植物"]],
+	"cricket": [["鼓舞", "周围害虫加速"]],
+	"shepherd": [["召唤", "定期放出蚜虫"]],
+	"tiger": [["冲刺", "撞上第一株植物前非常快"]],
+	"rhino": [["冲撞", "第一下 {RHINO_RAM} 伤害；压扁荨麻毯"]],
+	"cicada": [["尖鸣", "附近植物晕 {CICADA_STUN} 秒"]],
+	"mantis": [["隐身", "雾里没被照亮时打不到"]],
+	"stick": [["撑竿跳", "第一次遇到植物会跳过去"]],
+	"termite": [["破墙", "啃护墙 ×{TERMITE_MUL}"]],
+	"dung": [["雪球", "压扁第一株植物（重型植物受 {SNOWBALL_CRUSH}）"]],
+	"snowmoth": [["冻结", "飞过的植物被冻 {FROST_TIME} 秒"]],
+	"longhorn": [["阶段", "60% 血甲碎起飞、25% 血落地狂暴"], ["召唤", "定期召唤甲虫、虎甲和叩头虫"], ["投弹", "飞行时向植物投弹"]],
+	"termqueen": [["阶段", "66% 血开始钻地换行、33% 血狂暴产卵"], ["召唤", "定期召唤白蚁和蛆虫"]],
+}
 
 static func pest_stats(id: String) -> Array:
 	var e: Dictionary = D.ENEMIES[id]
@@ -465,11 +643,14 @@ static func pest_stats(id: String) -> Array:
 			rows.append(row("召唤", "每 %s 秒召唤一只疾行蚂蚁" % _n(D.KING_SUMMON)))
 			rows.append(row("跺地", "周期性停下来跺地（震屏），这时它不会前进"))
 			rows.append(row("弱点", "泡泡困不住它；小车只能造成 %s 点伤害（约 %s%%）" % [_n(D.MOWER_KING_DMG), _n(D.MOWER_KING_DMG / hp * 100.0)]))
+	if V2_PEST_STATS.has(id):
+		for kv in V2_PEST_STATS[id]:
+			rows.append(row(kv[0], fmt(kv[1])))
 	rows.append(row("出现关卡", levels_text(id)))
 	var stars := ""
 	for i in 4:
 		stars += "★" if i < int(e["cost"]) else "☆"
-	if id != "king":
+	if not D.BOSSES.has(id):
 		rows.append(row("危险度", stars))
 	return rows
 

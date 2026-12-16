@@ -28,11 +28,11 @@ var loadout: Array = []      # 上次带的植物
 var args := PackedStringArray()
 var sounds := {}
 var players: Array = []
-const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock"]
+const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock", "shoot_water", "shoot_ember", "honey", "moss", "crystal", "fan_gust", "pome_burst", "prism_beam", "acorn_thunk", "puff_cloud", "caltrop", "net_shoot", "marigold", "pear_thorn", "armor_on", "burrking", "nettle", "lantern", "snare", "corona_charge", "corona_blast", "plant_water", "deny", "frost_wave", "strider", "diver", "cutworm", "hornet", "eggfly", "maggot", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon_pop", "stag", "longhorn", "longhorn_bomb", "queen", "queen_eggs", "boss_phase", "banner_big"]
 # 旧名字 → 新音效（兼容）
 const SFX_ALIAS := {"shoot": "shoot_seed", "hit": "hit_thorn", "ice": "hit_ice", "fire": "hit_fire", "bubble": "shoot_bubble", "bee": "bees", "web": "web_spit"}
 # 每个音效的音量微调（dB）：频繁的命中/发射声更轻，大事件更响
-const SFX_VOL := {"shoot_seed": -7.0, "shoot_ice": -6.0, "shoot_spore": -7.0, "shoot_needle": -7.0, "shoot_bubble": -6.0, "shoot_spine": -7.0, "lob": -5.0, "lash": -4.0, "zap": -4.0, "bees": -6.0, "chili_fuse": -5.0, "boom": 0.0, "boom_small": -2.0, "berry_arm": -5.0, "stomp": -2.0, "heal": -5.0, "mint": -8.0, "dew_make": -6.0, "collect": -3.0, "plant": -2.0, "shovel": -3.0, "mower": -1.0, "wilt": -5.0, "hit_thorn": -9.0, "hit_ice": -8.0, "hit_fire": -7.0, "hit_elec": -8.0, "hit_water": -8.0, "hit_blunt": -6.0, "hit_whip": -7.0, "hit_sting": -9.0, "hit_soft": -9.0, "hit_pierce": -8.0, "chomp": -9.0, "die": -5.0, "die_big": -3.0, "split": -5.0, "clink": -6.0, "shield_break": -3.0, "umbrella": -5.0, "web_spit": -5.0, "web_land": -5.0, "trap": -4.0, "bubble_pop": -6.0, "pill_roll": -5.0, "pill_bump": -5.0, "hop": -6.0, "flutter": -8.0, "dragonfly": -8.0, "medic": -6.0, "steal": -4.0, "burrow": -5.0, "emerge": -4.0, "boss_stomp": 0.0, "boss_summon": -2.0, "click": -6.0, "pop": -5.0, "card": -6.0, "alarm": -2.0, "win": -1.0, "lose": -2.0, "unlock": -3.0}
+const SFX_VOL := {"shoot_seed": -7.0, "shoot_ice": -6.0, "shoot_spore": -7.0, "shoot_needle": -7.0, "shoot_bubble": -6.0, "shoot_spine": -7.0, "lob": -5.0, "lash": -4.0, "zap": -4.0, "bees": -6.0, "chili_fuse": -5.0, "boom": 0.0, "boom_small": -2.0, "berry_arm": -5.0, "stomp": -2.0, "heal": -5.0, "mint": -8.0, "dew_make": -6.0, "collect": -3.0, "plant": -2.0, "shovel": -3.0, "mower": -1.0, "wilt": -5.0, "hit_thorn": -9.0, "hit_ice": -8.0, "hit_fire": -7.0, "hit_elec": -8.0, "hit_water": -8.0, "hit_blunt": -6.0, "hit_whip": -7.0, "hit_sting": -9.0, "hit_soft": -9.0, "hit_pierce": -8.0, "chomp": -9.0, "die": -5.0, "die_big": -3.0, "split": -5.0, "clink": -6.0, "shield_break": -3.0, "umbrella": -5.0, "web_spit": -5.0, "web_land": -5.0, "trap": -4.0, "bubble_pop": -6.0, "pill_roll": -5.0, "pill_bump": -5.0, "hop": -6.0, "flutter": -8.0, "dragonfly": -8.0, "medic": -6.0, "steal": -4.0, "burrow": -5.0, "emerge": -4.0, "boss_stomp": 0.0, "boss_summon": -2.0, "click": -6.0, "pop": -5.0, "card": -6.0, "alarm": -2.0, "win": -1.0, "lose": -2.0, "unlock": -3.0, "shoot_water": -7.0, "shoot_ember": -7.0, "honey": -5.0, "moss": -7.0, "crystal": -1.0, "fan_gust": -2.0, "pome_burst": -4.0, "prism_beam": -5.0, "acorn_thunk": -7.0, "puff_cloud": -7.0, "caltrop": -3.0, "net_shoot": -6.0, "marigold": -7.0, "pear_thorn": -10.0, "armor_on": -3.0, "burrking": -7.0, "nettle": -11.0, "lantern": -5.0, "snare": -4.0, "corona_charge": -6.0, "corona_blast": -1.0, "plant_water": -2.0, "deny": -6.0, "frost_wave": -2.0, "strider": -9.0, "diver": -6.0, "cutworm": -7.0, "hornet": -8.0, "eggfly": -6.0, "maggot": -8.0, "clicker": -7.0, "tortoise": -7.0, "slug": -6.0, "cricket": -7.0, "shepherd": -5.0, "tiger": -5.0, "rhino": -3.0, "cicada": -5.0, "termite": -9.0, "stick": -7.0, "dung": -4.0, "mantis": -5.0, "snowmoth": -6.0, "balloon_pop": -5.0, "stag": -8.0, "longhorn": -1.0, "longhorn_bomb": -4.0, "queen": -1.0, "queen_eggs": -5.0, "boss_phase": 0.0, "banner_big": -3.0}
 const SFX_MAX_VOICES := 3
 var sfx_on := true
 var volume := 0.8
@@ -403,6 +403,13 @@ func _sync_rewards() -> void:
 			bonus += int(rw["dew"])
 		if rw.has("endless"):
 			endless_open = true
+		if rw.has("skin"):
+			_own_free_skin(str(rw["skin"]))
+		if D.LEVELS[i].has("grant") and not owned.has(D.LEVELS[i]["grant"]):
+			owned.append(D.LEVELS[i]["grant"])
+		var bk := D.boss_key(D.LEVELS[i])
+		if bk != "" and not seen_pests.has(bk):
+			seen_pests.append(bk)
 		# 打过的关卡里的害虫都算见过（图鉴）
 		for pe in D.LEVELS[i]["pool"]:
 			if not seen_pests.has(pe[0]):
@@ -499,6 +506,10 @@ func level_won(idx: int, got_stars: int) -> Dictionary:
 			dew_bonus += int(rw["dew"])
 		if rw.has("endless"):
 			endless_open = true
+		if rw.has("seeds"):
+			seeds += int(rw["seeds"])
+		if rw.has("skin"):
+			_own_free_skin(str(rw["skin"]))
 		_sync_rewards()
 	save_game()
 	return rw
@@ -539,6 +550,21 @@ func see_pest(kind: String) -> void:
 	if not seen_pests.has(kind):
 		seen_pests.append(kind)
 		save_game()
+
+# v2.0：关卡开局赠送的植物（水葫芦、萤光苔、炭火菊），打开这一关就拥有
+func grant_plant(id: String) -> void:
+	if owned.has(id):
+		return
+	owned.append(id)
+	_sync_rewards()
+	save_game()
+
+# v2.0：关卡奖励的皮肤，所有植物都能用
+func _own_free_skin(sid: String) -> void:
+	var arr: Array = (skins_owned.get("*", []) as Array).duplicate()
+	if not arr.has(sid):
+		arr.append(sid)
+		skins_owned["*"] = arr
 
 func has_plant(id: String) -> bool:
 	return owned.has(id) or has_arg("--force-unlock")
@@ -897,7 +923,7 @@ func skin_of(pid: String) -> String:
 	return s
 
 func owns_skin(pid: String, sid: String) -> bool:
-	return sid == "base" or has_arg("--force-unlock") or (skins_owned.get(pid, []) as Array).has(sid)
+	return sid == "base" or has_arg("--force-unlock") or (skins_owned.get(pid, []) as Array).has(sid) or (skins_owned.get("*", []) as Array).has(sid)
 
 func buy_skin(pid: String, sid: String) -> bool:
 	var d: Dictionary = D.skin_def(sid)

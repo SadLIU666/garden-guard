@@ -25,14 +25,99 @@ const PLANTS := {
 	"twin": {"name": "双生露花", "cost": 125, "cd": 7.5, "hp": 300, "desc": "两朵花一起开，每次产出两颗露珠"},
 	"cone": {"name": "松果炮", "cost": 175, "cd": 7.5, "hp": 300, "desc": "抛出沉重的松果，砸中后还会溅射旁边的害虫"},
 	"thump": {"name": "跺跺菇", "cost": 125, "cd": 10.0, "hp": 400, "desc": "用力跺地震伤前方的害虫，还能把地下的害虫震出来"},
+
+	# ---- v2.0 第四批植物 ----
+	"honey": {"name": "蜜罐花", "cost": 100, "cd": 12.0, "hp": 300, "desc": "攒满一罐蜂蜜，产出一颗值 75 的大露珠（起步慢）"},
+	"moss": {"name": "萤光苔", "cost": 25, "cd": 7.5, "hp": 200, "desc": "夜里醒来的小苔藓，产出小露珠，长大后露珠变大"},
+	"crystal": {"name": "冰晶果", "cost": 125, "cd": 40.0, "hp": 99999, "desc": "一用就碎：冻住全场害虫 4 秒"},
+	"fan": {"name": "蒲扇叶", "cost": 75, "cd": 25.0, "hp": 99999, "desc": "一用就碎：大风吹飞所有飞虫，地面害虫后退，浓雾散开"},
+	"pome": {"name": "石榴炮", "cost": 250, "cd": 7.5, "hp": 300, "desc": "抛出大石榴，炸开后溅射周围 3×3 格"},
+	"prism": {"name": "棱镜花", "cost": 200, "cd": 7.5, "hp": 300, "desc": "射出一道彩虹光束，穿透整行害虫和护盾"},
+	"acorn": {"name": "橡果投手", "cost": 100, "cd": 7.5, "hp": 300, "desc": "便宜的抛射手，橡果越过屋脊和护墙"},
+	"puffball": {"name": "孢雾菇", "cost": 75, "cd": 7.5, "hp": 300, "desc": "夜里喷出孢子云，伤害前方 3 格半内所有害虫，能熏到隐身的"},
+	"hyacinth": {"name": "水葫芦", "cost": 100, "cd": 7.5, "hp": 300, "desc": "只能种在水面上，喷出水弹，能打到潜水的害虫"},
+	"caltrop": {"name": "菱刺", "cost": 50, "cd": 20.0, "hp": 300, "desc": "只能种在水面上，把第一只游过来的害虫拖下水"},
+	"netfern": {"name": "粘网蕨", "cost": 125, "cd": 7.5, "hp": 300, "desc": "向空中射出粘网，把飞虫网下来；没有飞虫时射小种子"},
+	"marigold": {"name": "鼓舞金盏", "cost": 125, "cd": 15.0, "hp": 300, "desc": "为周围 3×3 格的植物加油，攻击和产出速度 +35%"},
+	"pear": {"name": "刺梨盾", "cost": 125, "cd": 25.0, "hp": 2600, "desc": "满身尖刺的护墙，啃它的害虫会被扎伤"},
+	"armor": {"name": "藤编甲", "cost": 125, "cd": 25.0, "hp": 2000, "desc": "套在已有植物外面的藤编护甲，害虫要先啃坏它"},
+	"burrking": {"name": "刺球王", "cost": 200, "cd": 10.0, "hp": 400, "desc": "只能种在刺球藤上：同时向本行和上下两行发射尖刺"},
+	"nettle": {"name": "荨麻毯", "cost": 100, "cd": 7.5, "hp": 300, "desc": "铺在地上的荨麻，害虫走过就被扎，不会被啃（会被重甲碾碎）"},
+	"lantern": {"name": "灯笼果", "cost": 25, "cd": 20.0, "hp": 300, "desc": "照亮周围 3×3 格：驱散浓雾，让隐身的害虫现形"},
+	"ember": {"name": "炭火菊", "cost": 175, "cd": 7.5, "hp": 300, "desc": "发射会燃烧的火种；暖意护住周围 3×3 格不被冰冻，还能融化雪球"},
+	"snare": {"name": "缠根草", "cost": 100, "cd": 7.5, "hp": 300, "desc": "伸出根须缠住前方 3 格内的害虫，让它 3 秒动弹不得"},
+	"corona": {"name": "日冕花", "cost": 325, "cd": 15.0, "hp": 350, "desc": "蓄力 7 秒，射出炽热日球，炸伤一大片害虫并点燃它们"},
 }
 # 按获得顺序排列（图鉴、选植物界面都用这个顺序）
 const PLANT_ORDER := ["dew", "burr", "shell", "frost", "vine", "mint", "chili", "bell", "bamboo", "berry",
-	"puff", "twin", "thistle", "reed", "cone", "glow", "bubble", "aloe", "thump", "hive"]
-const HEAVY_PLANTS := ["shell", "bamboo"]   # 切叶蚁偷不动
-const NIGHT_THEMES := [3, 4]                # 月光菇在这些场景醒着
+	"puff", "twin", "thistle", "reed", "cone", "glow", "bubble", "aloe", "thump", "hive",
+	"hyacinth", "caltrop", "honey", "netfern", "acorn", "pome", "marigold", "pear", "armor", "fan",
+	"moss", "lantern", "puffball", "nettle", "snare", "prism", "burrking", "crystal", "corona", "ember"]
+const HEAVY_PLANTS := ["shell", "bamboo", "pear", "armor", "burrking"]   # 切叶蚁偷不动
+const NIGHT_THEMES := [3, 4, 6, 9]                # 月光菇在这些场景醒着
 
 # 植物战斗数值（伤害 / 间隔）——游戏逻辑和图鉴都读这里，改数值只改这一处
+# ---------------- v2.0 新植物规则 ----------------
+const PLANT_ORDER_V2 := ["caltrop", "honey", "netfern", "acorn", "pome", "marigold", "pear", "armor", "fan",
+	"lantern", "puffball", "nettle", "snare", "prism", "burrking", "crystal", "corona", "ember"]
+const AQUATIC := ["hyacinth", "caltrop"]                     # 只能种在水面上
+const WATER_OK := ["hyacinth", "caltrop", "chili", "crystal", "fan", "armor"]   # 水面上能放的
+const ON_TOP := {"armor": "", "burrking": "burr"}            # 叠种：armor 可套任意植物；burrking 只能种在刺球藤上
+const INSTANT := ["chili", "crystal", "fan"]
+const NIGHT_ONLY := ["glow", "moss", "puffball"]
+const DEFENSIVE := ["shell", "bamboo", "pear", "armor"]
+const FLAT_PLANTS := ["nettle"]                              # 害虫从上面走过去，不啃
+const LOBBERS := ["puff", "cone", "acorn", "pome", "corona"]
+const HONEY_FIRST := 24.0
+const HONEY_RATE := 30.0
+const HONEY_VALUE := 75
+const MOSS_FIRST := 8.0
+const MOSS_RATE := 20.0
+const MOSS_SMALL := 15
+const MOSS_GROW := 90.0
+const CRYSTAL_FREEZE := 4.0
+const CRYSTAL_DMG := 20.0
+const FAN_PUSH := 60.0
+const POME_RATE := 3.2
+const POME_DMG := 70.0
+const POME_SPLASH := 35.0
+const PRISM_RATE := 2.6
+const PRISM_DMG := 40.0
+const ACORN_RATE := 2.2
+const ACORN_DMG := 30.0
+const PUFFBALL_RATE := 2.4
+const PUFFBALL_DMG := 22.0
+const PUFFBALL_RANGE := 3.5
+const HYACINTH_RATE := 1.4
+const HYACINTH_DMG := 22.0
+const CALTROP_BOSS_DMG := 800.0
+const NETFERN_RATE := 1.6
+const NETFERN_DMG := 20.0
+const MARIGOLD_BOOST := 1.35
+const PEAR_THORN := 20.0
+const NETTLE_DMG := 20.0
+const NETTLE_RATE := 1.0
+const EMBER_RATE := 1.6
+const EMBER_DMG := 24.0
+const BURN_DPS := 10.0
+const BURN_TIME := 3.0
+const EMBER_SPLASH := 8.0
+const SNARE_RATE := 6.0
+const SNARE_TIME := 3.0
+const SNARE_DMG := 15.0
+const SNARE_RANGE := 3.0
+const CORONA_CHARGE := 7.0
+const CORONA_DMG := 300.0
+const CORONA_R := 1.2
+# 场景机制：水面行、屋脊、寒潮
+const THEME_WATER := {5: [1, 3]}
+const ROOF_THEMES := [7]
+const ROOF_RIDGE_COL := 4        # 屋脊在第 4 列左侧：左边 4 列的直线子弹会撞上屋脊
+const SNOW_THEMES := [8]
+const FROST_GAP := [15.0, 21.0]
+const FROST_TIME := 3.0
+const SWIMMERS := ["strider", "diver"]
+
 const DEW_FIRST := 15.0      # 晨露花第一次产出露珠的等待时间
 const DEW_RATE := 22.0
 const DEW_VALUE := 25
@@ -129,10 +214,56 @@ const ENEMIES := {
 	"leafbug": {"name": "叶伞椿象", "hp": 520, "speed": 13.0, "dps": 45.0, "cost": 3, "desc": "举着叶子伞，挡住所有从天上落下的抛射攻击"},
 	"mole": {"name": "掘土蝼蛄", "hp": 480, "speed": 20.0, "dps": 60.0, "cost": 3, "desc": "从地下钻过防线，在后排钻出来啃植物"},
 	"king": {"name": "蝗虫大王", "hp": 7000, "speed": 5.0, "dps": 400.0, "cost": 0, "desc": "害虫军团的首领，会踩地并召唤蚂蚁"},
+
+	# ---- v2.0 第四批害虫 ----
+	"strider": {"name": "踏水黾", "hp": 260, "speed": 34.0, "dps": 40.0, "cost": 2, "desc": "只在水面行出现，滑得飞快"},
+	"diver": {"name": "潜水龙虱", "hp": 420, "speed": 16.0, "dps": 55.0, "cost": 3, "desc": "潜在水下前进，只有水葫芦、菱刺和爆炸打得到；咬植物时才浮上来"},
+	"cutworm": {"name": "地老虎", "hp": 380, "speed": 18.0, "dps": 50.0, "cost": 3, "desc": "从地下钻过来，躲在土里啃植物的根；跺地、爆浆莓、荨麻能对付它"},
+	"hornet": {"name": "大胡蜂", "hp": 240, "speed": 28.0, "dps": 45.0, "cost": 3, "desc": "在空中悬停蜇植物，只有对空攻击打得到"},
+	"eggfly": {"name": "播卵飞蝇", "hp": 300, "speed": 18.0, "dps": 0.0, "cost": 3, "desc": "在高空飞，每隔几秒往草坪上丢下蛆宝宝"},
+	"maggot": {"name": "蛆宝宝", "hp": 90, "speed": 20.0, "dps": 25.0, "cost": 1, "desc": "播卵飞蝇丢下来的小家伙"},
+	"clicker": {"name": "叩头虫", "hp": 340, "speed": 18.0, "dps": 45.0, "cost": 2, "desc": "“啪”地弹起，连续跳过两株植物；高墙竹挡得住"},
+	"tortoise": {"name": "龟甲虫", "hp": 300, "speed": 13.0, "dps": 45.0, "cost": 3, "shield": 700, "dome": true, "desc": "透明穹顶挡住所有攻击（火焰伤害加倍），打碎才能伤到它"},
+	"slug": {"name": "大蛞蝓", "hp": 500, "speed": 10.0, "dps": 45.0, "cost": 4, "desc": "被打倒后分裂成 2 只中蛞蝓，中蛞蝓还会再分裂"},
+	"slug_m": {"name": "中蛞蝓", "hp": 220, "speed": 13.0, "dps": 35.0, "cost": 2, "desc": "大蛞蝓分出来的"},
+	"slug_s": {"name": "小蛞蝓", "hp": 90, "speed": 18.0, "dps": 25.0, "cost": 1, "desc": "最小的蛞蝓，爬得最快"},
+	"cricket": {"name": "鼓舞蟋蟀", "hp": 320, "speed": 14.0, "dps": 40.0, "cost": 3, "desc": "敲鼓鸣叫，让周围的害虫跑得更快"},
+	"shepherd": {"name": "牧蚜蚁", "hp": 450, "speed": 11.0, "dps": 40.0, "cost": 4, "desc": "赶着蚜虫走，每隔一会儿召唤两只蚜虫"},
+	"tiger": {"name": "虎甲", "hp": 260, "speed": 55.0, "dps": 70.0, "cost": 2, "desc": "全速冲刺，撞上植物后才慢下来狠狠地咬"},
+	"rhino": {"name": "犀牛甲", "hp": 2200, "speed": 8.0, "dps": 120.0, "cost": 6, "desc": "重装坦克：撞上植物先猛冲一下，还会碾碎地上的荨麻和爆浆莓"},
+	"cicada": {"name": "鸣蝉", "hp": 400, "speed": 12.0, "dps": 40.0, "cost": 4, "desc": "尖声长鸣，让周围 3×3 格的植物发呆 2.5 秒"},
+	"termite": {"name": "白蚁", "hp": 300, "speed": 16.0, "dps": 40.0, "cost": 2, "desc": "专啃护墙，对石壳瓜、高墙竹、刺梨盾、藤编甲伤害 ×4"},
+	"stick": {"name": "竹节虫", "hp": 380, "speed": 22.0, "dps": 45.0, "cost": 3, "desc": "撑着长腿跃过第一株植物，之后就走得慢了；高墙竹挡得住"},
+	"dung": {"name": "推雪球甲虫", "hp": 400, "speed": 12.0, "dps": 45.0, "cost": 4, "shield": 800, "desc": "推着大雪球挡在前面，雪球撞上植物会把它压扁；火焰能融化雪球"},
+	"mantis": {"name": "隐身螳螂", "hp": 500, "speed": 15.0, "dps": 90.0, "cost": 4, "desc": "隐身前进，打不到也看不清；被灯笼果照到、或开始捕食时才现形"},
+	"snowmoth": {"name": "雪蛾", "hp": 220, "speed": 22.0, "dps": 0.0, "cost": 3, "desc": "在高空飞，经过的植物会被冻住 3 秒（炭火菊身边的不会）"},
+	"balloon": {"name": "蒲公英蚜", "hp": 120, "speed": 20.0, "dps": 0.0, "cost": 2, "desc": "吊着蒲公英种子飘过所有植物；对空攻击能把种子打掉，让它掉下来"},
+	"stag": {"name": "锹甲", "hp": 650, "speed": 13.0, "dps": 200.0, "cost": 4, "desc": "一对大颚，咔嚓一下就能剪断植物"},
+	"longhorn": {"name": "天牛将军", "hp": 9000, "speed": 6.0, "dps": 420.0, "cost": 0, "desc": "三阶段首领：重甲召唤 → 甲壳碎裂后起飞轰炸 → 落地狂暴"},
+	"termqueen": {"name": "白蚁女王", "hp": 12000, "speed": 4.0, "dps": 450.0, "cost": 0, "desc": "最终首领：召唤白蚁 → 钻地换行 → 狂暴产卵"},
 }
 
+# v2.0 害虫数值
+const MAGGOT_RATE := 6.0
+const CLICK_HOPS := 2
+const DOME_FIRE_MUL := 2.0
+const CRICKET_RATE := 5.0
+const CRICKET_RANGE := 150.0
+const CRICKET_BOOST := 1.4
+const SHEPHERD_RATE := 8.0
+const RHINO_RAM := 400.0
+const CICADA_RATE := 8.0
+const CICADA_STUN := 2.5
+const TERMITE_MUL := 4.0
+const SNOWBALL_CRUSH := 800.0
+const HORNET_H := -60.0
+const LONGHORN_SUMMON := 12.0
+const QUEEN_SUMMON := 10.0
+const BOSSES := ["king", "longhorn", "termqueen"]
+const AIR_HIGH := ["dragonfly", "hornet", "eggfly", "snowmoth", "balloon"]
+
 # ---------------- 关卡 ----------------
-# 5 章 24 关 + 无尽模式。字段说明：
+# 10 章 74 关 + 无尽模式。字段说明：
 #   pool: [敌人, 从第几波开始出现, 权重]   waves/base/growth: 波数与每波预算
 #   reward: 首次通关奖励 {"plant": id} / {"slot": 1} / {"dew": 25} / {"endless": true}
 #   特殊规则：rows 只开放这些行；fog 从第几列起有浓雾；speed 害虫速度倍率；no_sky 没有天降露珠；
@@ -144,11 +275,16 @@ const CHAPTERS := [
 	{"name": "黄昏果园", "sub": "会跳的、会飞的、举盾的", "theme": 2},
 	{"name": "月夜温室", "sub": "蜘蛛与铁甲在夜色中出没", "theme": 3},
 	{"name": "大王巢穴", "sub": "与蝗虫大王的最终决战", "theme": 4},
+	{"name": "荷塘水园", "sub": "水面上的新对手", "theme": 5},
+	{"name": "雾夜竹林", "sub": "浓雾里藏着看不见的东西", "theme": 6},
+	{"name": "温室屋顶", "sub": "屋脊挡住了直射，抛射手大显身手", "theme": 7},
+	{"name": "冬雪花园", "sub": "寒潮会冻住植物", "theme": 8},
+	{"name": "虫后深巢", "sub": "直捣害虫军团的老巢", "theme": 9},
 ]
 
 const START_PLANTS := ["dew", "burr"]
 const BASE_SLOTS := 6
-const MAX_SLOTS := 9
+const MAX_SLOTS := 10
 
 const LEVELS := [
 	# ---- 第 1 章 清晨菜园 ----
@@ -206,6 +342,111 @@ const LEVELS := [
 		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 1], ["moth", 0, 1], ["dragonfly", 1, 1], ["ladybug", 1, 2], ["leafbug", 1, 1], ["spider", 1, 1], ["mole", 2, 1], ["thief", 2, 1], ["medic", 2, 1], ["weevil", 2, 2]], "start": 400, "no_sky": true, "slots": 6, "reward": {"dew": 25}},
 	{"id": "5-4", "ch": 4, "name": "蝗虫大王", "sub": "最终决战！击败蝗虫大王，保卫花园！", "waves": 10, "base": 1.8, "growth": 0.75,
 		"pool": [["snail", 0, 1], ["ant", 0, 2], ["beetle", 0, 2], ["hopper", 0, 2], ["caterpillar", 0, 1], ["moth", 0, 1], ["dragonfly", 1, 1], ["ladybug", 1, 2], ["spider", 1, 1], ["medic", 2, 1], ["leafbug", 2, 1], ["weevil", 2, 2]], "start": 400, "boss": true, "finale": true, "reward": {"endless": true}},
+	# ---- 第 6 章 荷塘水园 ----
+	{"id": "6-1", "ch": 5, "name": "荷叶初露", "sub": "池塘有两条水路！先种水葫芦守住水面，水面只能种水生植物。", "waves": 7, "base": 1.4, "growth": 0.7,
+		"pool": [["snail", 0, 3], ["ant", 0, 2], ["strider", 1, 3]], "start": 200, "reward": {"plant": "caltrop"}, "grant": "hyacinth"},
+	{"id": "6-2", "ch": 5, "name": "水黾滑行", "sub": "踏水黾在水面上滑得飞快，菱刺能一口把它拖下水。", "waves": 8, "base": 1.6, "growth": 0.8,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 3], ["beetle", 1, 2], ["caterpillar", 2, 1]], "start": 200, "reward": {"plant": "honey"}},
+	{"id": "6-3", "ch": 5, "name": "潜水龙虱", "sub": "龙虱潜在水下，只有水葫芦和菱刺打得到它。", "waves": 8, "base": 1.7, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["beetle", 1, 2], ["diver", 1, 3], ["aphid", 2, 1]], "start": 225, "reward": {"plant": "netfern"}},
+	{"id": "6-4", "ch": 5, "name": "蒲公英飘飘", "sub": "蒲公英蚜会飘过所有植物，用粘网蕨或天蓟把它打下来！", "waves": 9, "base": 1.8, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["diver", 1, 2], ["balloon", 1, 3], ["beetle", 2, 2], ["moth", 2, 1]], "start": 225, "reward": {"plant": "acorn"}},
+	{"id": "6-5", "ch": 5, "name": "龟甲虫", "sub": "龟甲虫的穹顶挡住一切攻击，集中火力打碎它。", "waves": 9, "base": 1.8, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["diver", 1, 2], ["tortoise", 1, 3], ["beetle", 1, 1], ["ladybug", 2, 1], ["balloon", 3, 1]], "start": 250, "reward": {"plant": "pome"}},
+	{"id": "6-6", "ch": 5, "name": "荷塘传送带", "sub": "传送带送来水陆两用的植物，抓紧种下！", "waves": 9, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 3], ["diver", 1, 2], ["beetle", 1, 2], ["tortoise", 3, 1]], "start": 0, "reward": {"slot": 1}, "belt": [["hyacinth", 4], ["caltrop", 2], ["burr", 3], ["acorn", 2], ["netfern", 1], ["shell", 2], ["frost", 2], ["chili", 1]], "belt_gap": 4.4},
+	{"id": "6-7", "ch": 5, "name": "大蛞蝓", "sub": "大蛞蝓打倒后会分裂两次，溅射的石榴炮最合适。", "waves": 9, "base": 1.9, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["diver", 1, 2], ["slug", 1, 3], ["caterpillar", 2, 1], ["balloon", 3, 1]], "start": 250, "reward": {"plant": "marigold"}},
+	{"id": "6-8", "ch": 5, "name": "大胡蜂", "sub": "大胡蜂悬停在空中蜇植物，地面攻击打不到它！", "waves": 10, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["diver", 1, 2], ["hornet", 1, 3], ["beetle", 1, 2], ["slug", 3, 1], ["tortoise", 4, 1]], "start": 250, "reward": {"plant": "pear"}},
+	{"id": "6-9", "ch": 5, "name": "夜雨荷塘", "sub": "下雨天不掉露珠，靠经济植物撑住局面。", "waves": 10, "base": 1.9, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["diver", 0, 2], ["hopper", 1, 2], ["pillbug", 1, 1], ["tortoise", 2, 1], ["hornet", 2, 1], ["slug", 3, 1]], "start": 450, "reward": {"plant": "armor"}, "no_sky": true},
+	{"id": "6-10", "ch": 5, "name": "荷塘决战", "sub": "章节决战：水陆两路一起压过来，蝗虫大王也来探路了！", "waves": 11, "base": 2.0, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["strider", 0, 2], ["diver", 0, 2], ["beetle", 1, 2], ["balloon", 1, 1], ["tortoise", 2, 1], ["slug", 2, 1], ["hornet", 3, 1], ["ladybug", 3, 1]], "start": 275, "reward": {"plant": "fan"}, "finale": true, "boss": true, "mini": true},
+	# ---- 第 7 章 雾夜竹林 ----
+	{"id": "7-1", "ch": 6, "name": "萤火初明", "sub": "竹林里起了雾，又是夜晚。萤光苔是夜里便宜的露珠来源。", "waves": 8, "base": 1.7, "growth": 0.8,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["moth", 1, 1], ["caterpillar", 2, 1]], "start": 150, "reward": {"plant": "lantern"}, "grant": "moss", "fog": 6},
+	{"id": "7-2", "ch": 6, "name": "隐身螳螂", "sub": "螳螂隐身靠近，用灯笼果照亮它！", "waves": 8, "base": 1.8, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["mantis", 1, 2], ["moth", 2, 1]], "start": 175, "reward": {"plant": "puffball"}, "fog": 6},
+	{"id": "7-3", "ch": 6, "name": "地老虎", "sub": "地老虎躲在土里啃根，跺跺菇和荨麻毯对付它。", "waves": 9, "base": 1.8, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["cutworm", 1, 3], ["mole", 2, 1], ["mantis", 3, 1]], "start": 175, "reward": {"plant": "nettle"}, "fog": 6},
+	{"id": "7-4", "ch": 6, "name": "鼓舞蟋蟀", "sub": "蟋蟀一敲鼓，周围的害虫都跑得更快，优先解决它！", "waves": 9, "base": 1.9, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 3], ["beetle", 1, 2], ["cricket", 1, 2], ["cutworm", 2, 1], ["mantis", 3, 1]], "start": 175, "reward": {"plant": "snare"}, "fog": 5},
+	{"id": "7-5", "ch": 6, "name": "竹林传送带", "sub": "雾中的传送带，看清楚再种。", "waves": 9, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["mantis", 1, 1], ["cutworm", 2, 1], ["cricket", 2, 1]], "start": 0, "reward": {"seeds": 5}, "belt": [["puffball", 3], ["lantern", 2], ["burr", 3], ["snare", 2], ["nettle", 2], ["glow", 3], ["shell", 2], ["chili", 1]], "belt_gap": 4.4, "fog": 5},
+	{"id": "7-6", "ch": 6, "name": "播卵飞蝇", "sub": "飞蝇在高空丢下蛆宝宝，带上对空植物！", "waves": 9, "base": 1.9, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["eggfly", 1, 2], ["moth", 1, 1], ["mantis", 3, 1]], "start": 200, "reward": {"plant": "prism"}, "fog": 6},
+	{"id": "7-7", "ch": 6, "name": "牧蚜蚁", "sub": "牧蚜蚁会不停召唤蚜虫，别让它走太远。", "waves": 10, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 1, 2], ["shepherd", 1, 2], ["cricket", 2, 1], ["cutworm", 3, 1]], "start": 200, "reward": {"dew": 25}, "fog": 6},
+	{"id": "7-8", "ch": 6, "name": "竹节虫", "sub": "竹节虫会撑着长腿跃过第一株植物，高墙竹挡得住它。", "waves": 10, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["stick", 1, 3], ["hopper", 2, 1], ["mantis", 2, 1], ["eggfly", 3, 1]], "start": 200, "reward": {"skin": "jade"}, "fog": 5},
+	{"id": "7-9", "ch": 6, "name": "浓雾围城", "sub": "雾更浓了，害虫从四面八方摸过来。", "waves": 10, "base": 2.1, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["mantis", 1, 1], ["cutworm", 1, 1], ["cricket", 2, 1], ["shepherd", 2, 1], ["stick", 3, 1], ["eggfly", 3, 1]], "start": 225, "reward": {"plant": "burrking"}, "fog": 4},
+	{"id": "7-10", "ch": 6, "name": "竹林决战", "sub": "章节决战：雾夜里的大军，蝗虫大王再次探路！", "waves": 11, "base": 2.1, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["mantis", 1, 1], ["cutworm", 1, 1], ["cricket", 1, 1], ["stick", 2, 1], ["shepherd", 2, 1], ["eggfly", 3, 1], ["spider", 3, 1]], "start": 250, "reward": {"plant": "crystal"}, "fog": 5, "finale": true, "boss": true, "mini": true},
+	# ---- 第 8 章 温室屋顶 ----
+	{"id": "8-1", "ch": 7, "name": "屋顶上的风", "sub": "温室屋顶有一道屋脊：左边 4 列的直线子弹会撞上它，抛射手不受影响。", "waves": 8, "base": 1.8, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["hopper", 2, 1]], "start": 250, "reward": {"skin": "ember"}},
+	{"id": "8-2", "ch": 7, "name": "虎甲冲刺", "sub": "虎甲一路狂奔，在前面放护墙接住它。", "waves": 9, "base": 1.9, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["tiger", 1, 3], ["ladybug", 2, 1]], "start": 250, "reward": {"dew": 25}},
+	{"id": "8-3", "ch": 7, "name": "白蚁啃墙", "sub": "白蚁啃护墙特别快，别只靠墙挡。", "waves": 9, "base": 1.9, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["termite", 1, 3], ["tiger", 2, 1]], "start": 250, "reward": {"seeds": 5}},
+	{"id": "8-4", "ch": 7, "name": "叩头虫", "sub": "叩头虫能连跳两株植物，高墙竹挡得住它。", "waves": 9, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["clicker", 1, 3], ["termite", 2, 1], ["leafbug", 3, 1]], "start": 250, "reward": {"seeds": 5}},
+	{"id": "8-5", "ch": 7, "name": "露珠雨", "sub": "小游戏：天上下起露珠雨，可害虫也跑得飞快！", "waves": 10, "base": 2.6, "growth": 1.0,
+		"pool": [["ant", 0, 3], ["aphid", 0, 2], ["tiger", 1, 2], ["snail", 0, 1], ["termite", 2, 1]], "start": 150, "reward": {"seeds": 5}, "sky_mul": 3, "speed": 1.3},
+	{"id": "8-6", "ch": 7, "name": "鸣蝉", "sub": "鸣蝉一叫，周围的植物都会发呆。", "waves": 10, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["cicada", 1, 2], ["clicker", 2, 1], ["tiger", 2, 1]], "start": 250, "reward": {"dew": 25}},
+	{"id": "8-7", "ch": 7, "name": "屋顶谜题", "sub": "固定阵容：只能用这 8 种植物守住屋顶。", "waves": 9, "base": 2.0, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["termite", 1, 1], ["tiger", 2, 1], ["cicada", 3, 1]], "start": 325, "reward": {"seeds": 5}, "fixed": ["dew", "acorn", "pome", "cone", "pear", "snare", "chili", "marigold"]},
+	{"id": "8-8", "ch": 7, "name": "犀牛甲", "sub": "重装的犀牛甲会撞飞植物，准备好重火力。", "waves": 10, "base": 2.1, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["rhino", 2, 1], ["termite", 1, 1], ["clicker", 2, 1]], "start": 275, "reward": {"seeds": 5}},
+	{"id": "8-9", "ch": 7, "name": "屋顶大军", "sub": "所有屋顶害虫一起来了！", "waves": 11, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["tiger", 1, 1], ["termite", 1, 1], ["clicker", 2, 1], ["cicada", 2, 1], ["rhino", 4, 1], ["leafbug", 3, 1]], "start": 275, "reward": {"skin": "night"}},
+	{"id": "8-10", "ch": 7, "name": "天牛将军", "sub": "首领战：天牛将军三个阶段，甲壳碎了它会飞起来，抛射和对空攻击才打得到！", "waves": 10, "base": 2.0, "growth": 0.8,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["tiger", 1, 1], ["termite", 2, 1], ["clicker", 2, 1], ["cicada", 3, 1]], "start": 325, "reward": {"plant": "corona"}, "finale": true, "boss": "longhorn"},
+	# ---- 第 9 章 冬雪花园 ----
+	{"id": "9-1", "ch": 8, "name": "初雪", "sub": "寒潮会冻住植物！炭火菊的暖意能护住身边的植物。", "waves": 8, "base": 1.9, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["slug", 2, 1]], "start": 250, "reward": {"seeds": 5}, "grant": "ember"},
+	{"id": "9-2", "ch": 8, "name": "推雪球", "sub": "雪球挡在甲虫前面，火焰能很快融化它。", "waves": 9, "base": 2.0, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["dung", 1, 2], ["slug", 2, 1]], "start": 250, "reward": {"dew": 25}},
+	{"id": "9-3", "ch": 8, "name": "雪蛾", "sub": "雪蛾飞过的地方，植物会被冻住。", "waves": 9, "base": 2.0, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["snowmoth", 1, 2], ["dung", 2, 1], ["balloon", 3, 1]], "start": 250, "reward": {"seeds": 5}},
+	{"id": "9-4", "ch": 8, "name": "锹甲", "sub": "锹甲咔嚓一下就能剪断植物，别让它靠近。", "waves": 10, "base": 2.1, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["stag", 1, 2], ["dung", 2, 1], ["snowmoth", 3, 1]], "start": 275, "reward": {"skin": "frost"}},
+	{"id": "9-5", "ch": 8, "name": "雪地传送带", "sub": "寒风里的传送带。", "waves": 10, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["dung", 1, 1], ["stag", 2, 1], ["slug", 2, 1], ["snowmoth", 3, 1]], "start": 0, "reward": {"seeds": 5}, "belt": [["ember", 2], ["burr", 3], ["pome", 1], ["pear", 2], ["netfern", 2], ["snare", 2], ["crystal", 1], ["chili", 1]], "belt_gap": 4.4},
+	{"id": "9-6", "ch": 8, "name": "暴风雪", "sub": "风雪中的害虫跑得更快了。", "waves": 10, "base": 2.1, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["tiger", 1, 1], ["dung", 1, 1], ["stag", 2, 1], ["snowmoth", 2, 1], ["clicker", 3, 1]], "start": 275, "reward": {"dew": 25}, "speed": 1.15},
+	{"id": "9-7", "ch": 8, "name": "冰原虫潮", "sub": "小游戏：成群的小虫铺天盖地！", "waves": 10, "base": 3.0, "growth": 1.1,
+		"pool": [["aphid", 0, 4], ["ant", 0, 3], ["slug_s", 0, 2], ["maggot", 1, 2], ["tiger", 2, 1]], "start": 250, "reward": {"seeds": 5}},
+	{"id": "9-8", "ch": 8, "name": "冬夜", "sub": "雪夜里没有露珠落下。", "waves": 10, "base": 2.1, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["dung", 1, 1], ["stag", 2, 1], ["snowmoth", 2, 1], ["termite", 2, 1], ["slug", 3, 1]], "start": 475, "reward": {"seeds": 5}, "no_sky": true},
+	{"id": "9-9", "ch": 8, "name": "雪原重甲", "sub": "犀牛甲、锹甲和龟甲虫组成的重甲部队！", "waves": 11, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["rhino", 2, 1], ["stag", 1, 1], ["tortoise", 1, 1], ["dung", 2, 1], ["weevil", 3, 1]], "start": 300, "reward": {"seeds": 5}},
+	{"id": "9-10", "ch": 8, "name": "冬雪决战", "sub": "章节决战：蝗虫大王亲自来了，还带着冬天的大军！", "waves": 11, "base": 2.1, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["dung", 1, 1], ["stag", 1, 1], ["snowmoth", 2, 1], ["slug", 2, 1], ["tiger", 2, 1], ["rhino", 4, 1]], "start": 325, "reward": {"seeds": 10}, "finale": true, "boss": true},
+	# ---- 第 10 章 虫后深巢 ----
+	{"id": "10-1", "ch": 9, "name": "深巢入口", "sub": "害虫的老巢就在前面。", "waves": 9, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["termite", 1, 2], ["tiger", 2, 1], ["mantis", 3, 1]], "start": 250, "reward": {"seeds": 5}},
+	{"id": "10-2", "ch": 9, "name": "菌光甬道", "sub": "甬道里起了雾。", "waves": 10, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["mantis", 1, 1], ["cutworm", 1, 1], ["termite", 2, 1], ["cricket", 2, 1], ["eggfly", 3, 1]], "start": 250, "reward": {"dew": 25}, "fog": 6},
+	{"id": "10-3", "ch": 9, "name": "巢穴卫兵", "sub": "蝗虫大王的卫兵和大王本尊一起出现！", "waves": 10, "base": 2.2, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["stag", 1, 1], ["rhino", 3, 1], ["termite", 1, 1], ["shepherd", 2, 1], ["ladybug", 2, 1]], "start": 275, "reward": {"seeds": 5}, "boss": true, "mini": true},
+	{"id": "10-4", "ch": 9, "name": "巢穴传送带", "sub": "在老巢里接住传送带送来的植物。", "waves": 10, "base": 2.4, "growth": 0.95,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["termite", 1, 1], ["tiger", 1, 1], ["stag", 2, 1], ["mantis", 2, 1], ["clicker", 3, 1]], "start": 0, "reward": {"seeds": 5}, "belt": [["burrking", 1], ["burr", 3], ["prism", 2], ["pome", 1], ["pear", 2], ["snare", 2], ["lantern", 1], ["puffball", 2], ["chili", 1]], "belt_gap": 4.2},
+	{"id": "10-5", "ch": 9, "name": "巨虫狂欢", "sub": "小游戏：所有害虫都变成了巨无霸，血厚但走得慢！", "waves": 9, "base": 1.8, "growth": 0.75,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["termite", 1, 1], ["slug", 2, 1], ["stag", 2, 1]], "start": 300, "reward": {"seeds": 5}, "hp_mul": 1.7, "speed": 0.8, "giant": true},
+	{"id": "10-6", "ch": 9, "name": "空袭", "sub": "大批飞虫来袭，对空植物是关键！", "waves": 10, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 1], ["hornet", 1, 2], ["eggfly", 1, 1], ["snowmoth", 2, 1], ["balloon", 1, 2], ["dragonfly", 2, 1], ["moth", 1, 1]], "start": 275, "reward": {"seeds": 5}},
+	{"id": "10-7", "ch": 9, "name": "地下暗流", "sub": "地下的害虫在你脚下穿行。", "waves": 10, "base": 2.2, "growth": 0.9,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["cutworm", 1, 2], ["mole", 1, 2], ["termite", 2, 1], ["pillbug", 2, 1]], "start": 275, "reward": {"dew": 25}},
+	{"id": "10-8", "ch": 9, "name": "天牛再临", "sub": "天牛将军卷土重来，这次只是来探路。", "waves": 10, "base": 2.2, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["tiger", 1, 1], ["cicada", 2, 1], ["clicker", 2, 1], ["rhino", 3, 1], ["hornet", 3, 1]], "start": 300, "reward": {"seeds": 5}, "boss": "longhorn", "mini": true},
+	{"id": "10-9", "ch": 9, "name": "最后防线", "sub": "没有天降露珠，限带 8 种植物，守住最后的防线！", "waves": 11, "base": 2.2, "growth": 0.85,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["stag", 1, 1], ["termite", 1, 1], ["mantis", 2, 1], ["dung", 2, 1], ["slug", 2, 1], ["rhino", 4, 1], ["hornet", 3, 1]], "start": 500, "reward": {"seeds": 5}, "no_sky": true, "slots": 8},
+	{"id": "10-10", "ch": 9, "name": "白蚁女王", "sub": "最终决战：击败白蚁女王，彻底保卫花园！", "waves": 11, "base": 2.1, "growth": 0.8,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["termite", 1, 2], ["tiger", 1, 1], ["stag", 2, 1], ["mantis", 2, 1], ["slug", 2, 1], ["hornet", 3, 1], ["rhino", 5, 1]], "start": 350, "reward": {"seeds": 15}, "finale": true, "boss": "termqueen"},
 ]
 
 # 无尽模式：通关最终关后开启，波数无限、越来越难
@@ -217,6 +458,10 @@ static func level_at(idx: int) -> Dictionary:
 	if idx == LEVELS.size() + 1:
 		return make_daily(Time.get_date_string_from_system())
 	if idx == LEVELS.size() + 2:
+		# 测试用：--week=2026-W51 指定某一周
+		for a in OS.get_cmdline_user_args():
+			if str(a).begins_with("--week="):
+				return make_weekly(str(a).substr(7))
 		return make_weekly(iso_week_key())
 
 	if idx >= LEVELS.size():
@@ -224,9 +469,9 @@ static func level_at(idx: int) -> Dictionary:
 	return LEVELS[clampi(idx, 0, LEVELS.size() - 1)]
 
 # ---------------- v1.2：难度、每周特别关、皮肤、关卡编辑器 ----------------
-const DAILY_IDX := 25
-const WEEKLY_IDX := 26
-const CUSTOM_IDX := 27
+const DAILY_IDX := 75
+const WEEKLY_IDX := 76
+const CUSTOM_IDX := 77
 # 难度：害虫血量倍率、每波害虫数量倍率、开局露珠加减、移动速度倍率
 const DIFFS := [
 	{"name": "简单", "hp": 0.75, "budget": 0.85, "dew": 75, "speed": 0.92, "desc": "害虫血量 -25%，数量更少，开局多 75 露珠"},
@@ -265,8 +510,10 @@ static func make_weekly(week: String) -> Dictionary:
 		extra.remove_at(k)
 	match twist:
 		"fixed":
-			var pl := PLANT_ORDER.duplicate()
+			# v2.0：只从前 20 种基础植物里抽（新植物有水面/叠种/夜间等限制）
+			var pl := PLANT_ORDER.slice(0, 20)
 			pl.erase("dew")
+			pl.erase("glow")
 			var pick := ["dew"]
 			while pick.size() < 8:
 				var q: String = pl[r.randi_range(0, pl.size() - 1)]
@@ -313,6 +560,10 @@ const SKINS := [
 	{"id": "sakura", "name": "樱语", "cost": 4, "mode": 2, "set_hue": 0.93, "sat": 0.75, "val": 1.08, "desc": "花朵和身体染成樱花粉"},
 	{"id": "moon", "name": "月白", "cost": 4, "mode": 0, "shift": 0.0, "sat": 0.35, "val": 1.12, "tint": [0.88, 0.94, 1.0], "desc": "淡淡的月光白"},
 	{"id": "gold", "name": "金辉", "cost": 6, "mode": 2, "set_hue": 0.12, "sat": 1.15, "val": 1.08, "desc": "闪闪发亮的金色"},
+	{"id": "jade", "name": "翡翠", "cost": 5, "mode": 2, "set_hue": 0.42, "sat": 0.8, "val": 1.02, "desc": "温润的翡翠绿（7-8 通关奖励）"},
+	{"id": "ember", "name": "炭红", "cost": 5, "mode": 2, "set_hue": 0.02, "sat": 1.1, "val": 0.98, "desc": "烧得正旺的炭火红（8-1 通关奖励）"},
+	{"id": "night", "name": "夜紫", "cost": 5, "mode": 0, "shift": 0.62, "sat": 0.9, "val": 0.95, "desc": "神秘的夜空紫（8-9 通关奖励）"},
+	{"id": "frost", "name": "冰晶", "cost": 5, "mode": 0, "shift": 0.0, "sat": 0.25, "val": 1.15, "tint": [0.8, 0.92, 1.05], "desc": "结了一层薄冰（9-4 通关奖励）"},
 ]
 
 static func skin_def(id: String) -> Dictionary:
@@ -322,10 +573,12 @@ static func skin_def(id: String) -> Dictionary:
 	return SKINS[0]
 
 # 关卡编辑器
-const EDITOR_PESTS := ["snail", "ant", "aphid", "beetle", "caterpillar", "pillbug", "hopper", "moth", "ladybug", "dragonfly", "spider", "leafbug", "medic", "thief", "mole", "weevil", "king"]
+const EDITOR_PESTS := ["snail", "ant", "aphid", "beetle", "caterpillar", "pillbug", "hopper", "moth", "ladybug", "dragonfly", "spider", "leafbug", "medic", "thief", "mole", "weevil",
+	"strider", "diver", "cutworm", "hornet", "eggfly", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon", "stag",
+	"king", "longhorn", "termqueen"]
 const EDITOR_MAX_WAVES := 12
 const EDITOR_MAX_PER_WAVE := 30
-const THEME_NAMES := ["清晨菜园", "午后花圃", "黄昏果园", "月夜温室", "大王巢穴"]
+const THEME_NAMES := ["清晨菜园", "午后花圃", "黄昏果园", "月夜温室", "大王巢穴", "荷塘水园", "雾夜竹林", "温室屋顶", "冬雪花园", "虫后深巢"]
 
 static func empty_custom() -> Dictionary:
 	return {"name": "我的关卡", "ch": 0, "start": 200, "fixed": ["dew", "burr", "shell", "frost", "chili", "mint"],
@@ -352,7 +605,7 @@ static func custom_to_level(c: Dictionary) -> Dictionary:
 	var pool := []
 	for k in kinds:
 		pool.append([k, 0, 1])
-	var lv := {"id": "自制", "ch": clampi(int(c.get("ch", 0)), 0, 4), "name": str(c.get("name", "我的关卡")), "custom": true,
+	var lv := {"id": "自制", "ch": clampi(int(c.get("ch", 0)), 0, CHAPTERS.size() - 1), "name": str(c.get("name", "我的关卡")), "custom": true,
 		"waves": wl.size(), "wave_list": wl, "base": 0.0, "growth": 0.0, "pool": pool, "start": clampi(int(c.get("start", 200)), 50, 1000), "reward": {},
 		"sub": "自制关卡 · %d 波" % wl.size()}
 	var fx: Array = []
@@ -368,8 +621,9 @@ static func custom_to_level(c: Dictionary) -> Dictionary:
 	if c.get("no_carts", false): lv["no_carts"] = true
 	if c.get("rows3", false): lv["rows"] = [1, 2, 3]
 	for w in wl:
-		if w.has("king"):
-			lv["boss_custom"] = true
+		for bk in BOSSES:
+			if w.has(bk):
+				lv["boss_custom"] = true
 	return lv
 
 # 每日挑战：用日期做种子，随机场景、害虫组合和两条特殊规则
@@ -431,10 +685,24 @@ static func rules_of(lv: Dictionary) -> Array:
 		r.append(["没有小车", "害虫走到尽头就直接失败"])
 	if lv.has("slots"):
 		r.append(["限带 %d 种" % int(lv["slots"]), "本关最多带 %d 种植物" % int(lv["slots"])])
+	var bk := boss_key(lv)
+	var bn: String = str(ENEMIES[bk]["name"]) if bk != "" else ""
 	if lv.get("mini", false):
-		r.append(["首领探路", "蝗虫大王会来，打掉一部分血它就会逃走"])
-	elif lv.get("boss", false):
-		r.append(["最终首领", "蝗虫大王会在最后一波登场"])
+		r.append(["首领探路", "%s会来，打掉一部分血它就会逃走" % bn])
+	elif bk != "":
+		r.append(["首领战", "%s会在最后一波登场" % bn])
+	if THEME_WATER.has(theme_of(lv)):
+		r.append(["水路", "第 %s 行是水面，只能种水生植物；水面害虫只走水路" % ", ".join(Array(THEME_WATER[theme_of(lv)]).map(func(x): return str(int(x) + 1)))])
+	if ROOF_THEMES.has(theme_of(lv)):
+		r.append(["屋脊", "左边 %d 列的直线子弹会撞上屋脊，抛射不受影响" % ROOF_RIDGE_COL])
+	if SNOW_THEMES.has(theme_of(lv)):
+		r.append(["寒潮", "每隔一段时间寒风会冻住一行植物，炭火菊身边的不会"])
+	if lv.has("sky_mul"):
+		r.append(["露珠雨", "天上掉下的露珠是平时的 %s 倍" % str(lv["sky_mul"])])
+	if lv.has("hp_mul"):
+		r.append(["巨无霸", "害虫血量 ×%s" % str(lv["hp_mul"])])
+	if lv.has("fixed") and not lv.get("custom", false):
+		r.append(["固定阵容", "只能用指定的植物"])
 	if lv.get("endless", false):
 		r.append(["无尽", "波数无限，越往后越难"])
 	return r
@@ -448,22 +716,33 @@ static func reward_text(rw: Dictionary) -> String:
 		return "开局露珠 +%d" % int(rw["dew"])
 	if rw.has("endless"):
 		return "开启无尽模式"
+	if rw.has("skin"):
+		return "植物皮肤：" + str(skin_def(rw["skin"])["name"])
+	if rw.has("seeds"):
+		return "花种 +%d" % int(rw["seeds"])
 	return ""
+
+# 本关的首领（"" = 没有）
+static func boss_key(lv: Dictionary) -> String:
+	var b = lv.get("boss", false)
+	if b is String:
+		return b
+	return "king" if b else ""
 
 # 某植物在哪一关获得（-1 = 初始拥有）
 static func plant_reward_level(id: String) -> int:
 	for i in LEVELS.size():
-		if Dictionary(LEVELS[i]["reward"]).get("plant", "") == id:
+		if Dictionary(LEVELS[i]["reward"]).get("plant", "") == id or LEVELS[i].get("grant", "") == id:
 			return i
 	return -1
 
 # 某害虫第一次登场的关卡
 static func pest_first_level(id: String) -> int:
-	var key := "caterpillar" if id == "caterpillar_small" else id
+	var key: String = {"caterpillar_small": "caterpillar", "slug_m": "slug", "slug_s": "slug", "maggot": "eggfly"}.get(id, id)
 	for i in LEVELS.size():
 		var lv: Dictionary = LEVELS[i]
-		if key == "king":
-			if lv.get("boss", false):
+		if BOSSES.has(key):
+			if boss_key(lv) == key:
 				return i
 		else:
 			for pe in lv["pool"]:

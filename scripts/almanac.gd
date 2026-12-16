@@ -27,6 +27,8 @@ var matrix_panel: Control
 var matrix: Control
 var pair_vb: VBoxContainer
 var count_lbl: Label
+var search: LineEdit
+var grid_scroll: ScrollContainer
 
 # ---------------- 小工具 ----------------
 static func sb(col: Color, border: Color, radius: int = 14, bw: int = 3) -> StyleBoxFlat:
@@ -129,9 +131,22 @@ func _build_left() -> void:
 	s.content_margin_right = 16
 	left_panel.add_theme_stylebox_override("panel", s)
 	add_child(left_panel)
+	var lvb := VBoxContainer.new()
+	lvb.add_theme_constant_override("separation", 6)
+	left_panel.add_child(lvb)
+	# v2.0：搜索框（名字、定位、介绍里的关键字都能搜）
+	search = LineEdit.new()
+	search.placeholder_text = "搜索：名字 / 定位，如 对空、水生、首领"
+	search.clear_button_enabled = true
+	search.add_theme_font_size_override("font_size", 17)
+	search.custom_minimum_size = Vector2(350, 38)
+	search.text_changed.connect(func(_tx: String): _set_tab(tab, sel))
+	lvb.add_child(search)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_panel.add_child(sc)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lvb.add_child(sc)
+	grid_scroll = sc
 	grid = GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
@@ -282,6 +297,10 @@ func _set_tab(tb: String, select_id: String = "") -> void:
 		c.queue_free()
 	cards.clear()
 	ids = A.ids_of(tb)
+	var all_n := ids.size()
+	var q := search.text.strip_edges() if search != null else ""
+	if q != "":
+		ids = ids.filter(func(i): return A.name_of(i).contains(q) or A.role_of(i).contains(q) or A.flavor_of(i).contains(q) or A.tip_of(i).contains(q))
 	var n2 := 0
 	for id in ids:
 		var cd := Card.new()
@@ -294,7 +313,9 @@ func _set_tab(tb: String, select_id: String = "") -> void:
 		cards[id] = cd
 		if not cd.locked:
 			n2 += 1
-	count_lbl.text = "已收录 %d / %d" % [n2, ids.size()]
+	count_lbl.text = "已收录 %d / %d" % [n2, ids.size()] if q == "" else "找到 %d / %d" % [ids.size(), all_n]
+	if ids.is_empty():
+		return
 	if select_id == "" or not ids.has(select_id):
 		select_id = ids[0]
 	_show_detail(select_id)
@@ -648,7 +669,9 @@ class Matrix extends Control:
 	signal hovered(plant: String, pest: String)
 	signal picked(plant: String, pest: String)
 	const A = preload("res://scripts/almanac_data.gd")
-	const CELL := Vector2(48, 46)   # v1.2：格子和图标放大
+	const CELL := Vector2(42, 42)   # v2.0：40×40 的矩阵，可以上下左右滚动
+	var hscroll := 0.0
+	var dragging := false
 	const HEAD := 68.0
 	const LEFT := 66.0
 	var scroll := 0.0
@@ -666,7 +689,9 @@ class Matrix extends Control:
 			hovered.emit("", "")
 			queue_redraw())
 	func _cell_at(p: Vector2) -> Vector2i:
-		var c := int(floor((p.x - LEFT) / CELL.x))
+		var c := int(floor((p.x - LEFT + hscroll) / CELL.x))
+		if p.x < LEFT:
+			return Vector2i(-1, -1)
 		if p.y < HEAD:
 			return Vector2i(-1, -1)
 		var r := int(floor((p.y - HEAD + scroll) / CELL.y))
@@ -684,16 +709,35 @@ class Matrix extends Control:
 					hovered.emit(rows[hr], cols[hc])
 				else:
 					hovered.emit("", "")
-		elif e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_WHEEL_DOWN or e.button_index == MOUSE_BUTTON_WHEEL_UP):
-			var mx := maxf(0.0, float(rows.size()) * CELL.y - (size.y - HEAD))
-			scroll = clampf(scroll + (CELL.y * 1.5 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -CELL.y * 1.5), 0.0, mx)
+		if e is InputEventMouseMotion and dragging:
+			_scroll_by(-e.relative.x, -e.relative.y)
+		if e is InputEventScreenDrag:
+			_scroll_by(-e.relative.x, -e.relative.y)
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+			dragging = e.pressed
+		if e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_WHEEL_DOWN or e.button_index == MOUSE_BUTTON_WHEEL_UP):
+			var d := CELL.y * 1.5 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -CELL.y * 1.5
+			if e.shift_pressed:
+				_scroll_by(d, 0.0)
+			else:
+				_scroll_by(0.0, d)
 			accept_event()
-			queue_redraw()
+		elif e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_WHEEL_LEFT or e.button_index == MOUSE_BUTTON_WHEEL_RIGHT):
+			_scroll_by(CELL.x * 1.5 if e.button_index == MOUSE_BUTTON_WHEEL_RIGHT else -CELL.x * 1.5, 0.0)
+			accept_event()
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			var ce2 := _cell_at(e.position)
 			if ce2.x >= 0 and A.is_unlocked(rows[ce2.y]):
 				picked.emit(rows[ce2.y], cols[ce2.x])
+	func _scroll_by(dx: float, dy: float) -> void:
+		var my := maxf(0.0, float(rows.size()) * CELL.y - (size.y - HEAD))
+		var mxx := maxf(0.0, float(cols.size()) * CELL.x - (size.x - LEFT - 8.0))
+		scroll = clampf(scroll + dy, 0.0, my)
+		hscroll = clampf(hscroll + dx, 0.0, mxx)
+		queue_redraw()
 	func _draw() -> void:
+		if G.arg_value("--matrix-hscroll", "") != "":
+			hscroll = float(G.arg_value("--matrix-hscroll", "0"))
 		if G.arg_value("--matrix-scroll", "") != "":
 			scroll = float(G.arg_value("--matrix-scroll", "0"))
 		for r in rows.size():
@@ -708,7 +752,9 @@ class Matrix extends Control:
 			draw_style_box(bgs2, rr)
 			A.draw_entry(self, rows[r], rr.grow(-3), 0.0, lk2)
 			for c in cols.size():
-				var rc := Rect2(LEFT + float(c) * CELL.x + 2, ry + 2, CELL.x - 4, CELL.y - 4)
+				var rc := Rect2(LEFT + float(c) * CELL.x - hscroll + 2, ry + 2, CELL.x - 4, CELL.y - 4)
+				if rc.position.x < LEFT - 2.0 or rc.position.x > size.x:
+					continue
 				var s := StyleBoxFlat.new()
 				s.set_corner_radius_all(8)
 				var open: bool = A.is_unlocked(rows[r]) and A.is_unlocked(cols[c])
@@ -739,7 +785,9 @@ class Matrix extends Control:
 		# 表头固定在上方
 		draw_rect(Rect2(0, 0, size.x, HEAD), Color(0.96, 0.9, 0.72))
 		for c in cols.size():
-			var cr := Rect2(LEFT + float(c) * CELL.x + 3, 2, CELL.x - 6, HEAD - 6)
+			var cr := Rect2(LEFT + float(c) * CELL.x - hscroll + 3, 2, CELL.x - 6, HEAD - 6)
+			if cr.position.x < LEFT - 2.0 or cr.position.x > size.x:
+				continue
 			var lk: bool = not A.is_unlocked(cols[c])
 			var hl: bool = c == hc
 			var bgs := StyleBoxFlat.new()
@@ -747,6 +795,14 @@ class Matrix extends Control:
 			bgs.set_corner_radius_all(10)
 			draw_style_box(bgs, cr)
 			A.draw_entry(self, cols[c], cr.grow(-3), 0.0, lk)
+		# 左上角提示
+		draw_string(G.font, Vector2(2, 24), "滚轮↕", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))
+		draw_string(G.font, Vector2(2, 44), "Shift↔", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))
+		var mxx := float(cols.size()) * CELL.x - (size.x - LEFT - 8.0)
+		if mxx > 0.0:
+			var tw := (size.x - LEFT) * (size.x - LEFT) / (float(cols.size()) * CELL.x)
+			var tx := LEFT + (size.x - LEFT - tw) * (hscroll / mxx)
+			draw_rect(Rect2(tx, size.y - 6, tw, 5), Color(0.5, 0.35, 0.15, 0.6))
 		var mx := float(rows.size()) * CELL.y - (size.y - HEAD)
 		if mx > 0.0:
 			var th := (size.y - HEAD) * (size.y - HEAD) / (float(rows.size()) * CELL.y)
