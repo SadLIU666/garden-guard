@@ -454,7 +454,8 @@ func _make_wave(i: int) -> Dictionary:
 	if last and D.boss_key(level) != "":
 		list.append(D.boss_key(level))
 	if endless and i > 0 and i % 10 == 9:
-		list.append("king")
+		# v2.0：第 10、30、50… 波蝗虫大王，第 20、40… 波天牛将军
+		list.append("longhorn" if i % 20 == 19 else "king")
 	return {"list": list, "big": big}
 
 func _start_wave() -> void:

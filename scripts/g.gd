@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 3
-const VERSION := "v1.2.1"
+const VERSION := "v2.0.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)

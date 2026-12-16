@@ -451,7 +451,9 @@ const LEVELS := [
 
 # 无尽模式：通关最终关后开启，波数无限、越来越难
 const ENDLESS := {"id": "∞", "ch": 4, "name": "无尽花园", "sub": "害虫一波接一波，看你能坚持到第几波！", "waves": 999, "base": 2.0, "growth": 0.9,
-	"pool": [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 0, 2], ["hopper", 1, 2], ["pillbug", 1, 1], ["caterpillar", 1, 1], ["moth", 2, 2], ["dragonfly", 3, 1], ["ladybug", 3, 2], ["leafbug", 4, 1], ["spider", 4, 2], ["mole", 5, 1], ["thief", 5, 1], ["medic", 6, 1], ["weevil", 6, 2]], "start": 300, "endless": true, "reward": {}}
+	"pool": [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 0, 2], ["hopper", 1, 2], ["pillbug", 1, 1], ["caterpillar", 1, 1], ["moth", 2, 2], ["dragonfly", 3, 1], ["ladybug", 3, 2], ["leafbug", 4, 1], ["spider", 4, 2], ["mole", 5, 1], ["thief", 5, 1], ["medic", 6, 1], ["weevil", 6, 2],
+		["cutworm", 2, 1], ["clicker", 3, 1], ["slug", 3, 1], ["balloon", 4, 1], ["hornet", 5, 1], ["termite", 5, 1], ["stick", 6, 1], ["cricket", 7, 1], ["tiger", 8, 1],
+		["shepherd", 9, 1], ["dung", 10, 1], ["mantis", 11, 1], ["cicada", 12, 1], ["eggfly", 13, 1], ["stag", 14, 1], ["rhino", 16, 1]], "start": 300, "endless": true, "reward": {}}
 const MINI_BOSS_HP := 3200.0
 
 static func level_at(idx: int) -> Dictionary:
@@ -627,14 +629,17 @@ static func custom_to_level(c: Dictionary) -> Dictionary:
 	return lv
 
 # 每日挑战：用日期做种子，随机场景、害虫组合和两条特殊规则
-const DAILY_PESTS := [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 1, 2], ["caterpillar", 1, 2], ["pillbug", 1, 2], ["hopper", 1, 2], ["moth", 2, 2], ["ladybug", 2, 2], ["dragonfly", 2, 1], ["spider", 2, 2], ["leafbug", 2, 1], ["medic", 3, 1], ["thief", 3, 1], ["mole", 3, 1], ["weevil", 4, 1]]
+const DAILY_PESTS := [["snail", 0, 2], ["ant", 0, 2], ["aphid", 0, 2], ["beetle", 1, 2], ["caterpillar", 1, 2], ["pillbug", 1, 2], ["hopper", 1, 2], ["moth", 2, 2], ["ladybug", 2, 2], ["dragonfly", 2, 1], ["spider", 2, 2], ["leafbug", 2, 1], ["medic", 3, 1], ["thief", 3, 1], ["mole", 3, 1], ["weevil", 4, 1],
+	["cutworm", 1, 2], ["clicker", 2, 1], ["slug", 2, 1], ["balloon", 2, 1], ["hornet", 3, 1], ["termite", 3, 1], ["stick", 3, 1], ["cricket", 3, 1], ["tiger", 4, 1], ["mantis", 4, 1]]
+# v2.0：每日挑战也会抽到雾夜竹林、冬雪花园（不需要水生植物的新场景）
+const DAILY_CHS := [0, 1, 2, 3, 4, 6, 8]
 const DAILY_MODS := ["speed", "fog", "rows", "no_sky", "slots", "no_carts", "belt"]
 const DAILY_NAMES := ["露珠与风", "花园奇遇", "今日来客", "小虫狂欢", "园丁的考验", "叶影迷踪", "午夜访客", "花开时分"]
 
 static func make_daily(date: String) -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash("garden-guard-daily-" + date)
-	var lv := {"id": "每日", "ch": r.randi_range(0, 4), "name": DAILY_NAMES[r.randi_range(0, DAILY_NAMES.size() - 1)], "daily": true,
+	var lv := {"id": "每日", "ch": DAILY_CHS[r.randi_range(0, DAILY_CHS.size() - 1)], "name": DAILY_NAMES[r.randi_range(0, DAILY_NAMES.size() - 1)], "daily": true,
 		"waves": r.randi_range(8, 10), "base": 1.8, "growth": 1.0, "start": 250, "reward": {}}
 	lv["sub"] = "%s 的每日挑战：每天都不一样！第一次通关奖励 3 颗花种。" % date
 	var pool := [["snail", 0, 2], ["ant", 0, 2]]

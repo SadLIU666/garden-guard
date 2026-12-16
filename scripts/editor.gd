@@ -67,7 +67,7 @@ func _panel(pos: Vector2, sz: Vector2) -> VBoxContainer:
 	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 26.0))
 	add_child(pc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	pc.add_child(vb)
 	return vb
 
@@ -118,11 +118,12 @@ func _build_left() -> void:
 	left_vb.add_child(_lb("场景"))
 	var sg := GridContainer.new()
 	sg.columns = 3
-	sg.add_theme_constant_override("h_separation", 6)
-	sg.add_theme_constant_override("v_separation", 6)
+	sg.add_theme_constant_override("h_separation", 4)
+	sg.add_theme_constant_override("v_separation", 4)
 	for i in D.THEME_NAMES.size():
 		var ii := i
-		var b := _small(D.THEME_NAMES[i], int(data.get("ch", 0)) == i, 104, 46)
+		var b := _small(D.THEME_NAMES[i], int(data.get("ch", 0)) == i, 102, 36)
+		b.add_theme_font_size_override("font_size", 15)
 		b.pressed.connect(func():
 			data["ch"] = ii
 			_build_left())
@@ -131,10 +132,10 @@ func _build_left() -> void:
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 8)
 	dh.add_child(_lb("初始露珠"))
-	var mb := _small("－", true, 52, 46)
+	var mb := _small("－", true, 52, 40)
 	var vl := UI.label(str(int(data.get("start", 200))), 26, Color(0.15, 0.35, 0.6), true)
 	vl.custom_minimum_size = Vector2(70, 0)
-	var pb := _small("＋", true, 52, 46)
+	var pb := _small("＋", true, 52, 40)
 	mb.pressed.connect(func():
 		data["start"] = maxi(50, int(data.get("start", 200)) - 25)
 		vl.text = str(int(data["start"])))
@@ -147,13 +148,14 @@ func _build_left() -> void:
 	left_vb.add_child(dh)
 	left_vb.add_child(_lb("特殊规则（点一下开关）"))
 	var rg := GridContainer.new()
-	rg.columns = 2
-	rg.add_theme_constant_override("h_separation", 6)
-	rg.add_theme_constant_override("v_separation", 6)
+	rg.columns = 3
+	rg.add_theme_constant_override("h_separation", 4)
+	rg.add_theme_constant_override("v_separation", 4)
 	for r in [["fog", "浓雾"], ["speed", "害虫加速"], ["no_sky", "不掉露珠"], ["no_carts", "没有小车"], ["rows3", "只有 3 行"]]:
 		var key: String = r[0]
 		var on: bool = data.get(key, false)
-		var b := _small(("✓ " if on else "") + str(r[1]), on, 160, 46)
+		var b := _small(("✓ " if on else "") + str(r[1]), on, 102, 36)
+		b.add_theme_font_size_override("font_size", 15)
 		b.pressed.connect(func():
 			data[key] = not data.get(key, false)
 			_build_left())
@@ -207,7 +209,7 @@ func _build_mid() -> void:
 	var w: Array = wl[cur]
 	mid_vb.add_child(_lb("第 %d 波：%d 只（点下面的害虫可以拿掉一只）" % [cur + 1, w.size()]))
 	var cf := HFlowContainer.new()
-	cf.custom_minimum_size = Vector2(440, 120)
+	cf.custom_minimum_size = Vector2(440, 64)
 	cf.add_theme_constant_override("h_separation", 4)
 	cf.add_theme_constant_override("v_separation", 4)
 	var counts := {}
@@ -246,7 +248,16 @@ func _build_mid() -> void:
 			w.append(kk)
 			_build_mid())
 		pg.add_child(b)
-	mid_vb.add_child(pg)
+	mid_vb.add_child(_scroll(pg, mid_vb))
+
+# v2.0：植物/害虫多了，列表放进可滚动区域（滚轮、拖动条、触屏拖动都行）
+func _scroll(c: Control, _vb: VBoxContainer) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, 120)
+	sc.add_child(c)
+	return sc
 
 func _icon_btn(id: String, off: bool, sz: Vector2, count: int = 0) -> Button:
 	var b := Button.new()
@@ -295,7 +306,7 @@ func _build_right() -> void:
 					fx.append(pid)
 				_build_right())
 		g.add_child(b)
-	right_vb.add_child(g)
+	right_vb.add_child(_scroll(g, right_vb))
 	var tip := UI.label("只能选已经获得的植物", 15, INK2)
 	right_vb.add_child(tip)
 

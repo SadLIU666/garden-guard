@@ -15,11 +15,11 @@ SR = 44100
 TPB = 480
 os.makedirs(WORK, exist_ok=True)
 
-NOTE = {"C": 0, "Db": 1, "D": 2, "Eb": 3, "E": 4, "F": 5, "Gb": 6, "G": 7, "Ab": 8, "A": 9, "Bb": 10, "B": 11}
+NOTE = {"C#": 1, "F#": 6, "G#": 8, "C": 0, "Db": 1, "D": 2, "Eb": 3, "E": 4, "F": 5, "Gb": 6, "G": 7, "Ab": 8, "A": 9, "Bb": 10, "B": 11}
 QUAL = {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "maj7": [0, 4, 7, 11], "m7": [0, 3, 7, 10], "sus4": [0, 5, 7], "add9": [0, 4, 7, 14], "dim": [0, 3, 6]}
 
 def chord(name):
-    root = name[:2] if len(name) > 1 and name[1] == "b" else name[:1]
+    root = name[:2] if len(name) > 1 and name[1] in "b#" else name[:1]
     q = name[len(root):]
     return NOTE[root], QUAL[q]
 
@@ -43,6 +43,21 @@ TRACKS = {
   "ch5":     dict(key="D", scale="minor", bpm=108, seed=61,
                   A=["Dm", "Bb", "C", "Dm", "Dm", "Bb", "Gm", "A"], B=["Gm", "Dm", "Bb", "A", "Gm", "Dm", "Bb", "A"],
                   mel=68, mel_oct=67, arp=45, pad=48, bass=32, counter=60, drums="march", swing=0.0),
+  "ch6":     dict(key="A", scale="major", bpm=96, seed=91,
+                  A=["A", "E", "F#m", "D", "A", "E", "D", "E"], B=["D", "E", "C#m", "F#m", "Bm7", "E", "A", "E"],
+                  mel=75, mel_oct=72, arp=46, pad=None, bass=32, counter=11, drums="shaker", swing=0.08),
+  "ch7":     dict(key="B", scale="minor", bpm=84, seed=101,
+                  A=["Bm", "G", "A", "F#m", "Bm", "G", "Em", "F#"], B=["G", "A", "Bm", "Em", "G", "A", "Em", "F#"],
+                  mel=77, mel_oct=67, arp=46, pad=89, bass=32, counter=107, drums="soft", swing=0.0),
+  "ch8":     dict(key="Bb", scale="mixolydian", bpm=112, seed=111,
+                  A=["Bb", "Ab", "Eb", "Bb", "Bb", "Ab", "Eb", "F"], B=["Eb", "F", "Gm", "Cm7", "Eb", "F", "Ab", "F"],
+                  mel=71, mel_oct=72, arp=24, pad=None, bass=33, counter=12, drums="march", swing=0.1),
+  "ch9":     dict(key="E", scale="major", bpm=88, seed=121,
+                  A=["Emaj7", "C#m7", "Amaj7", "B", "Emaj7", "C#m7", "A", "B"], B=["A", "B", "G#m", "C#m", "A", "B", "E", "B"],
+                  mel=10, mel_oct=72, arp=8, pad=89, bass=32, counter=14, drums="none", swing=0.0),
+  "ch10":    dict(key="C", scale="minor", bpm=100, seed=131,
+                  A=["Cm", "Ab", "Bb", "Cm", "Cm", "Ab", "Fm", "G"], B=["Fm", "Cm", "Ab", "G", "Fm", "Cm", "Ab", "G"],
+                  mel=71, mel_oct=67, arp=45, pad=48, bass=32, counter=58, drums="march", swing=0.0),
   "boss":    dict(key="E", scale="minor", bpm=124, seed=71,
                   A=["Em", "C", "D", "Em", "Em", "C", "Am", "B"], B=["C", "D", "Em", "Em", "Am", "C", "B", "B"],
                   mel=60, mel_oct=64, arp=45, pad=48, bass=32, counter=47, drums="boss", swing=0.0),
