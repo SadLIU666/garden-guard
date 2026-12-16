@@ -1232,6 +1232,7 @@ def build(key, loc=(0, 0, 0), rotz=0.0):
     fn()
     ROOT = None
     if key == "king": root.scale = (1.9, 1.9, 1.9)
+    if key in globals().get("BOSS_SCALE", {}): root.scale = (BOSS_SCALE[key],) * 3
     root.location = loc; root.rotation_euler = (0, 0, rotz)
     for o in root.children:
         o.name = "%s_%s" % (key, o.name)
@@ -1344,6 +1345,8 @@ def do_lineup():
     bpy.context.scene.render.filepath = os.path.join(OUT, "renders", "lineup.png")
     if os.environ.get("GG_NORENDER") != "1":
         bpy.ops.render.render(write_still=True)
+
+exec(compile(open(os.path.join(OUT, "scripts", "gg_models_v2.py"), encoding="utf-8").read(), "gg_models_v2.py", "exec"))
 
 argv = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 if argv and argv[0] == "lineup":

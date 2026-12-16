@@ -47,6 +47,7 @@ EMIT = {
     "spider": {"mouth": ("mouth", "c")}, "thief": {"carry": ("leaf", "c"), "mouth": ("mandible", "b")},
     "medic": {"mouth": ("cross", "c")}, "ladybug": {"shield": ("shield", "c")}, "leafbug": {"shield": ("umbrella", "c")},
 }
+EMIT.update(GM.get("V2_EMIT", {}))
 LIMBS = ("leg", "antenna", "antenna_tip", "wing", "wing_vein", "thread", "web_ring", "web_spoke", "shin", "thigh", "leg_f", "leg_m",
          "tail", "umbrella", "umbrella_tip", "stick", "cape", "fore", "hind", "fore_edge", "hind_edge", "cercus", "claw", "digit", "arm", "hand",
          "shield", "shield_boss", "shield_rim", "shield_star", "proleg", "baby", "baby_eye", "baby_pupil", "baby_shine", "leaf", "leaf_stem", "leaf_vein")
@@ -116,8 +117,9 @@ def emit_char(key):
 if args and args[0] == "emit":
     GM["reset"]()
     out = {}
-    for key in A["PLANTS"] + tuple(A["WALKERS"].keys()):
+    keys = args[1:] or (A["PLANTS"] + tuple(A["WALKERS"].keys()))
+    for key in keys:
         out[key] = emit_char(key)
         print("EMIT", key, out[key]["size"], out[key]["anchor"], (out[key]["atk"] or out[key]["frames"])[-1], flush=True)
-    json.dump(out, open("/workspace/garden-guard-3d/game_assets/sprites/emit.json", "w"), indent=0)
+    json.dump(out, open(os.environ.get("GG_EMIT_OUT", "/workspace/garden-guard-3d/game_assets/sprites/emit.json"), "w"), indent=0)
 

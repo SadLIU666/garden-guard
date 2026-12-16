@@ -833,6 +833,7 @@ def build_scene(key):
         bpy.context.scene.render.filepath = os.path.join(REND_DIR, ("fast_" if FAST else "") + key + ".png")
         bpy.ops.render.render(write_still=True)
 
+exec(open(os.path.join(OUT, "scripts", "gg_scenes_v2.py"), encoding="utf-8").read())
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for k in (argv or list(LEVELS)):
     build_scene(k)

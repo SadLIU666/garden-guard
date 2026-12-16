@@ -2262,7 +2262,13 @@ const AUTO_BELT_COL := {"hyacinth": 1, "pome": 1, "prism": 2, "ember": 2, "acorn
 func _auto_conveyor() -> void:
 	if cards.is_empty():
 		return
-	var id: String = cards[0]
+	# 先放第一张；放不下（比如刺球王还没有刺球藤）就试后面的卡
+	for i in cards.size():
+		if _auto_belt_card(i):
+			return
+
+func _auto_belt_card(ci: int) -> bool:
+	var id: String = cards[ci]
 	var col: int = AUTO_BELT_COL.get(id, 2)
 	if id == "chili":
 		var e = null
@@ -2271,23 +2277,24 @@ func _auto_conveyor() -> void:
 				e = c
 		if e == null:
 			if cards.size() < 7:
-				return
+				return false
 			col = 5
 		else:
 			var cc := clampi(int((e.position.x - LAWN_X) / CW), 0, COLS - 1)
 			if can_place(id, e.row, cc) == "":
 				place_plant(id, e.row, cc)
-				cards.remove_at(0)
+				cards.remove_at(ci)
 				_setup_cards()
-				return
+				return true
 			col = 5
 	for c in range(maxi(col, 0), COLS):
 		for r in [2, 1, 3, 0, 4]:
 			if active_rows.has(r) and can_place(id, r, c) == "":
 				place_plant(id, r, c)
-				cards.remove_at(0)
+				cards.remove_at(ci)
 				_setup_cards()
-				return
+				return true
+	return false
 
 func _show_end_panel() -> void:
 	if autoplay:

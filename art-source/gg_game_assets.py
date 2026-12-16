@@ -43,7 +43,7 @@ def ortho_cam(name, cx, vc, ortho_scale, res):
     return cam
 
 # ---------------- 背景 ----------------
-BG_EXPO_ADJ = {"level1_morning": 0.3, "level2_afternoon": 0.55}   # 白天两关稍微压暗，让格子更分明
+BG_EXPO_ADJ = {"level1_morning": 0.3, "level2_afternoon": 0.55, "level6_pond": 0.3, "level8_roof": 0.35, "level9_snow": 0.45}   # 白天两关稍微压暗，让格子更分明
 def render_bg(level, scale=1.5, samples=48):
     bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "scenes", level + ".blend"))
     sc = bpy.context.scene
@@ -508,6 +508,8 @@ def do_test(pairs):
         k, rz = pairs[i], float(pairs[i + 1])
         r = render_char(k, rz, 1, outdir, 16, variant="_r%d" % int(rz))
         print("TEST", k, rz, r)
+
+exec(compile(open(os.path.join(OUT, "scripts", "gg_assets_v2.py"), encoding="utf-8").read(), "gg_assets_v2.py", "exec"))
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if argv and argv[0] == "bg":
