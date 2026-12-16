@@ -2676,6 +2676,9 @@ func _setup_demo_new() -> void:
 func _setup_demo3(mode: String) -> void:
 	wave_idx = 3
 	wave_timer = 999.0
+	if mode == "v2a" or mode == "v2b":
+		_setup_demo_v2(mode)
+		return
 	if mode == "plants":
 		for r in ROWS:
 			place_plant("twin" if r % 2 == 0 else "dew", r, 0)
@@ -2716,6 +2719,31 @@ func _setup_demo3(mode: String) -> void:
 		for e in enemies:
 			if e.kind == "beetle":
 				e.hp = e.max_hp * 0.4
+
+# v2.0 新植物 / 新害虫展示（截图用：--demo --level=26 --demo3=v2a；--level=37 --demo3=v2b 夜晚）
+func _setup_demo_v2(mode: String) -> void:
+	var pl: Array
+	var line: Array
+	if mode == "v2a":
+		pl = [["honey", 0, 0], ["marigold", 0, 1], ["netfern", 0, 2], ["pome", 0, 3], ["pear", 0, 6],
+			["hyacinth", 1, 1], ["hyacinth", 1, 3], ["caltrop", 1, 6],
+			["acorn", 2, 0], ["prism", 2, 1], ["burr", 2, 2], ["ember", 2, 3], ["shell", 2, 6],
+			["hyacinth", 3, 2], ["caltrop", 3, 5],
+			["corona", 4, 0], ["snare", 4, 2], ["nettle", 4, 5], ["pear", 4, 6]]
+		line = [["hornet", 0, 830.0], ["balloon", 0, 1040.0], ["tortoise", 0, 960.0], ["strider", 1, 900.0], ["diver", 1, 1080.0],
+			["tiger", 2, 760.0], ["rhino", 2, 1000.0], ["cicada", 2, 1130.0], ["strider", 3, 1020.0], ["slug", 4, 800.0], ["clicker", 4, 960.0], ["cricket", 4, 1100.0]]
+	else:
+		pl = [["moss", 0, 0], ["lantern", 0, 4], ["puffball", 0, 2], ["moss", 1, 0], ["armor", 1, 0], ["burr", 1, 1], ["burrking", 1, 1], ["bamboo", 1, 6],
+			["moss", 2, 0], ["puffball", 2, 1], ["crystal", 2, 8], ["moss", 3, 0], ["snare", 3, 2], ["lantern", 3, 5], ["moss", 4, 0], ["netfern", 4, 2], ["nettle", 4, 6]]
+		line = [["mantis", 0, 780.0], ["eggfly", 0, 1000.0], ["stick", 1, 860.0], ["shepherd", 1, 1060.0], ["dung", 2, 820.0], ["stag", 2, 1040.0],
+			["snowmoth", 3, 880.0], ["termite", 3, 760.0], ["maggot", 3, 1060.0], ["cricket", 4, 960.0], ["mantis", 3, 1110.0]]
+	for q in pl:
+		if can_place(q[0], q[1], q[2]) == "":
+			place_plant(q[0], q[1], q[2])
+	for e in line:
+		spawn_enemy(e[0], e[1], e[2])
+	cards = ["hyacinth", "honey", "netfern", "pome", "prism", "ember", "corona", "snare", "marigold", "pear"] if mode == "v2a" else ["moss", "lantern", "puffball", "burrking", "armor", "crystal", "fan", "nettle", "snare", "netfern"]
+	_setup_cards()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	# 调试作弊键（仅在 --debug 启动参数下可用）：F1-F5 生成新害虫，F6 加露珠

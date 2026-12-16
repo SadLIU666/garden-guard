@@ -441,11 +441,11 @@ const LEVELS := [
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 1], ["hornet", 1, 2], ["eggfly", 1, 1], ["snowmoth", 2, 1], ["balloon", 1, 2], ["dragonfly", 2, 1], ["moth", 1, 1]], "start": 275, "reward": {"seeds": 5}},
 	{"id": "10-7", "ch": 9, "name": "地下暗流", "sub": "地下的害虫在你脚下穿行。", "waves": 10, "base": 2.2, "growth": 0.9,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["cutworm", 1, 2], ["mole", 1, 2], ["termite", 2, 1], ["pillbug", 2, 1]], "start": 275, "reward": {"dew": 25}},
-	{"id": "10-8", "ch": 9, "name": "天牛再临", "sub": "天牛将军卷土重来，这次只是来探路。", "waves": 10, "base": 2.08, "growth": 0.85,
+	{"id": "10-8", "ch": 9, "name": "天牛再临", "sub": "天牛将军卷土重来，这次只是来探路。", "waves": 10, "base": 1.98, "growth": 0.85,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["tiger", 1, 1], ["cicada", 2, 1], ["clicker", 2, 1], ["rhino", 3, 1], ["hornet", 3, 1]], "start": 300, "reward": {"seeds": 5}, "boss": "longhorn", "mini": true},
 	{"id": "10-9", "ch": 9, "name": "最后防线", "sub": "没有天降露珠，限带 8 种植物，守住最后的防线！", "waves": 11, "base": 2.2, "growth": 0.85,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["stag", 1, 1], ["termite", 1, 1], ["mantis", 2, 1], ["dung", 2, 1], ["slug", 2, 1], ["rhino", 4, 1], ["hornet", 3, 1]], "start": 500, "reward": {"seeds": 5}, "no_sky": true, "slots": 8},
-	{"id": "10-10", "ch": 9, "name": "白蚁女王", "sub": "最终决战：击败白蚁女王，彻底保卫花园！", "waves": 11, "base": 1.95, "growth": 0.8,
+	{"id": "10-10", "ch": 9, "name": "白蚁女王", "sub": "最终决战：击败白蚁女王，彻底保卫花园！", "waves": 11, "base": 1.85, "growth": 0.8,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["termite", 1, 2], ["tiger", 1, 1], ["stag", 2, 1], ["mantis", 2, 1], ["slug", 2, 1], ["hornet", 3, 1], ["rhino", 5, 1]], "start": 350, "reward": {"seeds": 15}, "finale": true, "boss": "termqueen"},
 ]
 
@@ -505,7 +505,8 @@ static func make_weekly(week: String) -> Dictionary:
 	var lv := {"id": "每周", "ch": r.randi_range(0, 4), "name": WEEKLY_NAMES[r.randi_range(0, WEEKLY_NAMES.size() - 1)], "weekly": true, "week": week, "twist": twist,
 		"waves": 12, "base": 2.0, "growth": 0.9, "start": 300, "reward": {}}
 	var pool := [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2]]
-	var extra := DAILY_PESTS.slice(3)
+	# v2.0：每周关只抽前 16 种经典害虫（新害虫需要特定克制，固定阵容时可能无解）
+	var extra := DAILY_PESTS.slice(3, 16)
 	for i in 5:
 		var k := r.randi_range(0, extra.size() - 1)
 		pool.append(extra[k])
@@ -534,8 +535,10 @@ static func make_weekly(week: String) -> Dictionary:
 			pool.append(["ant", 1, 3])
 			lv["base"] = 2.6
 		"armored":
-			pool.append(["beetle", 0, 3])
-			pool.append(["weevil", 4, 2])
+			# v2.0 修复：以前第 1 波就刷大量硬壳甲虫，配上「没有小车」会在第 2–3 波直接失败
+			pool.append(["beetle", 2, 3])
+			pool.append(["weevil", 5, 2])
+			lv["base"] = 1.8
 			lv["growth"] = 0.8
 		"night":
 			lv["ch"] = 3
@@ -548,7 +551,10 @@ static func make_weekly(week: String) -> Dictionary:
 		"rows":
 			lv["rows"] = [1, 2, 3]
 			lv["growth"] = float(lv["growth"]) * 0.85
-		"no_carts": lv["no_carts"] = true
+		"no_carts":
+			lv["no_carts"] = true
+			lv["base"] = float(lv["base"]) * 0.88
+			lv["start"] = int(lv["start"]) + 50
 		"slots":
 			if not lv.has("fixed"):
 				lv["slots"] = 7
