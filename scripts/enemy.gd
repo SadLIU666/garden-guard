@@ -43,6 +43,7 @@ var stomp_t := 6.0
 var stomp_anim := -1.0
 # 第三批害虫
 var under := false        # 掘土蝼蛄 / 地老虎：在地下
+var cut_ate := false      # 地老虎：啃过植物后钻出地面
 var high := false         # 高空飞虫
 var rolling := false      # 滚滚鼠妇：滚动中
 var carry := ""           # 切叶蚁：偷到的植物
@@ -325,7 +326,12 @@ func _process(delta: float) -> void:
 		if kind == "cutworm":
 			var pu = game.plant_in_front(row, position.x, true)
 			if pu != null:
+				cut_ate = true
 				_bite(pu, delta, sf)
+				return
+			if cut_ate:
+				# 啃倒一株植物后吃饱了，钻出地面（这时普通子弹就能打到它）
+				surface()
 				return
 		eating = false
 		position.x -= speed * sf * delta

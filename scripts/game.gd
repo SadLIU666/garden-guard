@@ -534,11 +534,13 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 		add_shake(0.4, 7.0)
 
 const SPAWN_SND := {"strider": "strider", "diver": "diver", "hornet": "hornet", "rhino": "rhino", "tiger": "tiger", "balloon": "flutter", "longhorn": "longhorn", "termqueen": "queen", "dung": "dung", "slug": "slug"}
-const BOSS_MINIONS := {"king": ["ant"], "longhorn": ["beetle", "ant", "tiger", "clicker"], "termqueen": ["termite", "termite", "ant", "maggot"]}
+const BOSS_MINIONS := {"king": ["ant"], "longhorn": ["beetle", "ant", "ant", "tiger"], "termqueen": ["termite", "termite", "ant", "maggot"]}
 func boss_summon(b) -> void:
 	G.play("boss_summon", 1.0)
 	var pool: Array = BOSS_MINIONS.get(b.kind, ["ant"])
 	var n := 3 if b.phase < 3 else 4
+	if b.kind == "longhorn":
+		n -= 1
 	for i in n:
 		var k: String = pool[rng.randi_range(0, pool.size() - 1)]
 		var r := pick_row(k)
@@ -606,7 +608,8 @@ func pick_row(kind: String) -> int:
 	var swimmer: bool = D.SWIMMERS.has(kind)
 	var air: bool = D.AIR_HIGH.has(kind) or kind == "moth"
 	for r in active_rows:
-		if air or (swimmer == is_water(r)):
+		# 飞虫只走陆地行（水面上只能种水生植物，打不到天上）
+		if (air and not is_water(r)) or (not air and swimmer == is_water(r)):
 			pool.append(r)
 	if pool.is_empty():
 		pool = active_rows
@@ -1324,6 +1327,12 @@ func on_enemy_dead(e) -> void:
 			_show_banner("击败了%s！" % bn, Color(1, 0.9, 0.4), 2.0)
 
 func enemy_reached_end(e) -> void:
+	if autoplay:
+		var rowp := []
+		for c in D.COLS:
+			var pp = grid[e.row][c]
+			rowp.append(pp.kind if pp != null else "-")
+		print("BREACH wave=", wave_idx, " kind=", e.kind, " row=", e.row, " water=", is_water(e.row), " row_plants=", ",".join(rowp))
 	var m = mowers[e.row]
 	if m != null and is_instance_valid(m):
 		if not m.running:
@@ -2065,6 +2074,14 @@ func _auto_put(id: String, r: int, cols: Array) -> bool:
 			return true
 	return false
 
+func _count_flat(r: int, ec: int) -> int:
+	var n := 0
+	for c in range(0, mini(ec + 1, COLS)):
+		var p = grid[r][c]
+		if p != null and p.kind == "nettle":
+			n += 1
+	return n
+
 func _auto_count(r: int, ids: Array) -> int:
 	var n := 0
 	for c in COLS:
@@ -2104,6 +2121,8 @@ func _auto_smart() -> bool:
 				if _auto_can("berry") and _auto_put("berry", e.row, range(maxi(0, ec - 4), ec).filter(func(c): return c >= 2) + [2, 3]):
 					return true
 				if _auto_can("thump") and _auto_put("thump", e.row, [1, 2, 0]):
+					return true
+				if _auto_can("nettle") and _count_flat(e.row, ec) == 0 and _auto_put("nettle", e.row, range(ec - 1, maxi(-1, ec - 5), -1)):
 					return true
 	# 0b) 空中目标：每行配一株天蓟
 	for r in rows_by:
