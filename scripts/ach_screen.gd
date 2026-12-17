@@ -47,6 +47,7 @@ func _ready() -> void:
 	sc.position = Vector2(40, 136)
 	sc.size = Vector2(800, 564)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(sc)
 	add_child(sc)
 	var grid := GridContainer.new()
 	grid.columns = 2

@@ -255,6 +255,7 @@ func _scroll(c: Control, _vb: VBoxContainer) -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(sc)
 	sc.custom_minimum_size = Vector2(0, 120)
 	sc.add_child(c)
 	return sc

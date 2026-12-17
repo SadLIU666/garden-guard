@@ -67,7 +67,7 @@ func _scenario_names() -> Array:
 		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
 		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
 		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
-		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose"]
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "almanac_drag"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -167,6 +167,12 @@ func _setup(sc: String) -> void:
 			if sc.ends_with("_end"):
 				main.current._finish(2, 1234, "测试结算", "测试")
 				await _frames(10)
+		"almanac_drag":
+			main.show_almanac("title")
+			await _frames(6)
+			if not _drag_done:
+				_drag_done = true
+				await _drag_check()
 		"fun_weather": await _game(D.WEATHER_IDX, true)
 		"fun_weather_win":
 			await _game(D.WEATHER_IDX, true)
@@ -355,6 +361,72 @@ func _press(p: Vector2, mode: String) -> void:
 			await _mouse_click(p)
 	await _frames(8)
 
+# v2.1：模拟手指在图鉴列表上拖动，检查列表确实滚动了、且没有误触卡片；再检查惯性和鼠标拖动
+var _drag_done := false
+func _drag_check() -> void:
+	var al = main.current
+	var sc: ScrollContainer = al.grid_scroll
+	var sel0 = al.sel
+	sc.scroll_vertical = 0
+	await _frames(3)
+	var xf := sc.get_global_transform_with_canvas()
+	var p0: Vector2 = xf * Vector2(sc.size.x * 0.4, sc.size.y * 0.85)
+	_touch(p0, true)
+	await _frames(2)
+	for k in 12:
+		var d := InputEventScreenDrag.new()
+		d.index = 0
+		d.position = p0 - Vector2(0, 30.0 * float(k + 1))
+		d.relative = Vector2(0, -30)
+		Input.parse_input_event(d)
+		await _frames(1)
+	var during := sc.scroll_vertical
+	_touch(p0 - Vector2(0, 360), false)
+	await _frames(40)
+	var after := sc.scroll_vertical
+	print("UITEST DRAG touch scroll_during=", during, " after_fling=", after, " sel=", al.sel)
+	if during < 250:
+		add_err("触摸拖动图鉴列表没有跟手滚动：scroll=%d（应≥250）" % during)
+	if after <= during:
+		add_err("松手后没有惯性滚动：%d → %d" % [during, after])
+	if al.sel != sel0:
+		add_err("拖动列表时误触了卡片：%s → %s" % [str(sel0), str(al.sel)])
+	# 鼠标按住拖动（往回拖）
+	var b0 := sc.scroll_vertical
+	var p1: Vector2 = xf * Vector2(sc.size.x * 0.5, sc.size.y * 0.2)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = p1
+	ev.global_position = p1
+	Input.parse_input_event(ev)
+	await _frames(2)
+	for k in 8:
+		var m := InputEventMouseMotion.new()
+		m.position = p1 + Vector2(0, 25.0 * float(k + 1))
+		m.global_position = m.position
+		m.relative = Vector2(0, 25)
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT
+		Input.parse_input_event(m)
+		await _frames(1)
+	var ev2 := InputEventMouseButton.new()
+	ev2.button_index = MOUSE_BUTTON_LEFT
+	ev2.pressed = false
+	ev2.position = p1 + Vector2(0, 200)
+	ev2.global_position = ev2.position
+	await _frames(20)
+	Input.parse_input_event(ev2)
+	await _frames(4)
+	print("UITEST DRAG mouse ", b0, " -> ", sc.scroll_vertical, " sel=", al.sel)
+	if sc.scroll_vertical > b0 - 150:
+		add_err("鼠标拖动图鉴列表没有滚动：%d → %d" % [b0, sc.scroll_vertical])
+	if al.sel != sel0:
+		add_err("鼠标拖动时误触了卡片")
+	# 轻点（不拖动）仍然能选中卡片
+	var p2: Vector2 = xf * Vector2(sc.size.x * 0.2, 60)
+	await _press(p2, "touch")
+	print("UITEST DRAG tap sel=", al.sel)
+
 func _type_into(le: LineEdit) -> void:
 	for s in ["露", "zzz不存在", "", "蚜虫"]:
 		if not is_instance_valid(le):
@@ -395,7 +467,13 @@ func _run() -> void:
 				continue
 			if base[i][1] == Vector2(-1, -1):
 				_step("%s #%d 输入框" % [sc, i])
-				await _type_into(base[i][2])
+				if not is_instance_valid(base[i][2]):
+					await _setup(sc)
+					var tsi := _targets(sc)
+					if i < tsi.size() and tsi[i][2] is LineEdit:
+						await _type_into(tsi[i][2])
+				else:
+					await _type_into(base[i][2])
 				n_targets += 1
 				n_press += 1
 				continue

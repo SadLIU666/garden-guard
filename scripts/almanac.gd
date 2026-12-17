@@ -147,6 +147,7 @@ func _build_left() -> void:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lvb.add_child(sc)
 	grid_scroll = sc
+	UI.touch_scroll(sc)
 	grid = GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
@@ -164,6 +165,7 @@ func _build_right() -> void:
 	add_child(right_panel)
 	detail_scroll = ScrollContainer.new()
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(detail_scroll)
 	right_panel.add_child(detail_scroll)
 	detail_vb = VBoxContainer.new()
 	detail_vb.custom_minimum_size = Vector2(752, 0)
@@ -450,8 +452,13 @@ func _counter_chip(oid: String, reason: String, good: bool) -> Control:
 		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		pc.tooltip_text = "点击查看 " + A.name_of(oid)
 		pc.gui_input.connect(func(e: InputEvent):
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				_goto(oid))
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+				if e.pressed:
+					pc.set_meta("down", true)
+				elif pc.get_meta("down", false):
+					pc.set_meta("down", false)
+					if Rect2(Vector2.ZERO, pc.size).has_point(e.position):
+						_goto(oid))
 		pc.mouse_entered.connect(func(): pc.modulate = Color(1.06, 1.06, 1.0))
 		pc.mouse_exited.connect(func(): pc.modulate = Color.WHITE)
 	return pc
@@ -550,9 +557,16 @@ class Card extends Control:
 		mouse_exited.connect(func():
 			hover = false
 			queue_redraw())
+	var _down := false
+	# v2.1：松手时才算点选（拖动列表时不会误触）
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			picked.emit(id)
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_down = true
+			elif _down:
+				_down = false
+				if Rect2(Vector2.ZERO, size).has_point(e.position):
+					picked.emit(id)
 	func _draw() -> void:
 		var selected: bool = owner_ui != null and owner_ui.sel == id
 		var s := StyleBoxFlat.new()
@@ -671,6 +685,12 @@ class Matrix extends Control:
 	const CELL := Vector2(42, 42)   # v2.0：40×40 的矩阵，可以上下左右滚动
 	var hscroll := 0.0
 	var dragging := false
+	var lpress := false
+	var ldrag := false
+	var lstart := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var fling := Vector2.ZERO
+	var last_us := 0
 	const HEAD := 68.0
 	const LEFT := 66.0
 	var scroll := 0.0
@@ -710,8 +730,16 @@ class Matrix extends Control:
 					hovered.emit("", "")
 		if e is InputEventMouseMotion and dragging:
 			_scroll_by(-e.relative.x, -e.relative.y)
-		if e is InputEventScreenDrag:
-			_scroll_by(-e.relative.x, -e.relative.y)
+		# v2.1：左键 / 手指按住拖动滚动（超过 10 像素才算拖动，否则算点选），松手有惯性
+		if e is InputEventMouseMotion and lpress:
+			if not ldrag and e.position.distance_to(lstart) > 10.0:
+				ldrag = true
+			if ldrag:
+				_scroll_by(-e.relative.x, -e.relative.y)
+				var now := Time.get_ticks_usec()
+				var dt := maxf(0.004, float(now - last_us) / 1000000.0)
+				vel = vel.lerp(-e.relative / dt, 0.5)
+				last_us = now
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
 			dragging = e.pressed
 		if e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_WHEEL_DOWN or e.button_index == MOUSE_BUTTON_WHEEL_UP):
@@ -724,10 +752,31 @@ class Matrix extends Control:
 		elif e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_WHEEL_LEFT or e.button_index == MOUSE_BUTTON_WHEEL_RIGHT):
 			_scroll_by(CELL.x * 1.5 if e.button_index == MOUSE_BUTTON_WHEEL_RIGHT else -CELL.x * 1.5, 0.0)
 			accept_event()
-		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			var ce2 := _cell_at(e.position)
-			if ce2.x >= 0:
-				picked.emit(rows[ce2.y], cols[ce2.x])
+		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				lpress = true
+				ldrag = false
+				lstart = e.position
+				vel = Vector2.ZERO
+				fling = Vector2.ZERO
+				last_us = Time.get_ticks_usec()
+			else:
+				if lpress and not ldrag:
+					var ce2 := _cell_at(e.position)
+					if ce2.x >= 0:
+						picked.emit(rows[ce2.y], cols[ce2.x])
+				elif ldrag and Time.get_ticks_usec() - last_us < 120000 and vel.length() > 120.0:
+					fling = vel
+				lpress = false
+				ldrag = false
+	func _process(delta: float) -> void:
+		if lpress or fling.length() < 30.0:
+			return
+		var b := Vector2(hscroll, scroll)
+		_scroll_by(fling.x * delta, fling.y * delta)
+		if b.is_equal_approx(Vector2(hscroll, scroll)):
+			fling = Vector2.ZERO
+		fling *= exp(-3.2 * delta)
 	func _scroll_by(dx: float, dy: float) -> void:
 		var my := maxf(0.0, float(rows.size()) * CELL.y - (size.y - HEAD))
 		var mxx := maxf(0.0, float(cols.size()) * CELL.x - (size.x - LEFT - 8.0))
@@ -799,15 +848,17 @@ class Matrix extends Control:
 			if not A.is_unlocked(cols[c]):
 				UI2.draw_padlock(self, Vector2(cr.end.x - 7, cr.position.y + 9), 0.55)
 		# 左上角提示
-		draw_string(G.font, Vector2(2, 24), "滚轮↕", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))
+		draw_string(G.font, Vector2(2, 24), "拖动/滚轮", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))
 		draw_string(G.font, Vector2(2, 44), "Shift↔", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))
 		var mxx := float(cols.size()) * CELL.x - (size.x - LEFT - 8.0)
 		if mxx > 0.0:
 			var tw := (size.x - LEFT) * (size.x - LEFT) / (float(cols.size()) * CELL.x)
 			var tx := LEFT + (size.x - LEFT - tw) * (hscroll / mxx)
-			draw_rect(Rect2(tx, size.y - 6, tw, 5), Color(0.5, 0.35, 0.15, 0.6))
+			draw_rect(Rect2(LEFT, size.y - 14, size.x - LEFT, 12), Color(0.35, 0.22, 0.1, 0.25))
+			draw_rect(Rect2(tx, size.y - 14, tw, 12), Color(0.86, 0.64, 0.28))
 		var mx := float(rows.size()) * CELL.y - (size.y - HEAD)
 		if mx > 0.0:
 			var th := (size.y - HEAD) * (size.y - HEAD) / (float(rows.size()) * CELL.y)
 			var ty := HEAD + (size.y - HEAD - th) * (scroll / mx)
-			draw_rect(Rect2(size.x - 6, ty, 5, th), Color(0.5, 0.35, 0.15, 0.6))
+			draw_rect(Rect2(size.x - 14, HEAD, 12, size.y - HEAD), Color(0.35, 0.22, 0.1, 0.25))
+			draw_rect(Rect2(size.x - 14, ty, 12, th), Color(0.86, 0.64, 0.28))

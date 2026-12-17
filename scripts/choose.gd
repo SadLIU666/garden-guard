@@ -68,6 +68,7 @@ func _ready() -> void:
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(832, 470)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(sc)
 	vb.add_child(sc)
 	var grid := GridContainer.new()
 	grid.columns = 7
@@ -241,9 +242,16 @@ class PCard extends Control:
 		mouse_exited.connect(func():
 			hover = false
 			queue_redraw())
+	var _down := false
+	# v2.1：松手时才算点选（拖动列表时不会误触）
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			picked.emit(id)
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_down = true
+			elif _down:
+				_down = false
+				if Rect2(Vector2.ZERO, size).has_point(e.position):
+					picked.emit(id)
 	func _draw() -> void:
 		var on: bool = owner_ui != null and owner_ui.game.cards.has(id)
 		var s := StyleBoxFlat.new()

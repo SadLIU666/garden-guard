@@ -351,3 +351,134 @@ static func draw_bg(ci: CanvasItem, sz: Vector2, t: float) -> void:
 		ci.draw_rect(Rect2(-o, full), Color(0.4, 0.65, 0.3))
 	var top := PackedVector2Array([Vector2(-o.x, -o.y), Vector2(sz.x + o.x, -o.y), Vector2(sz.x + o.x, 300), Vector2(-o.x, 300)])
 	ci.draw_polygon(top, PackedColorArray([Color(0, 0, 0, 0.35), Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), Color(0, 0, 0, 0)]))
+
+# ---------------- v2.1：触摸拖动滚动 + 加宽滚动条 ----------------
+# 在列表任意位置按住拖动就能滚（手指 1:1 跟随，松手有惯性）；移动超过 10 像素才算拖动，
+# 一旦算拖动，按下的按钮会被取消，不会误触。
+class DragScroll extends Node:
+	const THRESH := 10.0
+	const CANCEL_X := -100000.0
+	var sc: ScrollContainer
+	var horiz := false
+	var pressing := false
+	var dragging := false
+	var start := Vector2.ZERO
+	var last := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var fling := Vector2.ZERO
+	var acc := Vector2.ZERO
+	var last_us := 0
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+	func _inv() -> Transform2D:
+		return sc.get_global_transform_with_canvas().affine_inverse()
+	func _owns(p: Vector2) -> bool:
+		var lp := _inv() * p
+		if not Rect2(Vector2.ZERO, sc.size).has_point(lp):
+			return false
+		var h := get_viewport().gui_get_hovered_control()
+		if h == null:
+			return true
+		if h is ScrollBar:
+			return false
+		return h == sc or sc.is_ancestor_of(h)
+	func _input(e: InputEvent) -> void:
+		if sc == null or not is_instance_valid(sc) or not sc.is_visible_in_tree():
+			return
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.position.x <= CANCEL_X:
+				return
+			if e.pressed:
+				if _owns(e.position):
+					pressing = true
+					dragging = false
+					start = e.position
+					last = e.position
+					vel = Vector2.ZERO
+					fling = Vector2.ZERO
+					acc = Vector2(sc.scroll_horizontal, sc.scroll_vertical)
+					last_us = Time.get_ticks_usec()
+			else:
+				if dragging:
+					get_viewport().set_input_as_handled()
+					if Time.get_ticks_usec() - last_us < 120000 and vel.length() > 120.0:
+						fling = vel
+				pressing = false
+				dragging = false
+		elif e is InputEventMouseMotion and pressing:
+			if not dragging and (e.position - start).length() > THRESH:
+				dragging = true
+				_cancel_press()
+				last = start
+			if dragging:
+				var d: Vector2 = _inv().basis_xform(e.position - last)
+				_move(-d)
+				var now := Time.get_ticks_usec()
+				var dt := maxf(0.004, float(now - last_us) / 1000000.0)
+				vel = vel.lerp(-d / dt, 0.5)
+				last_us = now
+				last = e.position
+				get_viewport().set_input_as_handled()
+	func _cancel_press() -> void:
+		# 让按下的按钮在屏幕外“松开”，这样它不会触发
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = false
+		ev.position = Vector2(CANCEL_X, CANCEL_X)
+		ev.global_position = ev.position
+		Input.parse_input_event(ev)
+	func _move(d: Vector2) -> void:
+		acc.y = clampf(acc.y + d.y, 0.0, maxf(0.0, sc.get_v_scroll_bar().max_value - sc.get_v_scroll_bar().page))
+		sc.scroll_vertical = int(round(acc.y))
+		if horiz:
+			acc.x = clampf(acc.x + d.x, 0.0, maxf(0.0, sc.get_h_scroll_bar().max_value - sc.get_h_scroll_bar().page))
+			sc.scroll_horizontal = int(round(acc.x))
+	func _process(delta: float) -> void:
+		if pressing or fling.length() < 30.0 or sc == null or not is_instance_valid(sc):
+			return
+		var before := acc
+		_move(fling * delta)
+		if before.is_equal_approx(acc):
+			fling = Vector2.ZERO
+		fling *= exp(-3.2 * delta)
+
+static func scroll_style(bar: ScrollBar) -> void:
+	var w := 26
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.35, 0.22, 0.1, 0.28)
+	bg.set_corner_radius_all(13)
+	bg.content_margin_left = w / 2
+	bg.content_margin_right = w / 2
+	bg.content_margin_top = w / 2
+	bg.content_margin_bottom = w / 2
+	var gr := StyleBoxFlat.new()
+	gr.bg_color = Color(0.86, 0.64, 0.28)
+	gr.border_color = Color(0.45, 0.28, 0.1)
+	gr.set_border_width_all(2)
+	gr.set_corner_radius_all(13)
+	var gh := gr.duplicate()
+	gh.bg_color = Color(0.95, 0.75, 0.35)
+	var gp := gr.duplicate()
+	gp.bg_color = Color(0.75, 0.52, 0.2)
+	bar.add_theme_stylebox_override("scroll", bg)
+	bar.add_theme_stylebox_override("scroll_focus", bg)
+	bar.add_theme_stylebox_override("grabber", gr)
+	bar.add_theme_stylebox_override("grabber_highlight", gh)
+	bar.add_theme_stylebox_override("grabber_pressed", gp)
+	if bar is VScrollBar:
+		bar.custom_minimum_size.x = w
+	else:
+		bar.custom_minimum_size.y = w
+
+# 给 ScrollContainer 加上拖动滚动、惯性、加宽的主题滚动条和合适的滚轮步长
+static func touch_scroll(sc: ScrollContainer, horiz: bool = false) -> void:
+	sc.scroll_deadzone = 100000   # 关掉引擎自带的拖动，统一用 DragScroll
+	scroll_style(sc.get_v_scroll_bar())
+	scroll_style(sc.get_h_scroll_bar())
+	sc.get_v_scroll_bar().custom_step = 96.0
+	sc.get_h_scroll_bar().custom_step = 96.0
+	var ds := DragScroll.new()
+	ds.name = "DragScroll"
+	ds.sc = sc
+	ds.horiz = horiz
+	sc.add_child(ds)

@@ -40,6 +40,7 @@ func _ready() -> void:
 	UI.leaf_deco(left)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(sc)
 	sc.custom_minimum_size = Vector2(640, 520)
 	left.add_child(sc)
 	grid = GridContainer.new()
@@ -103,7 +104,9 @@ func _rebuild() -> void:
 		var ic := SkinPreview.new()
 		ic.id = sel
 		ic.skin = sid
-		ic.locked = not G.owns_skin(sel, sid)
+		# v2.1：没买的皮肤也直接显示上色后的样子，右上角挂锁
+		ic.locked = false
+		ic.pending = not G.owns_skin(sel, sid)
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(ic)
