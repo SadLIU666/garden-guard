@@ -9,6 +9,9 @@ const MODES := [
 	{"id": "rhythm", "name": "露珠节拍", "desc": "露珠跟着音乐落下，在碰到花的瞬间按键接住它。"},
 	{"id": "bee", "name": "小蜜蜂授粉", "desc": "操控小蜜蜂飞向发光的花，躲开蜘蛛和大胡蜂。"},
 	{"id": "weather", "name": "天气大乱斗", "desc": "晴天、大风、雷雨、寒潮、花粉季轮番来，借天气守花园。"},
+	{"id": "net", "name": "捕虫网大扫除", "desc": "拖动捕虫网兜住飞虫，躲开带刺的球。"},
+	{"id": "acorn", "name": "滚滚橡果", "desc": "瞄准角度把橡果滚下山坡，撞飞害虫。"},
+	{"id": "shadow", "name": "虫影快答", "desc": "看害虫剪影，选出最克制它的植物。"},
 ]
 const WEATHER_RULES := "固定的 8 株植物阵容，9 波害虫。\n每 22 秒天气就会变一次：\n晴天：天上掉的露珠更多　大风：把害虫往回吹\n雷雨：雷电随机劈害虫　寒潮：害虫变慢，但会冻住一行植物\n花粉季：卡片冷却加倍快\n守住花园就能拿星星，星星越多奖励越多。"
 
@@ -58,6 +61,16 @@ class Preview extends Control:
 				draw_line(Vector2(70, 0), Vector2(70, 80), Color(1, 1, 1, 0.7), 1.5)
 				var bp := Vector2(140, 80 + sin(tt * 3.0) * 10.0)
 				G.draw_spr(self, "proj_bee", 0, bp, 1.0)
+			"net":
+				draw_arc(Vector2(140, 100), 36, 0, TAU, 24, Color(0.9, 0.9, 0.8), 3.0)
+				G.draw_spr(self, "moth", f, Vector2(60, 80), 0.55)
+				G.draw_spr(self, "aphid", f, Vector2(200, 90), 0.55)
+			"acorn":
+				G.draw_spr(self, "acorn", 0, Vector2(70, 140), 0.7)
+				G.draw_spr(self, "snail", f, Vector2(190, 120), 0.6)
+			"shadow":
+				draw_circle(Vector2(140, 100), 50, Color(0.1, 0.1, 0.1, 0.85))
+				G.draw_spr(self, "beetle", f, Vector2(140, 100), 0.8)
 			"weather":
 				var ks := ["sun", "wind", "storm", "cold", "pollen"]
 				var cur := int(tt / 1.2) % ks.size()
@@ -85,7 +98,7 @@ func _ready() -> void:
 	var tot := 0
 	for m in MODES:
 		tot += G.fun_stars(m["id"])
-	var info := UI.label("趣味星星 %d / 12　·　每拿到一颗新星奖励 2 颗花种　·　花种 %d" % [tot, G.seeds], 22, Color(1, 1, 0.9), true, 6)
+	var info := UI.label("趣味星星 %d / 21　·　每拿到一颗新星奖励 2 颗花种　·　花种 %d" % [tot, G.seeds], 22, Color(1, 1, 0.9), true, 6)
 	info.position = Vector2(0, 100)
 	info.size = Vector2(1280, 36)
 	add_child(info)
@@ -93,22 +106,22 @@ func _ready() -> void:
 		var m: Dictionary = MODES[i]
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UI.wood("wood_card"))
-		card.position = Vector2(640.0 + (float(i) - 1.5) * 300.0 - 140.0, 146)
-		card.custom_minimum_size = Vector2(280, 540)
-		card.size = Vector2(280, 540)
+		card.position = Vector2(40.0 + float(i % 4) * 310.0, 146.0 + float(i / 4) * 280.0)
+		card.custom_minimum_size = Vector2(290, 260)
+		card.size = Vector2(290, 260)
 		add_child(card)
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 8)
 		card.add_child(vb)
 		var pv := Preview.new()
 		pv.id = m["id"]
-		pv.custom_minimum_size = Vector2(250, 190)
+		pv.custom_minimum_size = Vector2(250, 100)
 		vb.add_child(pv)
 		var nl := UI.label(m["name"], 30, Color(0.45, 0.25, 0.08), true)
 		vb.add_child(nl)
 		var dl := UI.label(m["desc"], 19, Color(0.35, 0.28, 0.18))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(240, 84)
+		dl.custom_minimum_size = Vector2(240, 48)
 		vb.add_child(dl)
 		var st := G.fun_stars(m["id"])
 		var sl := UI.label("★".repeat(st) + "☆".repeat(3 - st), 30, Color(0.85, 0.55, 0.05), true)

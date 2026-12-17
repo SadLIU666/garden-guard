@@ -6,6 +6,7 @@ const SelectS = preload("res://scripts/level_select.gd")
 const GameS = preload("res://scripts/game.gd")
 const D = preload("res://scripts/data.gd")
 const AlmanacS = preload("res://scripts/almanac.gd")
+const GardenS = preload("res://scripts/garden.gd")
 const RewardS = preload("res://scripts/reward.gd")
 const AchS = preload("res://scripts/ach_screen.gd")
 const UpgS = preload("res://scripts/upgrade.gd")
@@ -14,12 +15,15 @@ const SettingsS = preload("res://scripts/settings.gd")
 const SkinsS = preload("res://scripts/skins.gd")
 const EditorS = preload("res://scripts/editor.gd")
 const FunMenuS = preload("res://scripts/fun_menu.gd")
-const FUN_SCRIPTS := {"memory": "res://scripts/fun_memory.gd", "rhythm": "res://scripts/fun_rhythm.gd", "bee": "res://scripts/fun_bee.gd"}
+const FUN_SCRIPTS := {"memory": "res://scripts/fun_memory.gd", "rhythm": "res://scripts/fun_rhythm.gd", "bee": "res://scripts/fun_bee.gd", "net": "res://scripts/fun_net.gd", "acorn": "res://scripts/fun_acorn.gd", "shadow": "res://scripts/fun_shadow.gd"}
 
 var current: Node = null
+var fps_hud: Label = null
+var fps_layer: CanvasLayer = null
 
 func _ready() -> void:
 	get_window().title = "花园守卫战 " + G.VERSION
+	_ensure_fps_hud()
 	if G.has_arg("--speedtest"):
 		show_title()
 		var st = load("res://tools/dev/speedtest.gd").new()
@@ -62,6 +66,8 @@ func _ready() -> void:
 		rp.reward = rw
 		rp.on_close = func(): rp.queue_free()
 		current.ui.add_child(rp)
+	elif G.arg_value("--screen", "") == "garden":
+		show_garden()
 	elif G.arg_value("--screen", "") == "almanac":
 		show_almanac("title")
 	elif G.arg_value("--screen", "") == "achievements":
@@ -70,6 +76,9 @@ func _ready() -> void:
 		show_upgrades()
 	elif G.arg_value("--screen", "") == "credits":
 		show_credits()
+	elif G.has_arg("--show-fps"):
+		G.show_fps = true
+		show_title()
 	elif G.arg_value("--screen", "") == "settings":
 		show_title()
 		show_settings()
@@ -109,6 +118,33 @@ func _notification(what: int) -> void:
 			show_title()
 		else:
 			get_tree().quit()
+
+
+func _ensure_fps_hud() -> void:
+	if fps_layer != null:
+		return
+	fps_layer = CanvasLayer.new()
+	fps_layer.layer = 100
+	fps_layer.name = "FpsLayer"
+	add_child(fps_layer)
+	fps_hud = Label.new()
+	fps_hud.name = "FpsHud"
+	fps_hud.add_theme_font_size_override("font_size", 16)
+	fps_hud.add_theme_color_override("font_color", Color(1, 1, 0.85, 0.75))
+	fps_hud.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
+	fps_hud.add_theme_constant_override("outline_size", 4)
+	fps_hud.position = Vector2(12, 8)
+	fps_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fps_layer.add_child(fps_hud)
+
+func refresh_fps_hud() -> void:
+	_ensure_fps_hud()
+	if fps_hud != null:
+		fps_hud.visible = G.show_fps
+
+func _process(_delta: float) -> void:
+	if fps_hud != null and G.show_fps:
+		fps_hud.text = "%d FPS" % int(Engine.get_frames_per_second())
 
 func _swap(n: Node) -> void:
 	get_tree().paused = false
@@ -177,6 +213,12 @@ func play_custom(c: Dictionary) -> void:
 	start_level(D.CUSTOM_IDX)
 
 # v2.1 趣味模式
+func show_garden() -> void:
+	var s = GardenS.new()
+	s.main = self
+	s.on_close = func(): show_title()
+	_swap(s)
+
 func show_fun() -> void:
 	var s = FunMenuS.new()
 	s.main = self

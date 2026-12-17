@@ -32,6 +32,7 @@ func _ready() -> void:
 		["关卡编辑器", func(): main.show_editor()],
 	], [
 		["趣味模式", func(): main.show_fun()],
+		["花园养成", func(): main.show_garden()],
 		["图鉴", func(): main.show_almanac("title")],
 		["植物升级", func(): main.show_upgrades()],
 		["植物皮肤", func(): main.show_skins()],

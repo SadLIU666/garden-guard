@@ -137,6 +137,9 @@ var custom := false
 var won_seeds := 0
 var endless_rank := -1
 var speed_btn: Button = null
+var ambient_pts: Array = []  # v2.2 章节氛围粒子
+var ambient_init := false
+var season_mod: Dictionary = {}  # v2.2 无尽赛季修饰
 const TutS = preload("res://scripts/tutorial.gd")
 const SettingsS = preload("res://scripts/settings.gd")
 var pause_btn: Button
@@ -163,6 +166,18 @@ func _ready() -> void:
 	fog_col = int(level.get("fog", 99)) if not demo else 99
 	_v2_setup()
 	speed_mul = float(level.get("speed", 1.0))
+	if endless and not demo and not autoplay:
+		G.ensure_season()
+		season_mod = G.season_modifier()
+		var ids := []
+		for k in ["a", "b"]:
+			var m: Dictionary = season_mod.get(k, {})
+			ids.append(str(m.get("id", "")))
+			if m.get("id","") == "fast":
+				speed_mul *= 1.25
+			elif m.get("id","") == "night":
+				fog_col = 0
+
 	no_sky = level.get("no_sky", false) or conveyor
 	rng.seed = 1000 + level_idx * 7919 + int(G.arg_value("--seed", "0")) * 104729
 	for r in ROWS:
@@ -173,6 +188,14 @@ func _ready() -> void:
 	dew = int(level["start"]) + (0 if conveyor else G.dew_bonus)
 	if not conveyor and not demo:
 		dew = maxi(50, dew + int(G.diff()["dew"]))
+	if endless and not demo and (str(season_mod.get("a", {}).get("id", "")) == "halfdew" or str(season_mod.get("b", {}).get("id", "")) == "halfdew"):
+		dew = maxi(25, int(dew / 2))
+	if endless and not demo:
+		for k in ["a", "b"]:
+			if str(season_mod.get(k, {}).get("id", "")) == "tough":
+				level = level.duplicate(true)
+				level["hp_mul"] = float(level.get("hp_mul", 1.0)) * 1.3
+
 	for i in 60:
 		decor.append([Vector2(randf_range(LAWN_X, LAWN_X + CW * COLS), randf_range(LAWN_Y, LAWN_Y + CH * ROWS)), randi() % 3])
 
@@ -547,7 +570,8 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 	if D.BOSSES.has(kind):
 		boss = e
 		_show_banner("%s驾到！" % D.ENEMIES[kind]["name"], Color(1, 0.8, 0.2), 2.0, "首领战" if not level.get("mini", false) else "")
-		add_shake(0.4, 7.0)
+		add_shake(0.55, 10.0)
+		_boss_intro_slowmo()
 
 const SPAWN_SND := {"strider": "strider", "diver": "diver", "hornet": "hornet", "rhino": "rhino", "tiger": "tiger", "balloon": "flutter", "longhorn": "longhorn", "termqueen": "queen", "dung": "dung", "slug": "slug"}
 const BOSS_MINIONS := {"king": ["ant"], "longhorn": ["beetle", "ant", "ant", "snail"], "termqueen": ["termite", "termite", "ant", "maggot"]}
@@ -1106,7 +1130,63 @@ func _fx_demo(delta: float) -> void:
 		st.sheet_scale = 0.75
 		st.dur = 10.0 / 15.0
 
+func _ensure_ambient() -> void:
+	if ambient_init:
+		return
+	ambient_init = true
+	var n := int(round(18.0 * maxf(0.25, G.quality_ambient_mul())))
+	for i in n:
+		ambient_pts.append({"p": Vector2(randf_range(80, 1200), randf_range(120, 680)), "v": Vector2(randf_range(-12, 12), randf_range(-8, 8)), "a": randf() * TAU, "r": randf_range(1.5, 3.5), "ph": randf() * TAU})
+
+func _tick_ambient(delta: float) -> void:
+	if G.quality_ambient_mul() <= 0.001:
+		return
+	_ensure_ambient()
+	var th := theme_idx
+	for p in ambient_pts:
+		match th:
+			5:  # 荷塘：水波光点缓慢上下
+				p["ph"] = float(p["ph"]) + delta * 1.6
+				p["p"].y += sin(float(p["ph"])) * 8.0 * delta
+				p["p"].x += 6.0 * delta
+			6:  # 竹林雾：横向慢漂
+				p["p"].x += (18.0 + float(p["r"])) * delta
+				p["p"].y += sin(float(p["a"])) * 4.0 * delta
+			8:  # 冬雪：下落
+				p["p"].y += (28.0 + float(p["r"]) * 6.0) * delta
+				p["p"].x += sin(float(p["ph"])) * 12.0 * delta
+				p["ph"] = float(p["ph"]) + delta
+			7:  # 屋顶：尘埃上浮
+				p["p"].y -= (10.0 + float(p["r"])) * delta
+				p["p"].x += sin(float(p["ph"])) * 8.0 * delta
+			_:  # 默认风吹草屑
+				p["p"].x += (22.0 + theme_idx * 2.0) * delta * (1.0 if th < 3 else 0.6)
+				p["p"].y += sin(float(p["ph"])) * 6.0 * delta
+				p["ph"] = float(p["ph"]) + delta * 2.0
+		if p["p"].x > 1280: p["p"].x = -10
+		if p["p"].x < -20: p["p"].x = 1270
+		if p["p"].y > 720: p["p"].y = 100
+		if p["p"].y < 80: p["p"].y = 700
+
+func _draw_ambient() -> void:
+	var mul := G.quality_ambient_mul()
+	if mul <= 0.001:
+		return
+	_ensure_ambient()
+	var th := theme_idx
+	for p in ambient_pts:
+		var col := Color(1, 1, 1, 0.22)
+		match th:
+			5: col = Color(0.7, 0.9, 1.0, 0.28)
+			6: col = Color(0.75, 0.85, 0.8, 0.16)
+			8: col = Color(0.95, 0.97, 1.0, 0.55)
+			7: col = Color(0.9, 0.85, 0.7, 0.18)
+			3, 4, 9: col = Color(0.85, 0.9, 1.0, 0.12)
+			_: col = Color(0.55, 0.75, 0.35, 0.2)
+		draw_circle(p["p"], float(p["r"]) * (0.85 + 0.15 * mul), Color(col.r, col.g, col.b, col.a * mul))
+
 func _process(delta: float) -> void:
+	_tick_ambient(delta)
 	if G.dev and G.has_arg("--fx-demo"):
 		_fx_demo(delta)
 	queue_redraw()
@@ -2016,9 +2096,12 @@ func _lose() -> void:
 	if state != "play":
 		return
 	state = "lost"
+	if not demo and not autoplay and not endless and not daily and not weekly and not custom:
+		G.note_level_fail(level_idx)
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	if endless and not demo and not autoplay:
 		endless_rank = G.add_endless_score(wave_idx)
+		G.add_season_score(wave_idx)
 		if wave_idx >= 10:
 			G.seeds += int(wave_idx / 10)
 			won_seeds = int(wave_idx / 10)
@@ -2403,8 +2486,13 @@ func _show_end_panel() -> void:
 		btns.append(["再来一次", func(): main.start_level(level_idx)])
 	else:
 		title = "失败了……"
+		var fails := G.fails_of(level_idx)
 		sub = "害虫闯进了花园小屋。\n试试换一套植物，或者先多种些露珠花！"
+		if fails >= 2:
+			sub += "\n已经失败 %d 次了，可以看看免费推荐阵容。" % fails
 		btns.append(["再试一次", func(): main.start_level(level_idx)])
+		if fails >= 2 and not conveyor:
+			btns.append(["免费推荐阵容", func(): _apply_hint_and_retry()])
 	if custom:
 		btns.append(["返回编辑器", func(): main.show_editor()])
 	elif fun_mode != "":
@@ -2452,6 +2540,22 @@ func _stars_box() -> Control:
 		var l := UI.label(("√ " if ln[1] else "× ") + str(ln[0]), 20, Color(0.25, 0.5, 0.12) if ln[1] else Color(0.6, 0.35, 0.25), true)
 		vb.add_child(l)
 	return vb
+
+func _apply_hint_and_retry() -> void:
+	var line := G.recommend_lineup(level_idx)
+	if not line.is_empty():
+		G.loadout = line.duplicate()
+		G.save_game()
+	main.start_level(level_idx)
+
+func _boss_intro_slowmo() -> void:
+	var keep := G.base_time_scale
+	Engine.time_scale = maxf(0.35, keep * 0.35)
+	await get_tree().create_timer(0.85, true, false, true).timeout
+	if G.battle_speed_on:
+		Engine.time_scale = G.base_time_scale
+	else:
+		Engine.time_scale = keep
 
 func _exit_tree() -> void:
 	# v2.1.1：切换关卡（下一关/重玩）时，旧战斗是 queue_free 延迟释放的，
@@ -2840,6 +2944,7 @@ func _draw() -> void:
 			var wy := y0 + 22.0 + float((i * 7) % 3) * 16.0
 			var wa := 0.25 + 0.2 * sin(fog_t * 2.0 + float(i))
 			draw_arc(Vector2(wx, wy), 12, PI * 1.15, PI * 1.85, 8, Color(0.9, 0.97, 1.0, wa), 2.0)
+	_draw_ambient()
 	# 屋脊：直线子弹过不去的提示（选中直线射手时高亮）
 	if roof and selected != "" and not D.LOBBERS.has(selected) and state == "play":
 		var rx := ridge_x()
@@ -3072,7 +3177,12 @@ func _draw_hud(ci: CanvasItem) -> void:
 	var sre := shovel_rect().end.x if not conveyor else card_rect(8).position.x + 80.0
 	var px := maxf(820.0, sre + 16.0)
 	var bw := minf(320.0, 1150.0 - px)
-	ci.draw_string(f, Vector2(px, 40), ("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]]), HORIZONTAL_ALIGNMENT_LEFT, 1160.0 - px, 24 if bw >= 300.0 else 19, Color(1, 0.95, 0.8))
+	var title_s := ("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]])
+	if endless and not season_mod.is_empty():
+		var ma: Dictionary = season_mod.get("a", {})
+		var mb: Dictionary = season_mod.get("b", {})
+		title_s += "　本周：" + str(ma.get("name", "")) + " / " + str(mb.get("name", ""))
+	ci.draw_string(f, Vector2(px, 40), title_s, HORIZONTAL_ALIGNMENT_LEFT, 1160.0 - px, 22 if bw >= 300.0 else 17, Color(1, 0.95, 0.8))
 	var bar := Rect2(px, 58, bw, 22)
 	ci.draw_rect(bar.grow(3), Color(0.25, 0.15, 0.06))
 	ci.draw_rect(bar, Color(0.35, 0.3, 0.25))

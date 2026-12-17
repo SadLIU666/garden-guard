@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v2.1.1-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v2.2.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,23 +10,35 @@
 
 | 平台 | 下载 | 大小 |
 | --- | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-2.1.1-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.1/GardenGuard-2.1.1-Windows-Setup.exe) | 约 83 MB |
-| 🪟 Windows 免安装版 | [GardenGuard-2.1.1-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.1/GardenGuard-2.1.1-Windows-Portable.zip) | 约 93 MB |
-| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.1.1-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.1/GardenGuard-2.1.1-Android.apk) | 约 84 MB |
-| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.1.1-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.1/GardenGuard-2.1.1-Android-armv7-32bit.apk) | 约 85 MB |
-| 🐧 Linux | [GardenGuard-2.1.1-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.1/GardenGuard-2.1.1-Linux-x86_64.zip) | 约 86 MB |
+| 🪟 Windows 安装包 | [GardenGuard-2.2.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.2.0/GardenGuard-2.2.0-Windows-Setup.exe) | 约 83 MB |
+| 🪟 Windows 免安装版 | [GardenGuard-2.2.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.2.0/GardenGuard-2.2.0-Windows-Portable.zip) | 约 93 MB |
+| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.2.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.2.0/GardenGuard-2.2.0-Android.apk) | 约 84 MB |
+| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.2.0-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.2.0/GardenGuard-2.2.0-Android-armv7-32bit.apk) | 约 85 MB |
+| 🐧 Linux | [GardenGuard-2.2.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.2.0/GardenGuard-2.2.0-Linux-x86_64.zip) | 约 86 MB |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** | 首次加载约 70 MB |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
 
 > - Windows 安装包没有数字签名，第一次运行时如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。
-> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.1.1 与旧版使用同一签名，可以直接覆盖安装，存档保留。
+> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.2.0 与旧版使用同一签名，可以直接覆盖安装，存档保留。
 > - 网页版建议用电脑或平板上的 Chrome / Edge / Firefox / Safari 打开。
+
+## v2.2.0 新内容
+
+- **画面更细**：角色攻击/走动帧更多（关键角色 12 帧待机），受击白闪和被啃时的挤压更明显；冰晶碎裂、火焰火星更碎；首领登场震屏并短暂慢动作。各章节有不同的轻柔氛围（风吹草屑、水面波光、竹林雾、冬雪等），种植格子始终清楚。
+- **画质 / 帧率 / 显示帧率**：设置里可选画质（低/中/高/原画）、帧率（30/60/90/120）和是否显示帧率。原画为完整效果；低画质会减少氛围粒子并降低运行时分辨率，不压缩源素材。桌面默认真高，手机默认中。游戏时间与战斗倍速在各帧率下保持一致。
+- **窗口 2560×1440**：桌面可再选 2560×1440，安卓/网页不显示窗口大小选项。
+- **花园养成**：标题画面进入，花种种进小花圃，每天领取花种；未获得的植物也可在编辑器选用（小锁仅作提示）。
+- **失败提示**：同一关失败 2 次及以上，结算可一键带上免费推荐阵容再试。
+- **无尽赛季**：每周两条随机修饰（害虫加速、露珠减半等）+ 本周排行记录。
+- **存档导出/导入**：设置 → 存档，复制存档码或粘贴导入，方便换机（安卓/网页可用剪贴板）。
+- **趣味模式 +3**：捕虫网大扫除、滚滚橡果、虫影快答（原有 4 个保留）。
+- 设置界面分组整理（画面/声音/操作/存档），手机可拖动滚动。
 
 ## v2.1.1 修复
 
-- **修复倍速在大多数关卡无效**：从「下一关」「再玩一次」或重开进入战斗时，上一场战斗延迟释放时会把倍速重置为 ×1，并关闭倍速开关，导致按钮显示的倍速不生效。现在只有真正离开战斗回到菜单时才复位，所有章节关卡、每日/每周挑战、无尽、编辑器试玩和天气大乱斗都会按所选倍速运行；暂停/继续、弹窗之后倍速保持不变，回到菜单后恢复 ×1。
-- **修复图鉴文字被木框遮挡**：图鉴左右两个木框面板和「克制总览」的内边距加大到 40px 以上，详情里的「数值」标题和属性名称、搜索框提示文字、底部「克制关系」「小贴士」都不再压在木框上。已在 1280×720、1920×1080、2400×1080（20:9）、2560×1080、4:3 和触屏模式下逐个分页检查。
+- **修复倍速在大多数关卡无效**：切换关卡时旧战斗延迟释放会把倍速重置；现已修好，倍速在所有关卡与模式生效。
+- **修复图鉴文字被木框遮挡**：木框内边距加大，详情与搜索文字不再压在框上。
 
 ## v2.1 新内容
 

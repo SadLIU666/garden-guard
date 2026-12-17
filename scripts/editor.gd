@@ -292,23 +292,22 @@ func _build_right() -> void:
 		var pid: String = id
 		var own := G.has_plant(pid) or G.has_arg("--force-unlock")
 		var on := fx.has(pid)
+		# v2.2：编辑器可选全部植物；未获得的只显示小锁标记，仍可选用试玩
 		var b := _icon_btn(pid, not own, Vector2(74, 74), -1 if on else 0)
 		if not own:
-			b.disabled = true
-			b.tooltip_text = "还没获得这株植物"
-		else:
-			b.pressed.connect(func():
-				if fx.has(pid):
-					fx.erase(pid)
-				elif fx.size() >= D.MAX_SLOTS:
-					_say("最多带 %d 种植物" % D.MAX_SLOTS)
-					return
-				else:
-					fx.append(pid)
-				_build_right())
+			b.tooltip_text = "尚未获得（编辑器里仍可选用）"
+		b.pressed.connect(func():
+			if fx.has(pid):
+				fx.erase(pid)
+			elif fx.size() >= D.MAX_SLOTS:
+				_say("最多带 %d 种植物" % D.MAX_SLOTS)
+				return
+			else:
+				fx.append(pid)
+			_build_right())
 		g.add_child(b)
 	right_vb.add_child(_scroll(g, right_vb))
-	var tip := UI.label("只能选已经获得的植物", 15, INK2)
+	var tip := UI.label("全部植物可选；挂锁表示尚未在主线获得", 15, INK2)
 	right_vb.add_child(tip)
 
 # ---------------- 下：存档位 / 试玩 ----------------
@@ -374,7 +373,12 @@ class Icon extends Control:
 	func _draw() -> void:
 		A2.draw_entry(self, id, Rect2(Vector2(5, 4), size - Vector2(10, 10)), 0.0, false, -1, 1.0)
 		if off:
-			draw_rect(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(0.3, 0.28, 0.25, 0.55))
+			draw_rect(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(0.25, 0.22, 0.2, 0.28))
+			var lc := Vector2(14, size.y - 14)
+			draw_circle(lc, 11, Color(0.2, 0.15, 0.1, 0.85))
+			draw_circle(lc, 9, Color(0.92, 0.78, 0.35))
+			draw_rect(Rect2(lc + Vector2(-5, -1), Vector2(10, 7)), Color(0.35, 0.22, 0.08))
+			draw_arc(lc + Vector2(0, -2), 4.5, PI, TAU, 10, Color(0.35, 0.22, 0.08), 2.0)
 		if count > 0:
 			var c := Vector2(size.x - 13, 13)
 			draw_circle(c, 12, Color(0.45, 0.22, 0.06))

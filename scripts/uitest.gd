@@ -67,7 +67,7 @@ func _scenario_names() -> Array:
 		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
 		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
 		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
-		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "almanac_drag"]
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "almanac_drag"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -148,9 +148,9 @@ func _setup(sc: String) -> void:
 		"skins_locked": main.show_skins()
 		"upgrades_locked": main.show_upgrades()
 		"fun_menu": main.show_fun()
-		"fun_memory_intro", "fun_rhythm_intro", "fun_bee_intro":
+		"fun_memory_intro", "fun_rhythm_intro", "fun_bee_intro", "fun_net_intro", "fun_acorn_intro", "fun_shadow_intro":
 			main.start_fun(sc.substr(4).replace("_intro", ""))
-		"fun_memory", "fun_rhythm", "fun_bee", "fun_memory_end", "fun_rhythm_end", "fun_bee_end":
+		"fun_memory", "fun_rhythm", "fun_bee", "fun_net", "fun_acorn", "fun_shadow", "fun_memory_end", "fun_rhythm_end", "fun_bee_end":
 			var fm := sc.substr(4).replace("_end", "")
 			main.start_fun(fm)
 			await _frames(3)
@@ -185,7 +185,26 @@ func _setup(sc: String) -> void:
 		"settings":
 			main.show_title()
 			main.show_settings()
-		"editor": main.show_editor()
+		"settings_quality":
+			main.show_title()
+			main.show_settings()
+			await _frames(8)
+			# 点画质/帧率相关按钮区域（设置面板中部）
+			for p in [Vector2(520, 260), Vector2(620, 300), Vector2(720, 340), Vector2(560, 380)]:
+				await _press(p, "mouse")
+			await _frames(4)
+		"garden":
+			main.show_garden()
+			await _frames(6)
+			await _press(Vector2(180, 260), "mouse")
+			await _frames(4)
+		"editor":
+			main.show_editor()
+			await _frames(6)
+			# 点右侧植物区（含未解锁）确认可选
+			for p in [Vector2(1080, 220), Vector2(1160, 300), Vector2(1080, 380)]:
+				await _press(p, "mouse")
+			await _frames(4)
 		"choose": await _game(5, false)
 		"battle": await _game(5, true)
 		"battle_pause":

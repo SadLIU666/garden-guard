@@ -99,8 +99,8 @@ func take_damage(d: float) -> void:
 		return
 	hp -= d
 	if hurt_cd <= 0.0:
-		flash = 0.08
-		sq = 0.7
+		flash = 0.12
+		sq = 1.15
 		hurt_cd = 0.45
 	if hp <= 0.0 and game != null:
 		game.remove_plant(self, true)
@@ -508,7 +508,8 @@ func _atk_frame() -> int:
 
 func _draw() -> void:
 	if flash > 0.0:
-		modulate = Color(1.9, 1.9, 1.9)
+		# v2.2：受击白闪更明显
+		modulate = Color(2.4, 2.4, 2.4)
 	elif iced > 0.0:
 		modulate = Color(0.7, 0.85, 1.25)
 	elif webbed > 0.0:

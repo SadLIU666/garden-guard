@@ -165,5 +165,18 @@ func _run() -> void:
 	if not okr:
 		fails += 1
 	print("UITEST SPEED menu reset scale=%.2f %s" % [Engine.time_scale, "OK" if okr else "FAIL"])
+	# v2.2：帧率无关性——在 30/120 FPS 下 ×3 倍速仍约 3 倍游戏时间
+	for cap in [30, 120]:
+		Engine.max_fps = cap
+		G.fps_cap = cap
+		G.game_speed = 3.0
+		main.show_title()
+		await w(0.3)
+		main.start_level(10)
+		main.start_level(11)
+		await enter_play()
+		report("fps%d x3 chained" % cap, await measure(1.4), 3.0)
+	Engine.max_fps = 60
+	G.fps_cap = 60
 	print("UITEST SPEED SUMMARY total=%d fails=%d" % [total, fails])
 	get_tree().quit(1 if fails > 0 else 0)

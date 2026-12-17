@@ -170,8 +170,8 @@ func take_damage(d: float, slow: bool = false, _dtype: String = "seed", kb: floa
 	if kind == "longhorn" and phase == 1:
 		d *= 0.6
 	hp -= d
-	flash = 0.09
-	sq = 1.0
+	flash = 0.14
+	sq = 1.25
 	if slow and not is_boss():
 		slow_t = D.SLOW_TIME
 	elif slow:
@@ -716,7 +716,7 @@ func _draw() -> void:
 		a = 0.22 + 0.08 * sin(t * 6.0)
 	elif submerged:
 		a = 0.45
-	modulate = Color(2.2, 2.2, 2.2, a) if flash > 0.0 else Color(1, 1, 1, a)
+	modulate = Color(2.6, 2.6, 2.6, a) if flash > 0.0 else Color(1, 1, 1, a)
 	var tint := Color(0.75, 0.9, 1.3) if slow_t > 0.0 else Color.WHITE
 	if hold_t > 0.0 and hold_kind == "ice":
 		tint = Color(0.65, 0.85, 1.4)

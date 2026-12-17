@@ -3,15 +3,17 @@ extends Node
 
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
-const SAVE_VERSION := 3
-const VERSION := "v2.1.1"
+const SAVE_VERSION := 4
+const VERSION := "v2.2.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
 const ACH = preload("res://scripts/achievements.gd")
 const UPG_COST := [2, 4, 6]
 const UPG_MAX := 3
-const WIN_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
+const WIN_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const QUALITY_NAMES := ["低", "中", "高", "原画"]
+const FPS_OPTIONS := [30, 60, 90, 120]
 
 var font: Font
 var font_bold: Font
@@ -56,6 +58,9 @@ var dmg_nums := true
 var auto_dew := false   # 自动收集露珠
 var tips_on := true
 var win_size := 0
+var quality := 2          # v2.2 0低 1中 2高 3原画
+var fps_cap := 60         # v2.2 目标帧率
+var show_fps := false     # v2.2 显示帧率
 # 教学 / 长期内容
 var tut_done := false
 var intro_seen: Array = []   # 已经弹过介绍的植物/害虫
@@ -69,6 +74,11 @@ var daily_best: Dictionary = {} # 日期 -> 星数
 var difficulty := 1             # 0 简单 / 1 普通 / 2 困难
 var weekly_best: Dictionary = {} # "2026-W51" -> 星数
 var fun_best: Dictionary = {} # v2.1 趣味模式最佳星数 / 分数
+var level_fails: Dictionary = {}  # v2.2 每关失败次数
+var garden: Dictionary = {}       # v2.2 花园养成 {plots:[], last_claim:""}
+var season_scores: Array = []     # v2.2 无尽赛季排行
+var season_week: String = ""
+
 var skins_owned: Dictionary = {} # 植物 -> [皮肤 id]
 var skin_sel: Dictionary = {}    # 植物 -> 当前皮肤 id
 var custom_level: Dictionary = {} # 编辑器正在试玩的关卡
@@ -157,6 +167,8 @@ func draw_spr(ci: CanvasItem, key: String, frame: int, feet: Vector2, s: float =
 		texs = m["atk"]
 		frame = mini(atk, texs.size() - 1)
 	var tex: Texture2D = texs[posmod(frame, texs.size())]
+	if tex == null:
+		return
 	var k := SPR_SCALE * s
 	var anchor: Vector2 = m["anchor"]
 	var size: Vector2 = m["size"]
@@ -327,6 +339,12 @@ func load_save() -> void:
 	auto_dew = bool(cf.get_value("settings", "auto_dew", false))
 	tips_on = bool(cf.get_value("settings", "tips", true))
 	win_size = int(cf.get_value("settings", "win_size", 0))
+	var qdef := 2 if not OS.has_feature("mobile") else 1
+	quality = clampi(int(cf.get_value("settings", "quality", qdef)), 0, 3)
+	fps_cap = int(cf.get_value("settings", "fps_cap", 60))
+	if not FPS_OPTIONS.has(fps_cap):
+		fps_cap = 60
+	show_fps = bool(cf.get_value("settings", "show_fps", false))
 	tut_done = bool(cf.get_value("extra", "tut_done", false))
 	intro_seen = Array(cf.get_value("extra", "intro_seen", []))
 	var a0 = cf.get_value("extra", "ach", {})
@@ -347,6 +365,14 @@ func load_save() -> void:
 	weekly_best = w0 if w0 is Dictionary else {}
 	var fb0 = cf.get_value("extra", "fun_best", {})
 	fun_best = fb0 if fb0 is Dictionary else {}
+	var lf0 = cf.get_value("extra", "level_fails", {})
+	level_fails = lf0 if lf0 is Dictionary else {}
+	var gd0 = cf.get_value("extra", "garden", {})
+	garden = gd0 if gd0 is Dictionary else {}
+	var ss0 = cf.get_value("extra", "season_scores", [])
+	season_scores = ss0 if ss0 is Array else []
+	season_week = str(cf.get_value("extra", "season_week", ""))
+
 	var so = cf.get_value("extra", "skins_owned", {})
 	skins_owned = so if so is Dictionary else {}
 	var ss = cf.get_value("extra", "skin_sel", {})
@@ -476,6 +502,9 @@ func save_game() -> void:
 	cf.set_value("settings", "auto_dew", auto_dew)
 	cf.set_value("settings", "tips", tips_on)
 	cf.set_value("settings", "win_size", win_size)
+	cf.set_value("settings", "quality", quality)
+	cf.set_value("settings", "fps_cap", fps_cap)
+	cf.set_value("settings", "show_fps", show_fps)
 	cf.set_value("extra", "tut_done", tut_done)
 	cf.set_value("extra", "intro_seen", intro_seen)
 	cf.set_value("extra", "ach", ach)
@@ -488,6 +517,11 @@ func save_game() -> void:
 	cf.set_value("settings", "game_speed", game_speed)
 	cf.set_value("extra", "weekly_best", weekly_best)
 	cf.set_value("extra", "fun_best", fun_best)
+	cf.set_value("extra", "level_fails", level_fails)
+	cf.set_value("extra", "garden", garden)
+	cf.set_value("extra", "season_scores", season_scores)
+	cf.set_value("extra", "season_week", season_week)
+
 	cf.set_value("extra", "skins_owned", skins_owned)
 	cf.set_value("extra", "skin_sel", skin_sel)
 	if has_arg("--no-save"):
@@ -708,6 +742,8 @@ func play_music(n: String) -> void:
 
 # ---------------- 画面 ----------------
 func apply_display() -> void:
+	apply_fps()
+	apply_quality()
 	if OS.has_feature("web") or OS.has_feature("mobile"):
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
@@ -724,6 +760,38 @@ func apply_display() -> void:
 			DisplayServer.window_set_size(sz)
 			if scr.size.x > 0:
 				DisplayServer.window_set_position(scr.position + (scr.size - sz) / 2)
+
+func apply_fps() -> void:
+	var cap := fps_cap
+	if not FPS_OPTIONS.has(cap):
+		cap = 60
+	# 垂直同步开启时仍设置 max_fps，作为上限；关闭同步时严格按选项
+	Engine.max_fps = cap
+	# 物理步与渲染解耦：固定 60Hz 逻辑，保证倍速与游戏时间不随帧率漂移
+	Engine.physics_ticks_per_second = 60
+
+func quality_ambient_mul() -> float:
+	return [0.0, 0.45, 1.0, 1.35][clampi(quality, 0, 3)]
+
+func quality_fx_mul() -> float:
+	return [0.35, 0.7, 1.0, 1.25][clampi(quality, 0, 3)]
+
+func quality_shadows() -> bool:
+	return quality >= 2
+
+func apply_quality() -> void:
+	# 渲染缩放：低=0.75 中=0.9 高/原画=1.0（不压缩源素材，只改运行时分辨率）
+	var scale: float = [0.75, 0.9, 1.0, 1.0][clampi(quality, 0, 3)]
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = scale
+		# 2D：用 canvas item 默认；过滤
+		match clampi(quality, 0, 3):
+			0, 1:
+				vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+			_:
+				vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+	# 低画质关掉震屏也可由调用方尊重 quality
 
 # 宽屏手机：画面按 1280×720 居中，多出来的部分由各界面自己铺背景
 func off() -> Vector2:
@@ -1064,6 +1132,10 @@ func reset_progress() -> void:
 	endless_scores = []
 	daily_best = {}
 	fun_best = {}
+	level_fails = {}
+	garden = {}
+	season_scores = []
+	season_week = ""
 	save_game()
 
 # 打击停顿：重击时让时间短暂变慢
@@ -1130,3 +1202,143 @@ func play(snd: String, min_gap: float = 0.03, pitch: float = 1.0) -> void:
 	free.pitch_scale = pitch * randf_range(0.95, 1.05)
 	free.volume_db = -6.0 + float(SFX_VOL.get(key, -4.0)) + randf_range(-1.2, 0.6)
 	free.play()
+
+# ---------------- v2.2：存档导出 / 导入、失败提示、赛季、花园 ----------------
+func export_save_code() -> String:
+	save_game()
+	if not FileAccess.file_exists(SAVE_PATH):
+		return ""
+	var raw := FileAccess.get_file_as_bytes(SAVE_PATH)
+	return Marshalls.raw_to_base64(raw)
+
+func import_save_code(code: String) -> String:
+	var c := code.strip_edges()
+	if c.is_empty():
+		return "内容是空的"
+	# 允许粘贴时带前缀
+	if c.begins_with("GGSAVE:"):
+		c = c.substr(7)
+	var bytes := Marshalls.base64_to_raw(c)
+	if bytes.is_empty():
+		return "格式不对，请重新复制存档码"
+	var bak := SAVE_PATH + ".bak"
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.copy_absolute(SAVE_PATH, bak)
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return "无法写入存档"
+	f.store_buffer(bytes)
+	f.close()
+	load_save()
+	return ""
+
+func note_level_fail(idx: int) -> void:
+	var n := int(level_fails.get(idx, 0)) + 1
+	level_fails[idx] = n
+	save_game()
+
+func fails_of(idx: int) -> int:
+	return int(level_fails.get(idx, 0))
+
+func recommend_lineup(idx: int) -> Array:
+	# 免费推荐阵容：关卡奖励植物 + 已有强力单位，最多 slots 个
+	var out: Array = []
+	var prefer := ["dew", "burr", "shell", "frost", "chili", "bell", "bamboo", "mint", "vine", "berry", "reed", "glow", "twin"]
+	if idx >= 0 and idx < D.LEVELS.size():
+		var rw: Dictionary = D.LEVELS[idx].get("reward", {})
+		if rw.has("plant") and owned.has(rw["plant"]):
+			out.append(rw["plant"])
+		# 雾夜优先加月光菇/灯笼
+		if D.theme_of(D.LEVELS[idx]) in D.NIGHT_THEMES:
+			for p in ["glow", "lantern", "moss"]:
+				if owned.has(p) and not out.has(p):
+					out.append(p)
+		if D.LEVELS[idx].get("water", false) or D.theme_of(D.LEVELS[idx]) == 5:
+			for p in ["reed", "bubble", "hyacinth"]:
+				if owned.has(p) and not out.has(p):
+					out.append(p)
+	for p in prefer:
+		if owned.has(p) and not out.has(p):
+			out.append(p)
+		if out.size() >= slots:
+			break
+	# 不足时用任意已拥有的
+	for p in owned:
+		if out.size() >= slots:
+			break
+		if not out.has(p):
+			out.append(p)
+	return out.slice(0, slots)
+
+func season_key() -> String:
+	return D.iso_week_key()
+
+func ensure_season() -> void:
+	var k := season_key()
+	if season_week != k:
+		season_week = k
+		season_scores = []
+		save_game()
+
+func add_season_score(wave: int) -> int:
+	ensure_season()
+	season_scores.append({"wave": wave, "date": Time.get_date_string_from_system()})
+	season_scores.sort_custom(func(a, b): return int(a["wave"]) > int(b["wave"]))
+	if season_scores.size() > 10:
+		season_scores = season_scores.slice(0, 10)
+	save_game()
+	for i in season_scores.size():
+		if int(season_scores[i]["wave"]) == wave:
+			return i
+	return -1
+
+func season_modifier() -> Dictionary:
+	# 每周固定两条修饰，由周键决定
+	ensure_season()
+	var mods := [
+		{"id": "fast", "name": "害虫加速", "desc": "害虫移动速度 +25%"},
+		{"id": "halfdew", "name": "露珠减半", "desc": "开局露珠和天空掉落减半"},
+		{"id": "tough", "name": "硬壳周", "desc": "害虫生命 +30%"},
+		{"id": "swarm", "name": "虫潮", "desc": "每波多刷 2 只小虫"},
+		{"id": "night", "name": "长夜", "desc": "整关都是月夜"},
+		{"id": "windy", "name": "大风", "desc": "弹道轻微被吹偏"},
+	]
+	var h := 0
+	for ch in season_week:
+		h = (h * 31 + int(ch)) % 997
+	var a: Dictionary = mods[h % mods.size()]
+	var b: Dictionary = mods[(h / 7) % mods.size()]
+	if a["id"] == b["id"]:
+		b = mods[(h + 3) % mods.size()]
+	return {"a": a, "b": b}
+
+func garden_init() -> void:
+	if garden.is_empty() or not garden.has("plots"):
+		var plots := []
+		for i in 12:
+			plots.append({"plant": "", "planted": "", "level": 0})
+		garden = {"plots": plots, "last_claim": "", "decor": []}
+		save_game()
+
+func garden_daily_ready() -> bool:
+	garden_init()
+	return str(garden.get("last_claim", "")) != Time.get_date_string_from_system()
+
+func garden_claim() -> int:
+	garden_init()
+	if not garden_daily_ready():
+		return 0
+	var got := 0
+	for pl in garden["plots"]:
+		if str(pl.get("plant", "")) != "":
+			got += 1 + int(pl.get("level", 0))
+	got = maxi(got, 1) if got > 0 else 0
+	if got > 0:
+		seeds += got
+		garden["last_claim"] = Time.get_date_string_from_system()
+		save_game()
+	return got
+
+func garden_plant_cost(id: String) -> int:
+	return 3 if id in ["dew", "burr", "shell"] else (5 if id in ["mint", "frost", "vine"] else 8)
+

@@ -248,13 +248,15 @@ func _draw() -> void:
 			for s in seeds.slice(0, 7):
 				draw_circle(s[0] * 26.0 * k, 4.0 * ik + 0.5, Color(col.r, col.g, col.b, ik))
 		"ice":
-			draw_circle(Vector2.ZERO, 16.0 * (0.3 + k), Color(0.85, 0.97, 1.0, 0.45 * ik))
-			for s in seeds.slice(0, 8):
-				var p: Vector2 = s[0] * 30.0 * k + Vector2(0, 12.0 * k * k)
-				var r: float = 6.0 * ik + 1.0
-				var rot: float = s[2] + k * 6.0
-				var tri := PackedVector2Array([p + Vector2(0, -r).rotated(rot), p + Vector2(r * 0.5, r * 0.6).rotated(rot), p + Vector2(-r * 0.5, r * 0.6).rotated(rot)])
-				draw_colored_polygon(tri, Color(0.75, 0.95, 1.0, ik))
+			# v2.2：更碎的冰晶碎片
+			draw_circle(Vector2.ZERO, 18.0 * (0.3 + k), Color(0.85, 0.97, 1.0, 0.4 * ik))
+			for s in seeds:
+				var p: Vector2 = s[0] * (34.0 + 28.0 * float(s[1])) * k + Vector2(0, 16.0 * k * k)
+				var r: float = (5.0 + 4.0 * float(s[1])) * ik + 1.0
+				var rot: float = s[2] + k * 9.0
+				var tri := PackedVector2Array([p + Vector2(0, -r).rotated(rot), p + Vector2(r * 0.55, r * 0.7).rotated(rot), p + Vector2(-r * 0.55, r * 0.7).rotated(rot)])
+				draw_colored_polygon(tri, Color(0.78, 0.96, 1.0, ik))
+				draw_polyline(tri + PackedVector2Array([tri[0]]), Color(1, 1, 1, 0.55 * ik), 1.2)
 		"dust":
 			for s in seeds:
 				draw_circle(Vector2(s[0].x * 44.0 * k, 30.0 - absf(s[0].y) * 16.0 * k), 7.0 * ik, Color(0.55, 0.42, 0.25, 0.75 * ik))
@@ -269,6 +271,10 @@ func _draw() -> void:
 				var pf: Vector2 = Vector2(s[0].x * 26.0, -46.0 * k * float(s[1])) + Vector2(0, -6)
 				_tx("flame", pf, (16.0 + 10.0 * float(s[1])) * (1.0 - 0.5 * k), Color(1, 1, 1, ik), float(s[2]))
 			_tx("glow", Vector2.ZERO, 40.0 * ik, Color(1, 0.6, 0.2, 0.5 * ik))
+			# v2.2：上升的火星
+			for s in seeds:
+				var em: Vector2 = Vector2(s[0].x * 38.0 * (0.4 + k), -20.0 - 70.0 * k * float(s[1]))
+				draw_circle(em, 2.0 + 2.5 * ik * float(s[1]), Color(1.0, 0.75 + 0.2 * float(s[1]), 0.25, ik))
 		"boom":
 			var big := 1.0
 			draw_circle(Vector2.ZERO, (40.0 + 120.0 * k) * big, Color(1.0, 0.45, 0.05, 0.45 * ik))
