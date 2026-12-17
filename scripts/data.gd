@@ -466,6 +466,8 @@ static func level_at(idx: int) -> Dictionary:
 				return make_weekly(str(a).substr(7))
 		return make_weekly(iso_week_key())
 
+	if idx == WEATHER_IDX:
+		return make_weather()
 	if idx >= LEVELS.size():
 		return ENDLESS
 	return LEVELS[clampi(idx, 0, LEVELS.size() - 1)]
@@ -474,6 +476,15 @@ static func level_at(idx: int) -> Dictionary:
 const DAILY_IDX := 75
 const WEEKLY_IDX := 76
 const CUSTOM_IDX := 77
+const WEATHER_IDX := 78
+
+# v2.1 趣味模式「天气大乱斗」：固定阵容，天气每 22 秒变一次
+static func make_weather() -> Dictionary:
+	return {"id": "趣味", "ch": 1, "name": "天气大乱斗", "fun": "weather",
+		"sub": "晴天、大风、雷雨、寒潮、花粉季轮番登场，借天气的力量守住花园！",
+		"waves": 9, "base": 1.7, "growth": 0.95, "start": 300, "reward": {},
+		"fixed": ["dew", "burr", "shell", "frost", "bell", "ember", "chili", "reed"],
+		"pool": [["snail", 0, 3], ["ant", 0, 3], ["aphid", 1, 2], ["beetle", 2, 2], ["hopper", 3, 2], ["moth", 3, 2], ["ladybug", 4, 1], ["pillbug", 5, 1], ["dragonfly", 6, 1]]}
 # 难度：害虫血量倍率、每波害虫数量倍率、开局露珠加减、移动速度倍率
 const DIFFS := [
 	{"name": "简单", "hp": 0.75, "budget": 0.85, "dew": 75, "speed": 0.92, "desc": "害虫血量 -25%，数量更少，开局多 75 露珠"},

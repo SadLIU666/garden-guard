@@ -64,7 +64,10 @@ func _scenario_names() -> Array:
 		out.append("select_%d" % c)
 	out += ["almanac", "almanac_pest", "almanac_boss", "almanac_item", "almanac_counter", "skins_poor", "skins_rich", "achievements", "upgrades_poor", "upgrades_rich", "credits",
 		"settings", "editor", "choose", "battle", "battle_pause", "battle_win", "battle_lose",
-		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot"]
+		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
+		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
+		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -110,7 +113,9 @@ func _progress(fresh: bool) -> void:
 func _setup(sc: String) -> void:
 	_reset_env()
 	G.seeds = 0
-	_progress(sc == "title_fresh")
+	_progress(sc in ["title_fresh", "almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked"])
+	if sc.ends_with("_locked") or sc.ends_with("_locked_pest"):
+		G.seen_pests = ["snail", "ant"]
 	match sc:
 		"title", "title_fresh": main.show_title()
 		"almanac": main.show_almanac("title")
@@ -132,6 +137,45 @@ func _setup(sc: String) -> void:
 			G.seeds = 999
 			main.show_upgrades()
 		"credits": main.show_credits()
+		"almanac_locked": main.show_almanac("title")
+		"almanac_locked_pest":
+			main.show_almanac("title")
+			await _frames(3)
+			for t in _targets(sc):
+				if t[0] == "害虫" and t[2] is BaseButton:
+					t[2].pressed.emit()
+					break
+		"skins_locked": main.show_skins()
+		"upgrades_locked": main.show_upgrades()
+		"fun_menu": main.show_fun()
+		"fun_memory_intro", "fun_rhythm_intro", "fun_bee_intro":
+			main.start_fun(sc.substr(4).replace("_intro", ""))
+		"fun_memory", "fun_rhythm", "fun_bee", "fun_memory_end", "fun_rhythm_end", "fun_bee_end":
+			var fm := sc.substr(4).replace("_end", "")
+			main.start_fun(fm)
+			await _frames(3)
+			for n in main.current.get_children():
+				if n.name == "FunIntro":
+					n.free()
+			main.current._begin()
+			await _frames(20)
+			# 在玩法区域里乱点一通（鼠标 / 触摸 / 双击）
+			var pts := [Vector2(640, 400), Vector2(420, 560), Vector2(860, 560), Vector2(560, 360), Vector2(720, 470), Vector2(300, 300)]
+			for k in pts.size():
+				await _press(pts[k], ["mouse", "touch", "double"][k % 3])
+			await _frames(10)
+			if sc.ends_with("_end"):
+				main.current._finish(2, 1234, "测试结算", "测试")
+				await _frames(10)
+		"fun_weather": await _game(D.WEATHER_IDX, true)
+		"fun_weather_win":
+			await _game(D.WEATHER_IDX, true)
+			main.current._win()
+			await _frames(110)
+		"fun_weather_lose":
+			await _game(D.WEATHER_IDX, true)
+			main.current._lose()
+			await _frames(110)
 		"settings":
 			main.show_title()
 			main.show_settings()

@@ -113,6 +113,21 @@ var base_off := Vector2.ZERO
 var tut = null
 var tut_freeze := false
 var daily := false
+# v2.1 趣味模式「天气大乱斗」
+var fun_mode := ""
+var weather := ""
+var weather_t := 0.0
+var weather_fx_t := 0.0
+var weather_bag: Array = []
+var weather_flash := 0.0
+var weather_bolts: Array = []
+const WEATHERS := {
+	"sun": {"name": "晴天", "sub": "阳光灿烂：天上掉下的露珠变多了！", "col": Color(1.0, 0.85, 0.3)},
+	"wind": {"name": "大风", "sub": "一阵阵大风把害虫往回吹！", "col": Color(0.7, 0.9, 1.0)},
+	"storm": {"name": "雷雨", "sub": "雷电会随机劈中害虫（植物不怕）", "col": Color(0.6, 0.65, 0.95)},
+	"cold": {"name": "寒潮", "sub": "害虫冻得走不动，但会冻住一行植物", "col": Color(0.75, 0.95, 1.0)},
+	"pollen": {"name": "花粉季", "sub": "花粉飞舞：植物卡片冷却加倍快！", "col": Color(1.0, 0.95, 0.55)},
+}
 var touch := false
 var press_cell := Vector2i(-1, -1)
 var press_pos := Vector2.ZERO
@@ -138,6 +153,7 @@ func _ready() -> void:
 	theme = THEMES[theme_idx]
 	endless = level.get("endless", false)
 	daily = level.get("daily", false)
+	fun_mode = str(level.get("fun", ""))
 	touch = G.is_touch()
 	weekly = level.get("weekly", false)
 	custom = level.get("custom", false)
@@ -1136,16 +1152,18 @@ func _process(delta: float) -> void:
 	if autoplay:
 		_autoplay(delta)
 	for id in cd.keys():
-		cd[id] = maxf(0.0, float(cd[id]) - delta)
+		cd[id] = maxf(0.0, float(cd[id]) - delta * (2.0 if weather == "pollen" else 1.0))
 	if conveyor:
 		_belt(delta)
 	sky_t -= delta
 	if sky_t <= 0.0 and not no_sky:
 		var night: bool = is_night()
 		var gap: Array = D.SKY_DEW_GAP_NIGHT if night else D.SKY_DEW_GAP
-		sky_t = randf_range(gap[0], gap[1]) / float(level.get("sky_mul", 1.0))
+		sky_t = randf_range(gap[0], gap[1]) / float(level.get("sky_mul", 1.0)) / (2.6 if weather == "sun" else 1.0)
 		spawn_dew(Vector2(randf_range(LAWN_X + 40, LAWN_X + CW * COLS - 40), 110), D.DEW_VALUE, true)
 	_v2_tick(delta)
+	if fun_mode == "weather":
+		_weather_tick(delta)
 	if tut_freeze:
 		return
 	if wave_idx < waves.size():
@@ -1971,6 +1989,9 @@ func _win() -> void:
 		won_seeds = G.weekly_won(won_stars)
 	elif custom:
 		pass
+	elif fun_mode != "":
+		if not demo and not autoplay:
+			won_seeds = G.fun_won(fun_mode, won_stars)
 	elif not demo and not autoplay and not endless:
 		won_reward = G.level_won(level_idx, won_stars)
 		won_seeds = G.last_seeds
@@ -2340,6 +2361,11 @@ func _show_end_panel() -> void:
 		extra = _stars_box()
 		sub = "「%s」守住了！回到编辑器再改改，挑战更难的版本吧。" % level["name"]
 		btns.append(["再玩一次", func(): main.start_level(level_idx)])
+	elif state == "won" and fun_mode != "":
+		title = "%s 胜利！" % level["name"]
+		extra = _stars_box()
+		sub = "天气再怎么变，花园都守住了！" + (("\n新的星星奖励：花种 +%d" % won_seeds) if won_seeds > 0 else "")
+		btns.append(["再玩一次", func(): main.start_level(level_idx)])
 	elif state == "won" and weekly:
 		title = "每周特别关完成！"
 		extra = _stars_box()
@@ -2381,6 +2407,8 @@ func _show_end_panel() -> void:
 		btns.append(["再试一次", func(): main.start_level(level_idx)])
 	if custom:
 		btns.append(["返回编辑器", func(): main.show_editor()])
+	elif fun_mode != "":
+		btns.append(["趣味模式", func(): main.show_fun()])
 	elif daily or weekly:
 		btns.append(["返回标题", func(): main.show_title()])
 	else:
@@ -2394,11 +2422,15 @@ func _show_end_panel() -> void:
 func _back_label() -> String:
 	if custom:
 		return "返回编辑器"
+	if fun_mode != "":
+		return "返回趣味模式"
 	return "返回标题" if daily or weekly else "返回选关"
 
 func _back() -> void:
 	if custom:
 		main.show_editor()
+	elif fun_mode != "":
+		main.show_fun()
 	elif daily or weekly:
 		main.show_title()
 	else:
@@ -2907,6 +2939,8 @@ func _fog_textures() -> void:
 	_fog_edge = et
 
 func _draw_fog(ci: CanvasItem) -> void:
+	if fun_mode == "weather":
+		_draw_weather_fx(ci)
 	fog_t += get_process_delta_time()
 	if fog_col >= COLS:
 		return
@@ -3018,7 +3052,17 @@ func _draw_hud(ci: CanvasItem) -> void:
 		ci.draw_string(G.font_bold, tr.position + Vector2(10, 22), "%s  ·  %d 露珠" % [pd2["name"], int(pd2["cost"])], HORIZONTAL_ALIGNMENT_LEFT, 280, 17, Color(0.35, 0.2, 0.08))
 		ci.draw_multiline_string(G.font, tr.position + Vector2(10, 44), desc, HORIZONTAL_ALIGNMENT_LEFT, 280, 13, 2, Color(0.3, 0.25, 0.2))
 	if msg_t > 0.0:
-		ci.draw_string(f, Vector2(CARD_X, 160), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.35, 0.3, minf(1.0, msg_t * 2.0)))
+		# v2.1：提示改成草地上方居中的小气泡，不再压住卡片栏
+		var ma := minf(1.0, msg_t * 2.0)
+		var mw := f.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 36.0
+		var mr := Rect2(LAWN_X + CW * COLS * 0.5 - mw * 0.5, CARD_Y + CARD_H + 26.0, mw, 36)
+		var msb := StyleBoxFlat.new()
+		msb.bg_color = Color(0.25, 0.12, 0.06, 0.82 * ma)
+		msb.set_corner_radius_all(18)
+		ci.draw_style_box(msb, mr)
+		ci.draw_string(f, mr.position + Vector2(18, 26), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.75, ma))
+	if fun_mode == "weather" and weather != "":
+		_draw_weather_card(ci)
 	# 关卡名和进度条
 	var sre := shovel_rect().end.x if not conveyor else card_rect(8).position.x + 80.0
 	var px := maxf(820.0, sre + 16.0)
@@ -3057,3 +3101,136 @@ func _draw_hud(ci: CanvasItem) -> void:
 		ci.draw_string(G.font, Vector2(px, 110), wt, HORIZONTAL_ALIGNMENT_LEFT, 330, 18, Color(1, 0.95, 0.8))
 	if selected == "shovel":
 		_draw_shovel(ci, get_global_mouse_position() - position, 1.2)
+
+
+# ---------------- v2.1 趣味模式：天气大乱斗 ----------------
+func weather_mul() -> float:
+	return 0.6 if weather == "cold" else 1.0
+
+func _next_weather() -> void:
+	if weather_bag.is_empty():
+		weather_bag = ["sun", "wind", "storm", "cold", "pollen"]
+		weather_bag.shuffle()
+		if weather_bag[0] == weather:
+			weather_bag.append(weather_bag.pop_front())
+	weather = weather_bag.pop_front()
+	# 测试 / 截图用：--weather=storm 固定某种天气
+	var fw := G.arg_value("--weather", "")
+	if WEATHERS.has(fw):
+		weather = fw
+	weather_t = 22.0
+	weather_fx_t = 2.5
+	weather_flash = 1.0
+	var wd: Dictionary = WEATHERS[weather]
+	_show_banner("天气变了：%s！" % wd["name"], wd["col"], 1.8, wd["sub"])
+	G.play("weather_change", 0.2)
+	if weather == "sun":
+		sky_t = minf(sky_t, 0.8)
+
+func _weather_tick(delta: float) -> void:
+	weather_flash = maxf(0.0, weather_flash - delta)
+	for b in weather_bolts:
+		b[2] -= delta
+	weather_bolts = weather_bolts.filter(func(b): return b[2] > 0.0)
+	weather_t -= delta
+	if weather == "" or weather_t <= 0.0:
+		_next_weather()
+		return
+	weather_fx_t -= delta
+	if weather_fx_t > 0.0:
+		return
+	match weather:
+		"wind":
+			weather_fx_t = 5.0
+			wind_t = 1.2
+			G.play("fan_gust", 0.2)
+			for e in enemies:
+				if e.dead or e.is_boss() or e.under:
+					continue
+				e.position.x = minf(e.position.x + (110.0 if e.is_air() else 60.0), LAWN_X + CW * COLS + 40.0)
+		"storm":
+			weather_fx_t = 3.2
+			var cands := enemies.filter(func(e): return not e.dead and not e.under and e.position.x < LAWN_X + CW * COLS + 20.0)
+			if cands.is_empty():
+				return
+			var e = cands[rng.randi_range(0, cands.size() - 1)]
+			var hp: Vector2 = e.hit_point()
+			weather_bolts.append([Vector2(hp.x + rng.randf_range(-40, 40), 120.0), hp, 0.35])
+			G.play("thunder", 0.2)
+			add_shake(0.25, 5.0)
+			var dmg := 170.0 if not e.is_boss() else 120.0
+			var k: bool = e.take_damage(dmg, false, "lightning", 6.0)
+			hit_fx("lightning", hp, dmg, k)
+		"cold":
+			weather_fx_t = 9.0
+			var rows := active_rows.filter(func(r): return grid[r].any(func(p): return p != null))
+			if rows.is_empty():
+				return
+			frost_row = rows[rng.randi_range(0, rows.size() - 1)]
+			frost_flash = 1.2
+			for p in grid[frost_row]:
+				if p != null and p.freeze(2.5):
+					spawn_fx("ice", p.body_pos(), Color(0.8, 0.95, 1.0))
+			G.play("frost_wave", 0.05)
+			_say("寒潮冻住了第 %d 行的植物" % (frost_row + 1))
+		_:
+			weather_fx_t = 99.0
+
+func _draw_weather_fx(ci: CanvasItem) -> void:
+	var lw := Rect2(-300, LAWN_Y - 95, 1880, CH * ROWS + 200)
+	match weather:
+		"sun":
+			for i in 6:
+				var a := 0.06 + 0.03 * sin(fog_t * 1.3 + float(i))
+				var x0 := LAWN_X + float(i) * 170.0 + 40.0
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x0, LAWN_Y - 100), Vector2(x0 + 70, LAWN_Y - 100), Vector2(x0 - 60, LAWN_Y + CH * ROWS), Vector2(x0 - 170, LAWN_Y + CH * ROWS)]), Color(1, 0.95, 0.6, a))
+		"storm":
+			ci.draw_rect(lw, Color(0.1, 0.12, 0.25, 0.22))
+			for i in 60:
+				var rx := lw.position.x + fmod(float(i * 97) + fog_t * 60.0, lw.size.x)
+				var ry := lw.position.y + fmod(float(i * 53) + fog_t * 700.0, lw.size.y)
+				ci.draw_line(Vector2(rx, ry), Vector2(rx - 6, ry + 22), Color(0.8, 0.88, 1.0, 0.45), 1.5)
+			for b in weather_bolts:
+				var a: Vector2 = b[0]
+				var z: Vector2 = b[1]
+				var pts := PackedVector2Array([a])
+				for k in range(1, 7):
+					var q := a.lerp(z, float(k) / 7.0)
+					pts.append(q + Vector2(sin(float(k) * 12.9 + a.x) * 18.0, 0))
+				pts.append(z)
+				ci.draw_polyline(pts, Color(0.75, 0.85, 1.0, 0.7), 9.0)
+				ci.draw_polyline(pts, Color(1, 1, 0.9), 3.5)
+				if float(b[2]) > 0.25:
+					ci.draw_rect(lw, Color(1, 1, 1, 0.18))
+		"cold":
+			ci.draw_rect(lw, Color(0.75, 0.9, 1.0, 0.1))
+			for i in 40:
+				var sx := lw.position.x + fmod(float(i * 131) + sin(fog_t + float(i)) * 30.0 + fog_t * 20.0, lw.size.x)
+				var sy := lw.position.y + fmod(float(i * 71) + fog_t * 70.0, lw.size.y)
+				ci.draw_circle(Vector2(sx, sy), 3.0, Color(1, 1, 1, 0.8))
+		"pollen":
+			for i in 36:
+				var px := lw.position.x + fmod(float(i * 151) + fog_t * 35.0 + sin(fog_t * 2.0 + float(i)) * 25.0, lw.size.x)
+				var py := lw.position.y + fmod(float(i * 67) + sin(fog_t + float(i) * 0.7) * 40.0 + fog_t * 12.0, lw.size.y)
+				ci.draw_circle(Vector2(px, py), 4.0, Color(1, 0.9, 0.35, 0.75))
+				ci.draw_circle(Vector2(px, py), 7.0, Color(1, 0.95, 0.5, 0.2))
+	if weather_flash > 0.0:
+		ci.draw_rect(lw, Color(1, 1, 1, 0.15 * weather_flash))
+
+func _draw_weather_card(ci: CanvasItem) -> void:
+	var wd: Dictionary = WEATHERS[weather]
+	var r := Rect2(10, CARD_Y + CARD_H + 14, 228, 66)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.98, 0.94, 0.8, 0.95)
+	sb.border_color = Color(0.45, 0.28, 0.1)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(14)
+	ci.draw_style_box(sb, r)
+	var tex: Texture2D = G.weather_icon(weather)
+	if tex != null:
+		ci.draw_texture_rect(tex, Rect2(r.position + Vector2(6, 3), Vector2(60, 60)), false)
+	ci.draw_string(G.font_bold, r.position + Vector2(72, 30), str(wd["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(0.4, 0.22, 0.06))
+	var k := clampf(weather_t / 22.0, 0.0, 1.0)
+	ci.draw_rect(Rect2(r.position + Vector2(72, 42), Vector2(140, 10)), Color(0.5, 0.4, 0.3, 0.4))
+	ci.draw_rect(Rect2(r.position + Vector2(72, 42), Vector2(140 * k, 10)), wd["col"].darkened(0.15))
+	ci.draw_string(G.font, r.position + Vector2(150, 30), "%d 秒" % int(ceil(weather_t)), HORIZONTAL_ALIGNMENT_RIGHT, 70, 16, Color(0.45, 0.32, 0.18))

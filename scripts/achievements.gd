@@ -35,6 +35,11 @@ const LIST := [
 	{"id": "endless_30", "name": "永不凋零", "desc": "无尽模式坚持到第 30 波"},
 	{"id": "daily_1", "name": "今日挑战", "desc": "完成一次每日挑战", "stat": "daily_wins", "need": 1},
 	{"id": "daily_7", "name": "坚持不懈", "desc": "累计完成 7 次每日挑战", "stat": "daily_wins", "need": 7},
+	{"id": "fun_memory", "name": "过目不忘", "desc": "通关趣味模式「翻牌护花园」"},
+	{"id": "fun_rhythm", "name": "露珠乐手", "desc": "通关趣味模式「露珠节拍」"},
+	{"id": "fun_bee", "name": "勤劳小蜜蜂", "desc": "通关趣味模式「小蜜蜂授粉」"},
+	{"id": "fun_weather", "name": "呼风唤雨", "desc": "通关趣味模式「天气大乱斗」"},
+	{"id": "fun_all", "name": "游乐园园长", "desc": "四个趣味模式全部拿到三星"},
 	{"id": "upgrade_max", "name": "精心栽培", "desc": "把一种植物升到满级"},
 	{"id": "upgrade_10", "name": "园艺大师", "desc": "累计升级植物 10 次", "stat": "upgrades", "need": 10},
 ]

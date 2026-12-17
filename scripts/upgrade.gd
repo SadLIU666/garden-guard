@@ -96,7 +96,12 @@ func _rebuild() -> void:
 		var cost := G.upg_cost(sel)
 		var b := UI.button("升级（花种 %d）" % cost, Vector2(300, 64), 26)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		if G.seeds < cost:
+		if not G.has_plant(sel):
+			b.text = "获得后才能升级"
+			b.disabled = true
+			b.modulate = Color(0.7, 0.7, 0.7)
+			detail.add_child(UI.label("未解锁 · " + A.lock_hint(sel), 20, Color(0.75, 0.38, 0.05), true))
+		elif G.seeds < cost:
 			b.disabled = true
 			b.modulate = Color(0.7, 0.7, 0.7)
 		b.pressed.connect(func():
@@ -128,12 +133,13 @@ func _cell(id: String) -> Control:
 		b.add_theme_stylebox_override(st, sb)
 	var ic := PlantPreview.new()
 	ic.id = id
-	ic.locked = not own
+	ic.pending = not own
 	ic.small = true
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(ic)
-	if own and id != "chili":
+	if id != "chili":
+		# v2.1：没获得的植物也能点开看升级数值（获得后才能真正升级）
 		b.pressed.connect(func():
 			sel = id
 			G.play("click")
@@ -144,9 +150,11 @@ func _cell(id: String) -> Control:
 
 class PlantPreview extends Control:
 	const A2 = preload("res://scripts/almanac_data.gd")
+	const UI3 = preload("res://scripts/ui.gd")
 	var id := ""
 	var locked := false
 	var small := false
+	var pending := false
 	var t := 0.0
 	func _process(delta: float) -> void:
 		t += delta
@@ -157,6 +165,8 @@ class PlantPreview extends Control:
 		if small:
 			var f: Font = G.font_bold
 			var nm := A2.name_of(id) if not locked else "？？？"
+			if pending:
+				UI3.draw_padlock(self, Vector2(18, 18), 0.75)
 			draw_string(f, Vector2(0, size.y - 10), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(0.35, 0.22, 0.08))
 			var tr := G.upg_tier(id)
 			for j in tr:

@@ -31,6 +31,7 @@ func _ready() -> void:
 		["每周特别关", _weekly],
 		["关卡编辑器", func(): main.show_editor()],
 	], [
+		["趣味模式", func(): main.show_fun()],
 		["图鉴", func(): main.show_almanac("title")],
 		["植物升级", func(): main.show_upgrades()],
 		["植物皮肤", func(): main.show_skins()],
@@ -60,6 +61,8 @@ func _ready() -> void:
 				b.text = "每周特别关（未解锁）"
 				b.add_theme_font_size_override("font_size", 19)
 				b.modulate = Color(0.78, 0.78, 0.78)
+			if bd[0] == "趣味模式":
+				b.modulate = Color(1.0, 0.95, 0.6)
 			vb.add_child(b)
 	var prog := UI.label("已通关：%d / %d　·　★ %d / %d　·　植物 %d / %d" % [G.cleared.size(), D.LEVELS.size(), G.total_stars(), D.LEVELS.size() * 3, G.owned.size(), D.PLANT_ORDER.size()], 22, Color(1, 1, 0.9), true, 6)
 	prog.position = Vector2(0, 600)

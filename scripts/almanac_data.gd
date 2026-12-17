@@ -370,19 +370,26 @@ static func is_unlocked(id: String) -> bool:
 	var key := "caterpillar" if id == "caterpillar_small" else id
 	return G.seen_pests.has(key)
 
+static func _lv_tag(li: int) -> String:
+	var lid := str(D.LEVELS[li]["id"])
+	return "第%s章 %s" % [lid.split("-")[0], lid]
+
+# v2.1：未解锁的角色也公开资料，这里给出“怎么获得”的说明
 static func lock_hint(id: String) -> String:
 	if D.PLANTS.has(id):
 		var li := D.plant_reward_level(id)
-		return "通关第 %s 关后获得" % D.LEVELS[li]["id"] if li >= 0 else "？？？"
+		return "%s 通关解锁" % _lv_tag(li) if li >= 0 else "特殊方式获得"
 	var key := "caterpillar" if id == "caterpillar_small" else id
 	var fl := D.pest_first_level(key)
-	return "在第 %s 关遇到后解锁" % D.LEVELS[fl]["id"] if fl >= 0 else "？？？"
+	return "%s 首次登场" % _lv_tag(fl) if fl >= 0 else "隐藏角色"
 
 static func short_hint(id: String) -> String:
 	if D.PLANTS.has(id):
 		var li := D.plant_reward_level(id)
-		return "%s 获得" % D.LEVELS[li]["id"] if li >= 0 else "？？？"
-	return "%s 登场" % D.LEVELS[D.pest_first_level(id)]["id"]
+		return "%s 解锁" % D.LEVELS[li]["id"] if li >= 0 else "特殊获得"
+	var key := "caterpillar" if id == "caterpillar_small" else id
+	var fl := D.pest_first_level(key)
+	return "%s 登场" % D.LEVELS[fl]["id"] if fl >= 0 else "隐藏"
 
 static func levels_text(id: String) -> String:
 	if D.PLANTS.has(id):

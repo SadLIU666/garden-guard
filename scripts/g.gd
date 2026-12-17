@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 3
-const VERSION := "v2.0.1"
+const VERSION := "v2.1.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -28,7 +28,7 @@ var loadout: Array = []      # 上次带的植物
 var args := PackedStringArray()
 var sounds := {}
 var players: Array = []
-const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock", "shoot_water", "shoot_ember", "honey", "moss", "crystal", "fan_gust", "pome_burst", "prism_beam", "acorn_thunk", "puff_cloud", "caltrop", "net_shoot", "marigold", "pear_thorn", "armor_on", "burrking", "nettle", "lantern", "snare", "corona_charge", "corona_blast", "plant_water", "deny", "frost_wave", "strider", "diver", "cutworm", "hornet", "eggfly", "maggot", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon_pop", "stag", "longhorn", "longhorn_bomb", "queen", "queen_eggs", "boss_phase", "banner_big"]
+const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock", "shoot_water", "shoot_ember", "honey", "moss", "crystal", "fan_gust", "pome_burst", "prism_beam", "acorn_thunk", "puff_cloud", "caltrop", "net_shoot", "marigold", "pear_thorn", "armor_on", "burrking", "nettle", "lantern", "snare", "corona_charge", "corona_blast", "plant_water", "deny", "frost_wave", "strider", "diver", "cutworm", "hornet", "eggfly", "maggot", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon_pop", "stag", "longhorn", "longhorn_bomb", "queen", "queen_eggs", "boss_phase", "banner_big", "weather_change", "thunder", "flip", "match", "mismatch", "beat_hit", "beat_good", "beat_miss", "pollinate", "golden", "fun_star", "bee_hurt"]
 # 旧名字 → 新音效（兼容）
 const SFX_ALIAS := {"shoot": "shoot_seed", "hit": "hit_thorn", "ice": "hit_ice", "fire": "hit_fire", "bubble": "shoot_bubble", "bee": "bees", "web": "web_spit"}
 # 每个音效的音量微调（dB）：频繁的命中/发射声更轻，大事件更响
@@ -68,6 +68,7 @@ var daily_best: Dictionary = {} # 日期 -> 星数
 # v1.2
 var difficulty := 1             # 0 简单 / 1 普通 / 2 困难
 var weekly_best: Dictionary = {} # "2026-W51" -> 星数
+var fun_best: Dictionary = {} # v2.1 趣味模式最佳星数 / 分数
 var skins_owned: Dictionary = {} # 植物 -> [皮肤 id]
 var skin_sel: Dictionary = {}    # 植物 -> 当前皮肤 id
 var custom_level: Dictionary = {} # 编辑器正在试玩的关卡
@@ -344,6 +345,8 @@ func load_save() -> void:
 	game_speed = _norm_speed(float(cf.get_value("settings", "game_speed", 1.0)))
 	var w0 = cf.get_value("extra", "weekly_best", {})
 	weekly_best = w0 if w0 is Dictionary else {}
+	var fb0 = cf.get_value("extra", "fun_best", {})
+	fun_best = fb0 if fb0 is Dictionary else {}
 	var so = cf.get_value("extra", "skins_owned", {})
 	skins_owned = so if so is Dictionary else {}
 	var ss = cf.get_value("extra", "skin_sel", {})
@@ -484,6 +487,7 @@ func save_game() -> void:
 	cf.set_value("settings", "difficulty", difficulty)
 	cf.set_value("settings", "game_speed", game_speed)
 	cf.set_value("extra", "weekly_best", weekly_best)
+	cf.set_value("extra", "fun_best", fun_best)
 	cf.set_value("extra", "skins_owned", skins_owned)
 	cf.set_value("extra", "skin_sel", skin_sel)
 	if has_arg("--no-save"):
@@ -917,6 +921,43 @@ func week_key() -> String:
 func weekly_open() -> bool:
 	return has_arg("--force-unlock") or cleared.has(9)
 
+# ---------------- v2.1：趣味模式 ----------------
+func fun_stars(mode: String) -> int:
+	return int(fun_best.get(mode, 0))
+
+func fun_score(mode: String) -> int:
+	return int(fun_best.get(mode + "_score", 0))
+
+# 每多拿一颗新星奖励 2 颗花种（每个模式最多 6 颗）
+func fun_won(mode: String, got_stars: int, score: int = 0) -> int:
+	var old := fun_stars(mode)
+	var gain := 0
+	if got_stars > old:
+		gain = (got_stars - old) * 2
+		seeds += gain
+		fun_best[mode] = got_stars
+	if score > fun_score(mode):
+		fun_best[mode + "_score"] = score
+	if got_stars > 0:
+		stat_add("fun_wins")
+	var all3 := true
+	for m in ["memory", "rhythm", "bee", "weather"]:
+		if fun_stars(m) < 3:
+			all3 = false
+	if got_stars > 0:
+		unlock_ach("fun_" + mode)
+		if all3:
+			unlock_ach("fun_all")
+	save_game()
+	return gain
+
+var _wicons := {}
+func weather_icon(k: String) -> Texture2D:
+	if not _wicons.has(k):
+		var path := "res://art/ui/weather_%s.png" % k
+		_wicons[k] = load(path) if ResourceLoader.exists(path) else null
+	return _wicons[k]
+
 func weekly_won(got_stars: int) -> int:
 	var k := week_key()
 	var first := not weekly_best.has(k)
@@ -1022,6 +1063,7 @@ func reset_progress() -> void:
 	upg = {}
 	endless_scores = []
 	daily_best = {}
+	fun_best = {}
 	save_game()
 
 # 打击停顿：重击时让时间短暂变慢

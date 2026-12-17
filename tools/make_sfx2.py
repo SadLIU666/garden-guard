@@ -216,6 +216,20 @@ S["queen_eggs"] = fin(mix(blub(300, 160, 0.1), at(blub(280, 150, 0.1), 0.12), at
 S["boss_phase"] = fin(mix(gm(48, [48, 55, 60, 63], 0.4, 85, gap=0.1) * 0.6, thud(50, 0.8, 1.0), lp(noise(1.0), 500) * np.exp(-T(1.0) / 0.3) * 0.5), 1.5, cut=3500)
 S["banner_big"] = fin(mix(gm(56, [55, 60, 64], 0.35, 75, gap=0.12) * 0.6, gm(47, [43, 43], 0.3, 90, gap=0.18) * 0.6), 1.2, cut=4000)
 
+# ===== v2.1 趣味模式 =====
+S["weather_change"] = fin(mix(whoosh(0.7, 300, 1400, True, 0.5), gm(46, [67, 72, 76, 79], 0.4, 64, gap=0.08) * 0.6), 1.1, cut=4500)
+S["thunder"] = fin(mix(crackle(0.25, 600, 3000) * np.exp(-T(0.25) / 0.08) * 0.6, at(lp(noise(1.2), 300) * np.exp(-T(1.2) / 0.4) * 1.2, 0.05), at(thud(45, 0.9, 1.0), 0.04)), 1.3, cut=3500)
+S["flip"] = fin(mix(bp(noise(0.06), 900, 3000) * adsr(int(0.06 * SR), 0.002, 0.02) * 0.5, gm(115, 76, 0.05, 50) * 0.4), 0.15, cut=4000)
+S["match"] = fin(mix(gm(12, [72, 79], 0.25, 80, gap=0.07), gm(9, [84], 0.3, 50, gap=0.0) * 0.3), 0.6)
+S["mismatch"] = fin(gm(12, [64, 60], 0.15, 60, gap=0.09) * 0.7, 0.4)
+S["beat_hit"] = fin(mix(gm(108, 84, 0.15, 80), blub(500, 1100, 0.05) * 0.4), 0.3)
+S["beat_good"] = fin(gm(108, 79, 0.15, 66), 0.3)
+S["beat_miss"] = fin(gm(115, 45, 0.06, 45) * 0.5, 0.15, cut=2500)
+S["pollinate"] = fin(mix(gm(10, [72, 76], 0.25, 70, gap=0.06), bp(noise(0.15), 1200, 2800) * adsr(int(0.15 * SR), 0.01, 0.05) * 0.1), 0.6, cut=4000)
+S["golden"] = fin(gm(9, [67, 72, 76, 79], 0.25, 55, gap=0.05), 0.9, cut=4000)
+S["fun_star"] = fin(gm(8, [84, 91], 0.3, 70, gap=0.1), 0.7)
+S["bee_hurt"] = fin(mix(gm(115, [50, 47], 0.08, 70, gap=0.08) * 0.6, bp(noise(0.2), 300, 1200) * adsr(int(0.2 * SR), 0.005, 0.06) * 0.5), 0.35, cut=3000)
+
 if __name__ == "__main__":
     import glob
     for f in glob.glob(os.path.join(OUT, "*.wav")):

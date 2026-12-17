@@ -121,10 +121,16 @@ func _rebuild() -> void:
 	dl.custom_minimum_size = Vector2(440, 0)
 	detail.add_child(dl)
 	var tip := UI.label("点皮肤：已拥有就换上；没拥有就用花种解锁。", 16, INK2)
+	if not _own(sel):
+		tip.text = "还没获得这株植物（%s），获得后才能解锁和换皮肤。" % A.lock_hint(sel)
+		tip.add_theme_color_override("font_color", Color(0.7, 0.36, 0.05))
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.custom_minimum_size = Vector2(440, 0)
 	detail.add_child(tip)
 
 func _pick(sid: String) -> void:
 	if not _own(sel):
+		G.play("deny", 0.1)
 		return
 	if G.owns_skin(sel, sid):
 		G.skin_sel[sel] = sid
@@ -155,27 +161,27 @@ func _cell(id: String) -> Control:
 	var ic := SkinPreview.new()
 	ic.id = id
 	ic.skin = G.skin_of(id)
-	ic.locked = not own
+	ic.pending = not own
 	ic.label = true
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(ic)
-	if own:
-		b.pressed.connect(func():
-			sel = id
-			G.play("click")
-			_rebuild())
-	else:
-		b.disabled = true
+	# v2.1：没获得的植物也能点开看皮肤效果（只是不能解锁/换上）
+	b.pressed.connect(func():
+		sel = id
+		G.play("click")
+		_rebuild())
 	return b
 
 class SkinPreview extends Control:
 	const A2 = preload("res://scripts/almanac_data.gd")
+	const UI3 = preload("res://scripts/ui.gd")
 	var id := ""
 	var skin := "base"
 	var locked := false
 	var label := false
 	var big := false
+	var pending := false
 	var t := 0.0
 	func _ready() -> void:
 		if not locked:
@@ -203,3 +209,5 @@ class SkinPreview extends Control:
 		A2.draw_entry(self, id, r, t * G.ANIM_FPS if big else 0.0, locked)
 		if locked and not label:
 			draw_string(G.font_bold, Vector2(0, size.y * 0.62), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color(1, 0.95, 0.7, 0.95))
+		if pending:
+			UI3.draw_padlock(self, Vector2(size.x - 16, 16), 0.75)

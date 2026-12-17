@@ -13,6 +13,8 @@ const CreditsS = preload("res://scripts/credits.gd")
 const SettingsS = preload("res://scripts/settings.gd")
 const SkinsS = preload("res://scripts/skins.gd")
 const EditorS = preload("res://scripts/editor.gd")
+const FunMenuS = preload("res://scripts/fun_menu.gd")
+const FUN_SCRIPTS := {"memory": "res://scripts/fun_memory.gd", "rhythm": "res://scripts/fun_rhythm.gd", "bee": "res://scripts/fun_bee.gd"}
 
 var current: Node = null
 
@@ -73,6 +75,14 @@ func _ready() -> void:
 		show_skins()
 	elif G.arg_value("--screen", "") == "editor":
 		show_editor()
+	elif G.arg_value("--screen", "") == "fun":
+		show_fun()
+	elif G.arg_value("--fun", "") != "":
+		var fm := G.arg_value("--fun", "memory")
+		if fm == "weather":
+			start_level(D.WEATHER_IDX)
+		else:
+			start_fun(fm)
 	elif G.has_arg("--custom-demo"):
 		# 测试用：直接试玩一个示例自制关卡
 		var c := D.empty_custom()
@@ -154,6 +164,21 @@ func show_editor() -> void:
 func play_custom(c: Dictionary) -> void:
 	G.custom_level = D.custom_to_level(c)
 	start_level(D.CUSTOM_IDX)
+
+# v2.1 趣味模式
+func show_fun() -> void:
+	var s = FunMenuS.new()
+	s.main = self
+	s.on_close = func(): show_title()
+	_swap(s)
+
+func start_fun(mode: String) -> void:
+	if not FUN_SCRIPTS.has(mode):
+		show_fun()
+		return
+	var s = load(FUN_SCRIPTS[mode]).new()
+	s.main = self
+	_swap(s)
 
 func start_daily() -> void:
 	start_level(D.LEVELS.size() + 1)

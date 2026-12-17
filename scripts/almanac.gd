@@ -221,19 +221,18 @@ func _on_pair_hover(p: String, e: String) -> void:
 	row.add_theme_constant_override("separation", 6)
 	var i1 := Icon.new()
 	i1.id = p
-	i1.locked = not pu
+	i1.pending = not pu
 	i1.custom_minimum_size = Vector2(70, 70)
 	row.add_child(i1)
 	row.add_child(lbl("VS", 22, INK, true))
 	var i2 := Icon.new()
 	i2.id = e
-	i2.locked = not eu
+	i2.pending = not eu
 	i2.custom_minimum_size = Vector2(70, 70)
 	row.add_child(i2)
 	pair_vb.add_child(row)
 	if not (pu and eu):
-		pair_vb.add_child(lbl("还有角色没解锁，继续闯关就能看到。", 20, INK2, true, 190))
-		return
+		pair_vb.add_child(lbl("（还有角色未解锁，资料可以先看）", 16, INK2, false, 190))
 	var pr: Dictionary = A.pair_between(p, e)
 	var verdict := "没有特别的克制关系"
 	var vc := INK2
@@ -290,7 +289,7 @@ func _set_tab(tb: String, select_id: String = "") -> void:
 			tot += 1
 			if A.is_unlocked(id):
 				n += 1
-		count_lbl.text = "已收录 %d / %d" % [n, tot]
+		count_lbl.text = "已解锁 %d / %d" % [n, tot]
 		matrix.queue_redraw()
 		return
 	for c in grid.get_children():
@@ -305,15 +304,15 @@ func _set_tab(tb: String, select_id: String = "") -> void:
 	for id in ids:
 		var cd := Card.new()
 		cd.id = id
-		cd.locked = not A.is_unlocked(id)
+		cd.pending = not A.is_unlocked(id)
 		cd.owner_ui = self
 		cd.custom_minimum_size = Vector2(112, 136)
 		cd.picked.connect(_on_card)
 		grid.add_child(cd)
 		cards[id] = cd
-		if not cd.locked:
+		if not cd.pending:
 			n2 += 1
-	count_lbl.text = "已收录 %d / %d" % [n2, ids.size()] if q == "" else "找到 %d / %d" % [ids.size(), all_n]
+	count_lbl.text = "已解锁 %d / %d" % [n2, ids.size()] if q == "" else "找到 %d / %d" % [ids.size(), all_n]
 	if ids.is_empty():
 		return
 	if select_id == "" or not ids.has(select_id):
@@ -343,30 +342,25 @@ func _show_detail(id: String) -> void:
 	for ch in detail_vb.get_children():
 		ch.queue_free()
 	detail_scroll.scroll_vertical = 0
-	var locked := not A.is_unlocked(id)
+	var locked := not A.is_unlocked(id)   # v2.1：未解锁也公开全部资料，只是加上“怎么获得”的标记
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 18)
 	detail_vb.add_child(head)
 	var stage := Stage.new()
 	stage.id = id
-	stage.locked = locked
+	stage.pending = locked
 	stage.custom_minimum_size = Vector2(250, 260)
 	head.add_child(stage)
 	var info := VBoxContainer.new()
 	info.custom_minimum_size = Vector2(470, 0)
 	info.add_theme_constant_override("separation", 8)
 	head.add_child(info)
-	if locked:
-		info.add_child(lbl("？？？", 46, INK, true))
-		info.add_child(chip(A.lock_hint(id), Color(0.85, 0.7, 0.4), Color(0.4, 0.22, 0.05), 20))
-		if A.kind_of(id) == "plant":
-			info.add_child(lbl("获得这株植物后，就能在这里看到它的全部资料：能力、数值和克制关系。", 20, INK2, false, 460))
-			info.add_child(lbl("继续闯关，把它收进你的花园吧！", 20, INK2, true, 460))
-		else:
-			info.add_child(lbl("在关卡里遇到它之后，就能在这里看到它的全部资料：能力、数值和克制关系。", 20, INK2, false, 460))
-			info.add_child(lbl("先去关卡里会会它吧！", 20, INK2, true, 460))
-		return
 	info.add_child(lbl(A.name_of(id), 46, INK, true))
+	if locked:
+		var lk := chip("未解锁 · " + A.lock_hint(id), Color(0.98, 0.78, 0.35), Color(0.45, 0.22, 0.04), 20)
+		lk.name = "LockBadge"
+		info.add_child(lk)
+		info.add_child(lbl("还没获得，先认识一下！通关对应关卡后才能带上战场。" if A.kind_of(id) == "plant" else "还没在关卡里遇到过它，先了解一下它的本事吧。", 17, Color(0.55, 0.3, 0.08), false, 460))
 	var tags := HBoxContainer.new()
 	tags.add_theme_constant_override("separation", 8)
 	var kind := A.kind_of(id)
@@ -443,18 +437,15 @@ func _counter_chip(oid: String, reason: String, good: bool) -> Control:
 	pc.add_child(hb)
 	var ic := Icon.new()
 	ic.id = oid
-	ic.locked = locked
+	ic.pending = locked
 	ic.custom_minimum_size = Vector2(56, 56)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(ic)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 0)
 	hb.add_child(vb)
-	if locked:
-		vb.add_child(lbl("？？？（%s）" % A.lock_hint(oid), 16, INK2, true, 270))
-		vb.add_child(lbl("解锁后可查看原因", 16, INK2, false, 270))
-	else:
-		vb.add_child(lbl(A.name_of(oid), 18, INK, true))
+	if true:
+		vb.add_child(lbl(A.name_of(oid) + ("（未解锁 · %s）" % A.short_hint(oid) if locked else ""), 18, INK, true))
 		vb.add_child(lbl(reason, 16, INK2, false, 270))
 		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		pc.tooltip_text = "点击查看 " + A.name_of(oid)
@@ -507,14 +498,16 @@ func _draw() -> void:
 # ---------------- 自定义控件 ----------------
 class Icon extends Control:
 	const A = preload("res://scripts/almanac_data.gd")
+	const UI2 = preload("res://scripts/ui.gd")
 	var id := ""
 	var locked := false
+	var pending := false
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_style_box(sb2(), r)
 		A.draw_entry(self, id, r.grow(-4), 0.0, locked)
-		if locked:
-			draw_string(G.font_bold, Vector2(0, size.y * 0.66), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.y * 0.55), Color(1, 0.95, 0.7, 0.95))
+		if pending:
+			UI2.draw_padlock(self, Vector2(size.x - 11, 12), 0.7)
 	func sb2() -> StyleBoxFlat:
 		var s := StyleBoxFlat.new()
 		s.bg_color = Color(0.72, 0.86, 0.55, 0.55)
@@ -542,8 +535,10 @@ class Bar extends Control:
 class Card extends Control:
 	signal picked(id: String)
 	const A = preload("res://scripts/almanac_data.gd")
+	const UI2 = preload("res://scripts/ui.gd")
 	var id := ""
 	var locked := false
+	var pending := false
 	var hover := false
 	var owner_ui = null
 	func _init() -> void:
@@ -575,18 +570,22 @@ class Card extends Control:
 		if hover and owner_ui != null:
 			ph = float(owner_ui.t) * 1.5
 		A.draw_entry(self, id, area.grow(-4), ph, locked)
-		if locked:
-			draw_string(G.font_bold, Vector2(area.position.x, area.position.y + 62), "?", HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 54, Color(1, 0.95, 0.7, 0.95))
-			draw_string(G.font_bold, Vector2(0, 123), A.short_hint(id), HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.55, 0.32, 0.08))
+		var nm := A.name_of(id)
+		if pending:
+			# v2.1：未解锁也显示真身和名字，右上角挂锁 + 底部写怎么获得
+			UI2.draw_padlock(self, Vector2(area.end.x - 12, area.position.y + 13), 0.85)
+			draw_string(G.font_bold, Vector2(0, 112), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16 if nm.length() <= 5 else 13, Color(0.35, 0.22, 0.08))
+			draw_string(G.font_bold, Vector2(0, 129), A.short_hint(id), HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Color(0.7, 0.36, 0.05))
 		else:
-			var nm := A.name_of(id)
 			var fs := 18 if nm.length() <= 5 else 15
 			draw_string(G.font_bold, Vector2(0, 124), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(0.35, 0.22, 0.08))
 
 class Stage extends Control:
 	const A = preload("res://scripts/almanac_data.gd")
+	const UI2 = preload("res://scripts/ui.gd")
 	var id := ""
 	var locked := false
+	var pending := false
 	var t := 0.0
 	var click_t := -1.0
 	func _init() -> void:
@@ -660,15 +659,15 @@ class Stage extends Control:
 		G.draw_shadow(self, Vector2(size.x * 0.5, floor_y), 62.0, 13.0, 0.5)
 		A.draw_entry(self, id, tgt, phase, locked, atk, extra)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
-		if locked:
-			draw_string(G.font_bold, Vector2(0, size.y * 0.62), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 120, Color(1, 0.95, 0.7, 0.9))
-		else:
-			draw_string(G.font, Vector2(0, size.y - 14), "点一下试试", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.2, 0.35, 0.1, 0.8))
+		draw_string(G.font, Vector2(0, size.y - 14), "点一下试试", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.2, 0.35, 0.1, 0.8))
+		if pending:
+			UI2.draw_lock_badge(self, Vector2(size.x * 0.5, 22), A.short_hint(id), 15)
 
 class Matrix extends Control:
 	signal hovered(plant: String, pest: String)
 	signal picked(plant: String, pest: String)
 	const A = preload("res://scripts/almanac_data.gd")
+	const UI2 = preload("res://scripts/ui.gd")
 	const CELL := Vector2(42, 42)   # v2.0：40×40 的矩阵，可以上下左右滚动
 	var hscroll := 0.0
 	var dragging := false
@@ -727,7 +726,7 @@ class Matrix extends Control:
 			accept_event()
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			var ce2 := _cell_at(e.position)
-			if ce2.x >= 0 and A.is_unlocked(rows[ce2.y]):
+			if ce2.x >= 0:
 				picked.emit(rows[ce2.y], cols[ce2.x])
 	func _scroll_by(dx: float, dy: float) -> void:
 		var my := maxf(0.0, float(rows.size()) * CELL.y - (size.y - HEAD))
@@ -745,19 +744,21 @@ class Matrix extends Control:
 			if ry + CELL.y < HEAD - 2.0 or ry > size.y:
 				continue
 			var rr := Rect2(2, ry + 2, LEFT - 6, CELL.y - 4)
-			var lk2: bool = not A.is_unlocked(rows[r])
+			var lk2 := false
 			var bgs2 := StyleBoxFlat.new()
 			bgs2.bg_color = Color(1.0, 0.9, 0.5, 0.7) if r == hr else Color(0.72, 0.86, 0.55, 0.5)
 			bgs2.set_corner_radius_all(10)
 			draw_style_box(bgs2, rr)
 			A.draw_entry(self, rows[r], rr.grow(-3), 0.0, lk2)
+			if not A.is_unlocked(rows[r]):
+				UI2.draw_padlock(self, Vector2(rr.end.x - 8, rr.position.y + 9), 0.55)
 			for c in cols.size():
 				var rc := Rect2(LEFT + float(c) * CELL.x - hscroll + 2, ry + 2, CELL.x - 4, CELL.y - 4)
 				if rc.position.x < LEFT - 2.0 or rc.position.x > size.x:
 					continue
 				var s := StyleBoxFlat.new()
 				s.set_corner_radius_all(8)
-				var open: bool = A.is_unlocked(rows[r]) and A.is_unlocked(cols[c])
+				var open := true
 				var pr: Dictionary = A.pair_between(rows[r], cols[c]) if open else {"win": ""}
 				var win := str(pr["win"])
 				if not open:
@@ -788,13 +789,15 @@ class Matrix extends Control:
 			var cr := Rect2(LEFT + float(c) * CELL.x - hscroll + 3, 2, CELL.x - 6, HEAD - 6)
 			if cr.position.x < LEFT - 2.0 or cr.position.x > size.x:
 				continue
-			var lk: bool = not A.is_unlocked(cols[c])
+			var lk := false
 			var hl: bool = c == hc
 			var bgs := StyleBoxFlat.new()
 			bgs.bg_color = Color(1.0, 0.9, 0.5, 0.7) if hl else Color(0.72, 0.86, 0.55, 0.5)
 			bgs.set_corner_radius_all(10)
 			draw_style_box(bgs, cr)
 			A.draw_entry(self, cols[c], cr.grow(-3), 0.0, lk)
+			if not A.is_unlocked(cols[c]):
+				UI2.draw_padlock(self, Vector2(cr.end.x - 7, cr.position.y + 9), 0.55)
 		# 左上角提示
 		draw_string(G.font, Vector2(2, 24), "滚轮↕", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))
 		draw_string(G.font, Vector2(2, 44), "Shift↔", HORIZONTAL_ALIGNMENT_CENTER, LEFT - 4, 13, Color(0.4, 0.3, 0.15))

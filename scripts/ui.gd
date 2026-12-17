@@ -223,6 +223,36 @@ static func panel(title: String, sub: String, buttons: Array, extra: Control = n
 		vb.add_child(b)
 	return root
 
+# v2.1：小挂锁图标（未解锁但可以查看资料的角色）
+static func draw_padlock(ci: CanvasItem, c: Vector2, s: float = 1.0) -> void:
+	var dark := Color(0.42, 0.24, 0.05)
+	ci.draw_circle(c + Vector2(0, 2) * s, 13.0 * s, Color(1.0, 0.95, 0.75, 0.92))
+	ci.draw_arc(c + Vector2(0, -2) * s, 5.0 * s, PI, TAU, 10, dark, 2.6 * s, true)
+	ci.draw_line(c + Vector2(-5, -2) * s, c + Vector2(-5, 2) * s, dark, 2.6 * s, true)
+	ci.draw_line(c + Vector2(5, -2) * s, c + Vector2(5, 2) * s, dark, 2.6 * s, true)
+	var body := StyleBoxFlat.new()
+	body.bg_color = Color(0.95, 0.68, 0.18)
+	body.border_color = dark
+	body.set_border_width_all(maxi(1, int(2.0 * s)))
+	body.set_corner_radius_all(int(3.0 * s))
+	ci.draw_style_box(body, Rect2(c + Vector2(-8, 1) * s, Vector2(16, 12) * s))
+	ci.draw_circle(c + Vector2(0, 6) * s, 1.8 * s, dark)
+
+# v2.1：挂锁 + 文字的小徽章（居中在 c）
+static func draw_lock_badge(ci: CanvasItem, c: Vector2, text: String, fs: int = 15) -> void:
+	var f: Font = G.font_bold
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 46.0
+	var h := float(fs) + 14.0
+	var r := Rect2(c - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1.0, 0.88, 0.5, 0.95)
+	sb.border_color = Color(0.6, 0.35, 0.08)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(int(h * 0.5))
+	ci.draw_style_box(sb, r)
+	draw_padlock(ci, Vector2(r.position.x + 17, c.y - 1), float(fs) / 22.0)
+	ci.draw_string(f, Vector2(r.position.x + 32, c.y + float(fs) * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.45, 0.24, 0.04))
+
 # 音量条 + 静音按钮（标题和暂停菜单共用）
 static func volume_row(dark: bool = true) -> Control:
 	var hb := HBoxContainer.new()

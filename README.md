@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v2.0.1-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v2.1.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,18 +10,30 @@
 
 | 平台 | 下载 | 大小 |
 | --- | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-2.0.1-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Windows-Setup.exe) | 约 83 MB |
-| 🪟 Windows 免安装版 | [GardenGuard-2.0.1-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Windows-Portable.zip) | 约 93 MB |
-| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.0.1-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Android.apk) | 约 84 MB |
-| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.0.1-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Android-armv7-32bit.apk) | 约 85 MB |
-| 🐧 Linux | [GardenGuard-2.0.1-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Linux-x86_64.zip) | 约 86 MB |
+| 🪟 Windows 安装包 | [GardenGuard-2.1.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.0/GardenGuard-2.1.0-Windows-Setup.exe) | 约 83 MB |
+| 🪟 Windows 免安装版 | [GardenGuard-2.1.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.0/GardenGuard-2.1.0-Windows-Portable.zip) | 约 93 MB |
+| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.1.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.0/GardenGuard-2.1.0-Android.apk) | 约 84 MB |
+| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.1.0-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.0/GardenGuard-2.1.0-Android-armv7-32bit.apk) | 约 85 MB |
+| 🐧 Linux | [GardenGuard-2.1.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.1.0/GardenGuard-2.1.0-Linux-x86_64.zip) | 约 86 MB |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** | 首次加载约 70 MB |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
 
 > - Windows 安装包没有数字签名，第一次运行时如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。
-> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.0.1 与旧版使用同一签名，可以直接覆盖安装，存档保留。
+> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.1.0 与旧版使用同一签名，可以直接覆盖安装，存档保留。
 > - 网页版建议用电脑或平板上的 Chrome / Edge / Firefox / Safari 打开。
+
+## v2.1 新内容
+
+- **全图鉴公开**：40 种植物、38 种害虫和 3 个首领从一开始就能在图鉴里看到模型、数值和介绍。还没解锁的角色带挂锁标记，并写明「第几章 第几关解锁 / 登场」。想上场还是要一关关解锁，但可以提前知道接下来会遇到什么。植物皮肤、植物升级界面也一样，可以先看再解锁。
+- **趣味模式**（标题画面 →「趣味模式」）：4 个原创小玩法，每个都有规则卡、三星评价和花种奖励（每拿到一颗新星 +2 花种）：
+  - **翻牌护花园**：翻开两张一样的植物卡，把它种进花盆自动打害虫；露珠、冰霜、辣椒是特殊卡。撑过 3 轮翻牌就赢。
+  - **露珠节拍**：露珠跟着音乐的节拍落下，在碰到花的瞬间按 D F J K（手机直接点）接住它。
+  - **小蜜蜂授粉**：操控小蜜蜂飞向发光的花授粉，金色的花算 3 次；躲开吊丝蜘蛛、巡逻胡蜂和蛛网。
+  - **天气大乱斗**：固定阵容守 9 波，天气每 22 秒一变——晴天多掉露珠、大风吹退害虫、雷雨劈害虫、寒潮减速害虫但会冻住植物、花粉季卡片冷却加倍快。
+- 新增 2 首配乐、12 个音效、5 个 3D 渲染天气图标和 5 个趣味模式成就。
+- **温室屋顶**章节换成真正的玻璃温室屋顶场景（磨砂玻璃格、铝框、屋脊通风窗、检修走道）。
+- 修复：寒潮等提示文字不再压住卡片栏，改为卡片栏下方居中的小气泡。
 
 ## v2.0 新内容
 
@@ -41,12 +53,21 @@
 - **三星评价**：通关、不用喷水小车、不损失植物各得一颗星。
 - **植物升级**：用「花种」把植物升到 3 级（攻击/产出速度 +12%/级，生命 +15%/级）。
 - **每日挑战 / 每周特别关 / 无尽模式**（本地前 10 名排行榜）。
-- **33 个成就**、**战斗倍速** ×1 / ×1.5 / ×2 / ×3（按钮或 F 键）、**难度选择**（简单 / 普通 / 困难）。
+- **趣味模式**：翻牌护花园、露珠节拍、小蜜蜂授粉、天气大乱斗。
+- **38 个成就**、**战斗倍速** ×1 / ×1.5 / ×2 / ×3（按钮或 F 键）、**难度选择**（简单 / 普通 / 困难）。
 - **植物皮肤**：秋叶、樱语、月白、金辉，以及 v2.0 关卡奖励的翡翠、炭红、夜紫、冰晶。
 - **关卡编辑器**：自己编排害虫波次、可用植物、场景与规则，保存并试玩。
 - **原创音乐与音效**：每个章节、首领战和无尽模式都有自己的柔和循环配乐，音乐和音效音量分开调节。
 
 ## 截图
+
+| 趣味模式 | 翻牌护花园 |
+| --- | --- |
+| ![趣味模式](docs/screenshots/fun_menu.jpg) | ![翻牌护花园](docs/screenshots/fun_memory.jpg) |
+| 露珠节拍 | 小蜜蜂授粉 |
+| ![露珠节拍](docs/screenshots/fun_rhythm.jpg) | ![小蜜蜂授粉](docs/screenshots/fun_bee.jpg) |
+| 天气大乱斗（雷雨） | 全公开图鉴（未解锁角色） |
+| ![天气大乱斗](docs/screenshots/fun_weather.jpg) | ![图鉴](docs/screenshots/almanac_locked.jpg) |
 
 | 荷塘水园 | 雾夜竹林 |
 | --- | --- |

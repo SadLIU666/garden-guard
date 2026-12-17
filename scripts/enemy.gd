@@ -250,6 +250,8 @@ func move_mul() -> float:
 	var m := D.SLOW_FACTOR if slow_t > 0.0 else 1.0
 	if boost_t > 0.0:
 		m *= D.CRICKET_BOOST
+	if game != null and game.fun_mode == "weather":
+		m *= game.weather_mul()
 	return m
 
 func _process(delta: float) -> void:

@@ -172,49 +172,94 @@ def build_level7():
     carts()
 
 def build_level8():
-    # 温室屋顶：瓦片格子，第 5 列左侧是屋脊
+    # v2.1 温室屋顶（重做）：整片玻璃温室的屋顶。格子是一块块磨砂玻璃屋面板（白色铝框），
+    # 第 5 列左侧是屋脊（白色屋脊梁 + 通风帽）；板子外面是更多玻璃屋面，透过玻璃能看到温室里的绿植。
+    import bpy
+    rm = [o for o in bpy.data.objects if o.name.startswith(("deco_grass", "gnd_world", "prop_dirt", "deco_peb", "deco_d", "gnd_hill", "prop_path", "deco_flag"))]
+    _remove(rm)
+    rng = random.Random(81)
+    alu = T("gh_alu", (0.93, 0.94, 0.92), rough=0.35, metal=0.3)
+    alu2 = T("gh_alu2", (0.78, 0.8, 0.8), rough=0.4, metal=0.4)
+    glass_out = TA("gh_glass_out", (0.72, 0.88, 0.95), 0.42, tint=False)
+    # 温室内部（玻璃下面）：深色土床 + 一丛丛绿植 + 几朵花
+    Bx("gnd_inside", (0, 10, -4.2), (260, 220, 1.0), noise_mat("gh_in_soil", (0.18, 0.24, 0.14), (0.26, 0.34, 0.2), scale=0.6, bump=0.4))
+    leaf_ms = [T("gh_in_leaf%d" % i, c, rough=0.8) for i, c in enumerate([(0.22, 0.45, 0.2), (0.3, 0.55, 0.25), (0.18, 0.38, 0.2), (0.38, 0.6, 0.28)])]
+    flo_ms = [T("gh_in_flo%d" % i, c, rough=0.6) for i, c in enumerate([(1.0, 0.75, 0.3), (0.95, 0.5, 0.6), (1.0, 0.95, 0.85)])]
+    for i in range(260):
+        x = rng.uniform(-48, 48); y = rng.uniform(-26, 40)
+        if -11.6 < x < 11.6 and -7.4 < y < 7.4: continue
+        s = rng.uniform(0.9, 2.2)
+        Sp("deco_in_leaf", (x, y, -3.6 + s * 0.3), (s, s * rng.uniform(0.8, 1.1), s * 0.7), rng.choice(leaf_ms), seg=(10, 7))
+        if rng.random() < 0.18:
+            Sp("deco_in_flo", (x + rng.uniform(-0.5, 0.5), y + rng.uniform(-0.5, 0.5), -3.6 + s * 0.9), (0.35, 0.35, 0.25), rng.choice(flo_ms), seg=(8, 5))
+    # 外围玻璃屋面：大玻璃板 + 铝框格栅
+    Bx("prop_gh_glass", (0, 6, -0.35), (140, 90, 0.08), glass_out)
+    for k in range(-24, 25):
+        x = k * 2.5
+        if -11.4 < x < 11.4:
+            for y0, y1 in ((-40, -7.4), (7.4, 50)):
+                Bx("prop_gh_bar", (x, (y0 + y1) / 2, -0.25), (0.14, y1 - y0, 0.16), alu)
+        else:
+            Bx("prop_gh_bar", (x, 5, -0.25), (0.14, 90, 0.16), alu)
+    for k in range(-14, 19):
+        y = k * 2.8
+        for x0, x1 in ((-70, -11.4), (11.4, 70)):
+            Bx("prop_gh_bar", ((x0 + x1) / 2, y, -0.24), (x1 - x0, 0.12, 0.14), alu)
+        if not (-7.4 < y < 7.4):
+            Bx("prop_gh_bar", (0, y, -0.24), (22.8, 0.12, 0.14), alu)
+    # 格子：磨砂玻璃屋面板（两种浅色交替，格子分明）+ 每块的白色铝框
+    ga = TA("gh_tile_a", (0.86, 0.95, 0.96), 0.93, tint=False)
+    gb = TA("gh_tile_b", (0.70, 0.86, 0.88), 0.93, tint=False)
     for o in list(bpy.data.objects):
         if o.name.startswith("gnd_tile"):
-            o.scale = (o.scale[0], o.scale[1] * 1.0, o.scale[2])
-    tile = T("rooftile", (0.78, 0.42, 0.3), rough=0.6); tile2 = T("rooftile2", (0.46, 0.22, 0.17), rough=0.6)
-    tileb = T("rooftile3", (0.5, 0.26, 0.2), rough=0.7)
+            c = int(round(o.location.x / CW + 4.0)); r = int(round(2.0 - o.location.y / CH))
+            o.data.materials.clear(); o.data.materials.append(ga if (r + c) % 2 == 0 else gb)
+    for o in list(bpy.data.objects):
+        if o.name.startswith("gnd_soil"):
+            o.data.materials.clear(); o.data.materials.append(T("gh_deck", (0.55, 0.6, 0.62), rough=0.5, metal=0.2))
     for r in range(ROWS):
         for c in range(COLS):
             x, y = cell(c, r)
-            m = tile if (r + c) % 2 == 0 else tile2
-            for k in range(3):
-                yy = y - CH / 2 + 0.55 + k * 0.85
-                Bx("deco_shingle", (x, yy, 0.1 + k * 0.02), (CW - 0.32, 0.78, 0.14), m, bevel=0.05, rot=(-0.12, 0, 0))
-                for j in range(1, 3):
-                    Bx("deco_shingle_gap", (x - CW / 2 + 0.16 + j * (CW - 0.32) / 3, yy, 0.18 + k * 0.02), (0.04, 0.74, 0.02), tileb)
+            Bx("deco_gh_fr", (x, y + CH / 2 - 0.12, 0.08), (CW - 0.1, 0.1, 0.06), alu)
+            Bx("deco_gh_fr", (x, y - CH / 2 + 0.12, 0.08), (CW - 0.1, 0.1, 0.06), alu)
+            Bx("deco_gh_fr", (x - CW / 2 + 0.12, y, 0.08), (0.1, CH - 0.1, 0.06), alu)
+            Bx("deco_gh_fr", (x + CW / 2 - 0.12, y, 0.08), (0.1, CH - 0.1, 0.06), alu)
+            # 玻璃上的一道高光
+            Bx("deco_gh_glint", (x - 0.35, y + 0.5, 0.075), (0.08, 1.1, 0.01), E("gh_glint", (1.0, 1.0, 1.0), 0.6), rot=(0, 0, 0.6))
+    # 板子四周：白色铝制檐沟
+    for o in list(bpy.data.objects):
+        if o.name.startswith(("prop_edge", "prop_plank_line")):
+            o.data.materials.clear(); o.data.materials.append(alu2)
+    # 屋脊：第 5 列左侧（和游戏里的屋脊一致）
     rx = cell(4, 0)[0] - CW / 2
-    ridge = T("ridge", (0.5, 0.28, 0.22), rough=0.5)
-    Cy("prop_ridge", (rx, 0.0, 0.28), 0.26, 13.9, ridge, dirv=(0, 1, 0), seg=14)
-    for k in range(11):
-        Sp("prop_ridge_cap", (rx, -6.3 + k * 1.26, 0.5), (0.3, 0.5, 0.2), tile2, seg=(10, 6))
-    # 屋顶边沿 + 玻璃温室 + 烟囱 + 远处的屋顶
-    glass = TA("gh_glass", (0.75, 0.9, 1.0), 0.35, tint=False); frame = T("gh_frame", (0.92, 0.92, 0.88))
-    for gx in (-26, 24):
-        Bx("prop_gh", (gx, 2, 3.0), (10, 12, 6), glass)
-        for k in range(6):
-            Bx("prop_gh_fr", (gx - 5 + k * 2, 2, 3.0), (0.12, 12.2, 6.1), frame)
-        prism("prop_gh_roof", [(gx - 5, 6.0), (gx, 9.0), (gx + 5, 6.0)], -4, 8, glass)
-    brick = T("chim", (0.62, 0.3, 0.22))
-    Bx("prop_chimney", (9, 11, 2.5), (1.8, 1.8, 5.0), brick, bevel=0.05)
-    Bx("prop_chimney_cap", (9, 11, 5.1), (2.2, 2.2, 0.3), T("chim2", (0.4, 0.38, 0.36)))
-    rng = random.Random(81)
-    for i in range(10):
-        x = -40 + i * 9 + rng.uniform(-2, 2); y = rng.uniform(26, 40)
-        Bx("prop_house", (x, y, 3), (7, 6, 6), T("house%d" % (i % 3), [(0.9, 0.85, 0.75), (0.85, 0.78, 0.7), (0.8, 0.85, 0.9)][i % 3]))
-        prism("prop_house_roof", [(x - 4, 6), (x, 9), (x + 4, 6)], y - 3.3, y + 3.3, tile if i % 2 else tile2)
-    # 花盆和晾衣绳
-    pot = T("pot8", (0.75, 0.42, 0.28))
-    for x in (-14, -16, 13.8, 16.5):
+    Bx("prop_ridge", (rx, 0.0, 0.32), (0.46, 14.6, 0.5), alu, bevel=0.06)
+    Bx("prop_ridge_top", (rx, 0.0, 0.62), (0.22, 14.6, 0.12), alu2, bevel=0.03)
+    for k in range(6):
+        y = -5.6 + k * 2.24
+        Co("prop_ridge_vent", (rx, y, 0.66), 0.32, 0.12, 0.35, alu2, seg=12)
+    # 右边：害虫走过来的铝格栅走道
+    grate = T("gh_grate", (0.5, 0.54, 0.56), rough=0.45, metal=0.5)
+    Bx("prop_walk", (14.6, 0, -0.15), (6.8, 14.6, 0.2), grate, bevel=0.04)
+    for k in range(30):
+        Bx("deco_walk_slot", (14.6, -7.0 + k * 0.48, -0.03), (6.4, 0.08, 0.04), T("gh_slot", (0.32, 0.35, 0.37)))
+    for y in (-7.6, 7.6):
+        Bx("prop_walk_rail", (14.6, y, 0.6), (6.8, 0.1, 0.1), alu)
+    # 板子上方的屋顶小景：打开的天窗、风向标、花箱、喷壶、水桶
+    for i, x in enumerate((-8, -1, 6)):
+        Bx("prop_vent_frame", (x, 10.2, 0.2), (3.0, 2.2, 0.16), alu)
+        Bx("prop_vent_pane", (x, 10.6, 0.9), (2.8, 0.1, 1.8), glass_out, rot=(0.5, 0, 0))
+    Cy("prop_vane_pole", (10, 9.6, 0), 0.06, 3.6, alu2)
+    Co("prop_vane_arrow", (10.8, 9.6, 3.4), 0.18, 0.0, 0.9, T("gh_vane", (0.85, 0.35, 0.25)), dirv=(1, 0, 0), seg=8)
+    Bx("prop_vane_tail", (9.4, 9.6, 3.4), (0.7, 0.04, 0.5), T("gh_vane", (0.85, 0.35, 0.25)))
+    pot = T("pot8", (0.75, 0.42, 0.28)); box_m = T("gh_box", (0.62, 0.42, 0.25))
+    for x in (-13.5, 13.8, 16.8):
         Co("prop_pot", (x, 8.8, 0), 0.5, 0.7, 1.0, pot, seg=14)
         Sp("prop_pot_pl", (x, 8.8, 1.3), (0.7, 0.7, 0.6), T("pot_pl", (0.35, 0.6, 0.3)), seg=(12, 8))
-    Cy("prop_line", (-11, 10, 3.2), 0.03, 22, T("line8", (0.9, 0.9, 0.9)), dirv=(1, 0, 0.0), seg=4)
-    for k, col in enumerate([(0.95, 0.6, 0.6), (0.6, 0.8, 0.95), (1.0, 0.9, 0.55), (0.7, 0.9, 0.6)]):
-        Bx("prop_cloth", (-8 + k * 5, 10, 2.6), (1.4, 0.05, 1.2), T("cloth%d" % k, col))
+    for x in (-4.0, 2.6):
+        Bx("prop_planter", (x, 8.6, 0.3), (3.0, 0.9, 0.7), box_m, bevel=0.05)
+        for j in range(5):
+            Sp("prop_planter_fl", (x - 1.2 + j * 0.6, 8.6, 0.85), (0.32, 0.32, 0.26), flo_ms[j % 3], seg=(8, 6))
+    watering_can(-10.2, 8.9, rot=0.4)
     carts()
 
 def pine(x, y, s=1.0, snow=True):
