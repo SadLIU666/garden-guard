@@ -194,15 +194,19 @@ func _show_info(pid: String) -> void:
 		txt += "\n（本关是白天，月光菇会一直睡觉！）"
 	info_desc.text = txt
 
+var _started := false
+
 func _start() -> void:
-	if game.cards.is_empty():
+	if _started or game == null or not is_instance_valid(game) or game.cards.is_empty():
 		return
+	_started = true
 	G.play("click")
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(func():
-		game.choose_done(game.cards)
-		queue_free())
+		if is_instance_valid(game):
+			game.choose_done(game.cards)
+		UI.close(self))
 
 func _gui_input(e: InputEvent) -> void:
 	# 点卡片栏上已选的植物：取出

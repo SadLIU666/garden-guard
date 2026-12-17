@@ -1,0 +1,430 @@
+extends Node
+# v2.0.1 自动化按键测试（--uitest）
+# 逐个界面、逐个按钮（Button / TextureButton / 自绘可点控件 / 选关节点 / 战斗卡片和格子），
+# 分别用「鼠标单击」「触摸单击（含触摸→鼠标模拟）」「快速连点 + 触摸/鼠标重复事件」三种方式按一遍；
+# 点出来的弹窗里的按钮再逐个按一遍。全程记录脚本错误，结束时打印 UITEST SUMMARY。
+# 可选：--uitest-only=title,skins_rich  只跑这些界面；--uitest-modes=mouse,touch,double
+const D = preload("res://scripts/data.gd")
+const RewardS = preload("res://scripts/reward.gd")
+const SettingsS = preload("res://scripts/settings.gd")
+const UI = preload("res://scripts/ui.gd")
+
+var main = null
+var errs: Array = []
+var mtx := Mutex.new()
+var cur_step := "start"
+var n_press := 0
+var n_targets := 0
+var n_popup := 0
+var screens: Array = []
+var skipped: Array = []
+var slow: Array = []
+var modes: Array = ["mouse", "touch", "double"]
+var t0 := 0
+
+class ErrLog extends Logger:
+	var t = null
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, editor_notify: bool, error_type: int, script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		t.add_err("%s:%d %s %s %s" % [file, line, function, code, rationale])
+	func _log_message(message: String, error: bool) -> void:
+		if error and (message.contains("ERROR") or message.contains("error")):
+			t.add_err(message.strip_edges())
+
+var logger: ErrLog
+
+func add_err(m: String) -> void:
+	# 与游戏无关的环境噪音（无声卡、无显卡特性、打开网页失败等）不算
+	for ign in ["V-Sync", "MSAA", "shell_open", "xdg-open", "AudioDriver", "ALSA", "PulseAudio", "audio", "Audio"]:
+		if m.contains(ign):
+			return
+	mtx.lock()
+	errs.append([cur_step, m])
+	mtx.unlock()
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	logger = ErrLog.new()
+	logger.t = self
+	OS.add_logger(logger)
+	var md := G.arg_value("--uitest-modes", "")
+	if md != "":
+		modes = Array(md.split(","))
+	t0 = Time.get_ticks_msec()
+	_run.call_deferred()
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+func _scenario_names() -> Array:
+	var out: Array = ["title_fresh", "title"]
+	for c in D.CHAPTERS.size():
+		out.append("select_%d" % c)
+	out += ["almanac", "almanac_pest", "almanac_boss", "almanac_item", "almanac_counter", "skins_poor", "skins_rich", "achievements", "upgrades_poor", "upgrades_rich", "credits",
+		"settings", "editor", "choose", "battle", "battle_pause", "battle_win", "battle_lose",
+		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot"]
+	var only := G.arg_value("--uitest-only", "")
+	if only != "":
+		var keep := Array(only.split(","))
+		out = out.filter(func(s): return keep.has(s))
+	return out
+
+func _reset_env() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	G.base_time_scale = 1.0
+
+func _game(idx: int, play: bool) -> void:
+	main.start_level(idx)
+	await _frames(4)
+	var g = main.current
+	if play and g.state == "choose":
+		g.choose_done(g.cards)
+	if play:
+		g.intro_t = 0.02
+		await _frames(6)
+
+# 进度：fresh=新玩家（每日/每周未解锁）；否则=全部通关、全部植物，但皮肤都没买（能测到解锁弹窗）
+func _progress(fresh: bool) -> void:
+	G.skins_owned = {}
+	G.skin_sel = {}
+	if fresh:
+		G.cleared = {}
+		G.stars = {}
+		G.owned = ["dew", "burr"]
+		G.slots = 6
+		G.endless_open = false
+		return
+	G.cleared = {}
+	G.stars = {}
+	for i in D.LEVELS.size():
+		G.cleared[i] = true
+		G.stars[i] = 3
+	G.owned = D.PLANTS.keys()
+	G.slots = D.MAX_SLOTS
+	G.endless_open = true
+	G.seen_pests = D.ENEMIES.keys()
+
+func _setup(sc: String) -> void:
+	_reset_env()
+	G.seeds = 0
+	_progress(sc == "title_fresh")
+	match sc:
+		"title", "title_fresh": main.show_title()
+		"almanac": main.show_almanac("title")
+		"almanac_pest", "almanac_boss", "almanac_item", "almanac_counter":
+			main.show_almanac("title")
+			await _frames(3)
+			var want: String = {"almanac_pest": "害虫", "almanac_boss": "首领", "almanac_item": "道具", "almanac_counter": "克制总览"}[sc]
+			for t in _targets(sc):
+				if t[0] == want and t[2] is BaseButton:
+					t[2].pressed.emit()
+					break
+		"skins_poor": main.show_skins()
+		"skins_rich":
+			G.seeds = 999
+			main.show_skins()
+		"achievements": main.show_achievements()
+		"upgrades_poor": main.show_upgrades()
+		"upgrades_rich":
+			G.seeds = 999
+			main.show_upgrades()
+		"credits": main.show_credits()
+		"settings":
+			main.show_title()
+			main.show_settings()
+		"editor": main.show_editor()
+		"choose": await _game(5, false)
+		"battle": await _game(5, true)
+		"battle_pause":
+			await _game(5, true)
+			main.current.toggle_pause()
+		"battle_win":
+			await _game(5, true)
+			main.current._win()
+			await _frames(110)
+		"battle_lose":
+			await _game(5, true)
+			main.current._lose()
+			await _frames(110)
+		"daily": await _game(D.LEVELS.size() + 1, true)
+		"weekly": await _game(D.WEEKLY_IDX, true)
+		"endless": await _game(D.LEVELS.size(), true)
+		"custom":
+			var c := D.empty_custom()
+			G.custom_level = D.custom_to_level(c)
+			await _game(D.CUSTOM_IDX, true)
+		_:
+			if sc.begins_with("select_"):
+				main.show_select(int(sc.substr(7)))
+			elif sc.begins_with("reward_"):
+				await _game(6, true)
+				var rw := {}
+				match sc:
+					"reward_plant": rw = {"plant": "bamboo"}
+					"reward_seeds": rw = {"seeds": 5}
+					"reward_skin": rw = {"skin": "autumn"}
+					"reward_slot": rw = {"slot": 1}
+				var rp = RewardS.new()
+				rp.reward = rw
+				rp.on_close = func(): UI.close(rp)
+				main.current.ui.add_child(rp)
+	await _frames(6)
+
+# ---------- 收集可点目标：[名字, 屏幕坐标, 节点] ----------
+func _vp_rect() -> Rect2:
+	return get_viewport().get_visible_rect()
+
+func _targets(sc: String) -> Array:
+	var out: Array = []
+	_walk(get_tree().root, out)
+	var cur = main.current
+	if cur != null and is_instance_valid(cur):
+		var xf: Transform2D = cur.get_global_transform_with_canvas()
+		if sc.begins_with("select_") and cur.has_method("_node_pos"):
+			var lv: Array = cur._chapter_levels(cur.chapter)
+			for k in lv.size():
+				out.append(["关卡节点%d" % (int(lv[k]) + 1), xf * cur._node_pos(k), cur])
+		if cur.has_method("card_rect") and (sc.begins_with("battle") or sc == "choose" or sc in ["daily", "weekly", "endless", "custom"]):
+			for i in cur.cards.size():
+				out.append(["卡片%d" % i, xf * (cur.position * 0.0 + cur.card_rect(i).get_center()), cur])
+			if sc != "choose":
+				out.append(["铲子", xf * cur.shovel_rect().get_center(), cur])
+				for cc in [0, 3, 6, 8]:
+					out.append(["格子2,%d" % cc, xf * (cur.cell_center(2, cc) - cur.position) , cur])
+	var vr := _vp_rect()
+	return out.filter(func(t): return t[1] == Vector2(-1, -1) or vr.has_point(t[1]) or _scroll_anc(t[2]) != null)
+
+func _scroll_anc(n: Node) -> ScrollContainer:
+	var cur := n.get_parent()
+	while cur != null:
+		if cur is ScrollContainer:
+			return cur
+		cur = cur.get_parent()
+	return null
+
+# 列表里看不到的按钮：先滚动到它，再取最新坐标；还在屏幕外就返回 null
+func _reach(t: Array):
+	if t[1] == Vector2(-1, -1):
+		return t[1]
+	var n = t[2]
+	if not is_instance_valid(n):
+		return null
+	var sa := _scroll_anc(n)
+	if sa != null and n is Control:
+		sa.ensure_control_visible(n)
+		await _frames(2)
+		if not is_instance_valid(n):
+			return null
+		var p: Vector2 = (n as Control).get_global_transform_with_canvas() * ((n as Control).size * 0.5)
+		var sr: Rect2 = sa.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, sa.size)
+		if not _vp_rect().has_point(p) or not sr.grow(2).has_point(p):
+			return null
+		return p
+	return t[1]
+
+func _walk(n: Node, out: Array) -> void:
+	if n == self:
+		return
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is Control:
+		var c: Control = n
+		var tappable := false
+		var nm := ""
+		if n is BaseButton:
+			if not (n as BaseButton).disabled:
+				tappable = true
+				nm = (n as Button).text if n is Button else n.get_class()
+				if nm == "":
+					nm = n.tooltip_text if n.tooltip_text != "" else _first_label(n)
+		elif c.get_script() != null and c.has_method("_gui_input") and c.mouse_filter == Control.MOUSE_FILTER_STOP and c.size.x < 420 and c.size.y < 420 and c.size.x > 4:
+			tappable = true
+			nm = "自绘控件" + str(c.get("id") if c.get("id") != null else "")
+		elif n is LineEdit:
+			out.append(["输入框", Vector2(-1, -1), n])
+		if tappable and c.is_visible_in_tree():
+			var p: Vector2 = c.get_global_transform_with_canvas() * (c.size * 0.5)
+			out.append([nm.replace("\n", " "), p, n])
+	for ch in n.get_children():
+		_walk(ch, out)
+
+func _first_label(n: Node) -> String:
+	for ch in n.get_children():
+		if ch is Label and (ch as Label).text != "":
+			return (ch as Label).text
+		var r := _first_label(ch)
+		if r != "":
+			return r
+	return ""
+
+func _in_popup(n: Node) -> bool:
+	var cur := n
+	while cur != null:
+		if cur.has_meta("popup"):
+			return true
+		cur = cur.get_parent()
+	return false
+
+# ---------- 输入模拟 ----------
+func _mouse_click(p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	Input.parse_input_event(mm)
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.position = p
+	e.global_position = p
+	e.pressed = true
+	Input.parse_input_event(e)
+	await _frames(1)
+	var u := e.duplicate()
+	u.pressed = false
+	Input.parse_input_event(u)
+
+func _touch(p: Vector2, pressed: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = 0
+	t.position = p
+	t.pressed = pressed
+	Input.parse_input_event(t)
+
+func _press(p: Vector2, mode: String) -> void:
+	match mode:
+		"mouse":
+			await _mouse_click(p)
+		"touch":
+			_touch(p, true)
+			await _frames(2)
+			_touch(p, false)
+		"double":
+			# 快速连点两次，另外再补一次“系统重复发出的鼠标点击”（部分安卓机触摸+模拟鼠标会重复）
+			_touch(p, true)
+			await _frames(1)
+			_touch(p, false)
+			await _frames(1)
+			_touch(p, true)
+			_touch(p, false)
+			await _mouse_click(p)
+	await _frames(8)
+
+func _type_into(le: LineEdit) -> void:
+	for s in ["露", "zzz不存在", "", "蚜虫"]:
+		if not is_instance_valid(le):
+			return
+		le.text = s
+		le.text_changed.emit(s)
+		await _frames(2)
+		if is_instance_valid(le):
+			le.text_submitted.emit(s)
+		await _frames(2)
+
+func _ids(ts: Array) -> Dictionary:
+	var d := {}
+	for t in ts:
+		d[str(t[2].get_instance_id()) + t[0]] = true
+	return d
+
+func _skip(t: Array) -> bool:
+	return t[0] == "退出"
+
+func _step(s: String) -> void:
+	cur_step = s
+	print("UITEST STEP ", s)
+
+func _run() -> void:
+	await _frames(10)
+	for sc in _scenario_names():
+		var ws := Time.get_ticks_msec()
+		_step(sc + " setup")
+		await _setup(sc)
+		var base := _targets(sc)
+		screens.append([sc, base.size()])
+		var ec0 := errs.size()
+		for i in base.size():
+			var t0n: String = base[i][0]
+			if _skip(base[i]):
+				skipped.append(sc + ":" + t0n)
+				continue
+			if base[i][1] == Vector2(-1, -1):
+				_step("%s #%d 输入框" % [sc, i])
+				await _type_into(base[i][2])
+				n_targets += 1
+				n_press += 1
+				continue
+			n_targets += 1
+			for mode in modes:
+				await _setup(sc)
+				var ts := _targets(sc)
+				if i >= ts.size():
+					break
+				var t: Array = ts[i]
+				var rp = await _reach(t)
+				if rp == null:
+					if mode == modes[0]:
+						skipped.append("%s:%s(滚动后仍不可见)" % [sc, t[0]])
+					break
+				t[1] = rp
+				var before := _ids(ts)
+				var scene_before = main.current
+				var st := Time.get_ticks_msec()
+				_step("%s #%d「%s」%s" % [sc, i, t[0], mode])
+				await _press(t[1], mode)
+				n_press += 1
+				if Time.get_ticks_msec() - st > 3000:
+					slow.append([cur_step, Time.get_ticks_msec() - st])
+				# 弹窗：同一界面里新冒出来的按钮，逐个再按
+				if mode == "mouse" and main.current == scene_before:
+					var nb := _targets(sc).filter(func(x): return not before.has(str(x[2].get_instance_id()) + x[0]) and x[1] != Vector2(-1, -1) and _in_popup(x[2]))
+					for j in mini(nb.size(), 14):
+						if _skip(nb[j]):
+							continue
+						for m2 in ["touch", "double"]:
+							await _setup(sc)
+							var ts2 := _targets(sc)
+							if i >= ts2.size():
+								break
+							var b2 := _ids(ts2)
+							var rp2 = await _reach(ts2[i])
+							if rp2 == null:
+								break
+							await _press(rp2, "mouse")
+							var nb2 := _targets(sc).filter(func(x): return not b2.has(str(x[2].get_instance_id()) + x[0]) and x[1] != Vector2(-1, -1) and _in_popup(x[2]))
+							if j >= nb2.size():
+								break
+							_step("%s #%d「%s」→ 弹窗「%s」%s" % [sc, i, t[0], nb2[j][0], m2])
+							await _press(nb2[j][1], m2)
+							n_press += 1
+							n_popup += 1
+		print("UITEST SCREEN %s targets=%d errors=%d time=%.1fs" % [sc, base.size(), errs.size() - ec0, (Time.get_ticks_msec() - ws) / 1000.0])
+	_finish()
+
+func _finish() -> void:
+	_reset_env()
+	var lines: Array = []
+	lines.append("UITEST SUMMARY screens=%d targets=%d presses=%d popup_presses=%d errors=%d slow=%d time=%.0fs" % [screens.size(), n_targets, n_press, n_popup, errs.size(), slow.size(), (Time.get_ticks_msec() - t0) / 1000.0])
+	var seen := {}
+	for e in errs:
+		var k: String = e[1]
+		if seen.has(k):
+			continue
+		seen[k] = true
+		lines.append("UITEST ERROR [%s] %s" % [e[0], e[1]])
+	for s in slow:
+		lines.append("UITEST SLOW %s %dms" % [s[0], s[1]])
+	if skipped.size() > 0:
+		lines.append("UITEST SKIPPED " + ", ".join(PackedStringArray(skipped)))
+	lines.append("UITEST RESULT " + ("PASS" if errs.is_empty() else "FAIL"))
+	for l in lines:
+		print(l)
+	var f := FileAccess.open("user://uitest_result.txt", FileAccess.WRITE)
+	if f != null:
+		f.store_string("\n".join(PackedStringArray(lines)))
+		f.close()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("document.title = %s; window.__uitest = %s;" % [JSON.stringify("UITEST DONE " + ("PASS" if errs.is_empty() else "FAIL")), JSON.stringify("\n".join(PackedStringArray(lines)))])
+	else:
+		get_tree().quit(0 if errs.is_empty() else 3)

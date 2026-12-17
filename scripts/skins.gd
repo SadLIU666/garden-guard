@@ -136,13 +136,12 @@ func _pick(sid: String) -> void:
 	var cost := int(d["cost"])
 	var p: Control
 	if G.seeds < cost:
-		p = UI.panel("花种不够", "解锁「%s」需要 %d 颗花种，现在有 %d 颗。" % [d["name"], cost, G.seeds], [["知道了", func(): p.queue_free()]])
+		p = UI.panel("花种不够", "解锁「%s」需要 %d 颗花种，现在有 %d 颗。" % [d["name"], cost, G.seeds], [["知道了", Callable()]], null, true)
 	else:
 		p = UI.panel("解锁皮肤？", "用 %d 颗花种给 %s 解锁「%s」皮肤？" % [cost, A.name_of(sel), d["name"]], [["解锁", func():
-			p.queue_free()
 			if G.buy_skin(sel, sid):
 				G.play("unlock", 0.0)
-			_rebuild()], ["再想想", func(): p.queue_free()]])
+			_rebuild()], ["再想想", Callable()]], null, true)
 	add_child(p)
 
 func _cell(id: String) -> Control:

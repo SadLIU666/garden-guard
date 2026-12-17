@@ -156,8 +156,7 @@ func _choice(grid: GridContainer, text: String, opts: Array, cur: int, cb: Calla
 func _ask_reset() -> void:
 	confirm = UI.panel("确定重置进度？", "所有关卡、星星、植物、成就、升级和纪录都会清空，无法恢复。", [["确定重置", func():
 		G.reset_progress()
-		confirm.queue_free()
-		_close()], ["取消", func(): confirm.queue_free()]])
+		_close()], ["取消", Callable()]], null, true)
 	add_child(confirm)
 
 func _close() -> void:

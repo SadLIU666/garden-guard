@@ -2317,14 +2317,14 @@ func _show_end_panel() -> void:
 		print("AUTOPLAY RESULT plants=", np, " enemies=", enemies.size(), " dew=", dew, " level=", level_idx + 1, " state=", state, " waves=", wave_idx, "/", waves.size(), " time=", Time.get_ticks_msec() / 1000.0)
 		get_tree().quit()
 		return
-	if end_panel != null:
-		end_panel.queue_free()
+	UI.close(end_panel)
+	end_panel = null
 	if state == "won" and not won_reward.is_empty():
 		var rp = RewardS.new()
 		rp.reward = won_reward
 		won_reward = {}
 		rp.on_close = func():
-			rp.queue_free()
+			UI.close(rp)
 			_show_end_panel()
 		ui.add_child(rp)
 		pause_btn.visible = false
@@ -2385,7 +2385,7 @@ func _show_end_panel() -> void:
 		btns.append(["返回标题", func(): main.show_title()])
 	else:
 		btns.append(["关卡选择", func(): main.show_select(int(level["ch"]))])
-	end_panel = UI.panel(title, sub, btns, extra)
+	end_panel = UI.panel(title, sub, btns, extra, true)
 	ui.add_child(end_panel)
 	pause_btn.visible = false
 	if speed_btn != null:
@@ -2450,12 +2450,12 @@ func toggle_pause() -> void:
 
 func open_almanac() -> void:
 	var al = AlmanacS.new()
-	al.on_close = func(): al.queue_free()
+	al.on_close = func(): UI.close(al)
 	ui.add_child(al)
 
 func open_settings() -> void:
 	var st = SettingsS.new()
-	st.on_close = func(): st.queue_free()
+	st.on_close = func(): UI.close(st)
 	st.in_game = true
 	ui.add_child(st)
 

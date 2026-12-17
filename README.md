@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v2.0.0-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v2.0.1-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,17 +10,17 @@
 
 | 平台 | 下载 | 大小 |
 | --- | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-2.0.0-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.0/GardenGuard-2.0.0-Windows-Setup.exe) | 约 83 MB |
-| 🪟 Windows 免安装版 | [GardenGuard-2.0.0-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.0/GardenGuard-2.0.0-Windows-Portable.zip) | 约 93 MB |
-| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.0.0-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.0/GardenGuard-2.0.0-Android.apk) | 约 84 MB |
-| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.0.0-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.0/GardenGuard-2.0.0-Android-armv7-32bit.apk) | 约 85 MB |
-| 🐧 Linux | [GardenGuard-2.0.0-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.0/GardenGuard-2.0.0-Linux-x86_64.zip) | 约 86 MB |
+| 🪟 Windows 安装包 | [GardenGuard-2.0.1-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Windows-Setup.exe) | 约 83 MB |
+| 🪟 Windows 免安装版 | [GardenGuard-2.0.1-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Windows-Portable.zip) | 约 93 MB |
+| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.0.1-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Android.apk) | 约 84 MB |
+| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.0.1-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Android-armv7-32bit.apk) | 约 85 MB |
+| 🐧 Linux | [GardenGuard-2.0.1-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.0.1/GardenGuard-2.0.1-Linux-x86_64.zip) | 约 86 MB |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** | 首次加载约 70 MB |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
 
 > - Windows 安装包没有数字签名，第一次运行时如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。
-> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.0.0 与旧版使用同一签名，可以直接覆盖安装，存档保留。
+> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.0.1 与旧版使用同一签名，可以直接覆盖安装，存档保留。
 > - 网页版建议用电脑或平板上的 Chrome / Edge / Firefox / Safari 打开。
 
 ## v2.0 新内容

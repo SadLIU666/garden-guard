@@ -147,9 +147,11 @@ func _ready() -> void:
 	btn = UI.button("太好了！", Vector2(240, 58), 28)
 	btn.position = Vector2(520, 640)
 	btn.pressed.connect(func():
+		if btn.disabled:
+			return
+		btn.disabled = true
 		G.play("click")
-		if on_close.is_valid():
-			on_close.call())
+		UI.call_safe(on_close))
 	add_child(btn)
 	if reward.has("plant"):
 		var hint := UI.label("已收入图鉴", 18, Color(0.8, 1.0, 0.7), true, 5)

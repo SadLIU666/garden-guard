@@ -90,8 +90,11 @@ static func header(root: Control, title: String, on_back: Callable) -> void:
 	var back := button("返回", Vector2(140, 56), 24)
 	back.position = Vector2(30, 24)
 	back.pressed.connect(func():
-		if on_back.is_valid():
-			on_back.call())
+		# v2.0.1：连点 / 触摸+鼠标重复事件只认第一次
+		if not alive(back) or back.has_meta("done"):
+			return
+		back.set_meta("done", true)
+		call_safe(on_back))
 	root.add_child(back)
 
 static func button(text: String, min_size: Vector2 = Vector2(240, 60), font_size: int = 28) -> Button:
@@ -116,9 +119,11 @@ static func button(text: String, min_size: Vector2 = Vector2(240, 60), font_size
 
 # 按钮手感：悬停轻轻放大，按下压扁回弹
 static func _juice(b: Control) -> void:
-	b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
+	b.resized.connect(func():
+		if alive(b):
+			b.pivot_offset = b.size * 0.5)
 	var go := func(s: float, d: float):
-		if not b.is_inside_tree():
+		if not alive(b) or not b.is_inside_tree():
 			return
 		var tw := b.create_tween()
 		tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -126,7 +131,9 @@ static func _juice(b: Control) -> void:
 	b.mouse_entered.connect(func(): go.call(1.05, 0.15))
 	b.mouse_exited.connect(func(): go.call(1.0, 0.15))
 	b.button_down.connect(func(): go.call(0.93, 0.08))
-	b.button_up.connect(func(): go.call(1.05 if b.is_hovered() else 1.0, 0.18))
+	b.button_up.connect(func():
+		if alive(b):
+			go.call(1.05 if b.is_hovered() else 1.0, 0.18))
 
 static func label(text: String, font_size: int, col: Color = Color.WHITE, bold: bool = false, outline: int = 0) -> Label:
 	var l := Label.new()
@@ -141,8 +148,30 @@ static func label(text: String, font_size: int, col: Color = Color.WHITE, bold: 
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
 
+# v2.0.1 防闪退：节点（以及它的所有上级）都还活着、没在等待释放
+static func alive(n) -> bool:
+	if n == null or not is_instance_valid(n):
+		return false
+	var cur: Node = n
+	while cur != null:
+		if cur.is_queued_for_deletion():
+			return false
+		cur = cur.get_parent()
+	return true
+
+# v2.0.1 安全关闭：已释放 / 正在释放的节点直接忽略（防连点、触摸+模拟鼠标双击闪退）
+static func close(n) -> void:
+	if n != null and is_instance_valid(n) and n is Node and not n.is_queued_for_deletion():
+		n.queue_free()
+
+# 安全调用回调：Callable 已失效（所属对象被释放）就跳过
+static func call_safe(cb: Callable) -> void:
+	if cb.is_valid():
+		cb.call()
+
 # 全屏遮罩 + 居中面板
-static func panel(title: String, sub: String, buttons: Array, extra: Control = null) -> Control:
+# auto_close=true：点任何按钮都先关掉弹窗再执行回调，并且只认第一次点击
+static func panel(title: String, sub: String, buttons: Array, extra: Control = null, auto_close: bool = false) -> Control:
 	var root := ColorRect.new()
 	root.color = Color(0, 0, 0, 0.55)
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -152,6 +181,7 @@ static func panel(title: String, sub: String, buttons: Array, extra: Control = n
 	root.offset_top = -600
 	root.offset_bottom = 600
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.set_meta("popup", true)
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
@@ -175,7 +205,21 @@ static func panel(title: String, sub: String, buttons: Array, extra: Control = n
 	for bd in buttons:
 		var b := button(bd[0])
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.pressed.connect(bd[1])
+		var cb: Callable = bd[1] if bd.size() > 1 and bd[1] is Callable else Callable()
+		if auto_close:
+			b.pressed.connect(func():
+				if not alive(root) or root.has_meta("closing"):
+					return
+				root.set_meta("closing", true)
+				root.hide()
+				close(root)
+				call_safe(cb))
+		else:
+			b.pressed.connect(func():
+				# 隐藏中（如暂停面板）或已在释放的弹窗不再响应
+				if not alive(root) or not root.visible or root.has_meta("closing"):
+					return
+				call_safe(cb))
 		vb.add_child(b)
 	return root
 

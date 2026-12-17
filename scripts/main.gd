@@ -18,6 +18,13 @@ var current: Node = null
 
 func _ready() -> void:
 	get_window().title = "花园守卫战 " + G.VERSION
+	if G.has_arg("--uitest"):
+		# v2.0.1 自动化按键测试
+		show_title()
+		var ut = load("res://scripts/uitest.gd").new()
+		ut.main = self
+		add_child(ut)
+		return
 	G.resized.connect(_refit)
 	if G.has_arg("--demo"):
 		start_level(clampi(int(G.arg_value("--level", "3")) - 1, 0, D.LEVELS.size()), true)

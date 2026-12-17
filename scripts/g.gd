@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 3
-const VERSION := "v2.0.0"
+const VERSION := "v2.0.1"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -219,6 +219,22 @@ func _ready() -> void:
 			args.append(a)
 		for a in OS.get_cmdline_user_args():
 			args.append(a)
+	else:
+		# 发布版只认自动化测试参数（--uitest 时才生效），普通玩家不受影响
+		var ua := Array(OS.get_cmdline_user_args())
+		for a in OS.get_cmdline_args():
+			ua.append(str(a))
+		if OS.has_feature("web"):
+			var q = JavaScriptBridge.eval("window.location.search", true)
+			if q is String and str(q).contains("uitest"):
+				ua.append("--uitest")
+				for kv in str(q).trim_prefix("?").split("&"):
+					if kv.begins_with("uitest-"):
+						ua.append("--" + kv.uri_decode())
+		if ua.has("--uitest"):
+			for a in ua:
+				if str(a).begins_with("--uitest") or a in ["--touch", "--no-save", "--force-unlock"]:
+					args.append(a)
 	_setup_buses()
 	load_save()
 	if has_arg("--print-progress"):

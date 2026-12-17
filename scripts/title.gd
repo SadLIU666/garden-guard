@@ -91,7 +91,7 @@ func _weekly() -> void:
 	if not G.weekly_open():
 		var p: Control
 		p = UI.panel("每周特别关未解锁", "通关第 2-5 关后开启。
-每周一换一关 12 波的特别关（本周特色 + 随机规则），每周首次通关奖励花种 +5！", [["知道了", func(): p.queue_free()]])
+每周一换一关 12 波的特别关（本周特色 + 随机规则），每周首次通关奖励花种 +5！", [["知道了", Callable()]], null, true)
 		add_child(p)
 		return
 	main.start_weekly()
@@ -100,7 +100,7 @@ func _daily() -> void:
 	if not G.daily_open():
 		var p: Control
 		p = UI.panel("每日挑战未解锁", "通关第 1-5 关后开启。
-每天一关随机挑战（随机害虫和特殊规则），首次通关奖励花种 +3！", [["知道了", func(): p.queue_free()]])
+每天一关随机挑战（随机害虫和特殊规则），首次通关奖励花种 +3！", [["知道了", Callable()]], null, true)
 		add_child(p)
 		return
 	main.start_daily()
