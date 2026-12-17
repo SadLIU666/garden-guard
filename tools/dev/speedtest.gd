@@ -176,6 +176,16 @@ func _run() -> void:
 		main.start_level(11)
 		await enter_play()
 		report("fps%d x3 chained" % cap, await measure(1.4), 3.0)
+	# v2.2：×1 正常速度下，30/60/120 FPS 的游戏时间推进都应约等于真实时间
+	for cap in [30, 60, 120]:
+		Engine.max_fps = cap
+		G.fps_cap = cap
+		G.game_speed = 1.0
+		main.show_title()
+		await w(0.3)
+		main.start_level(10)
+		await enter_play()
+		report("fps%d x1 game time" % cap, await measure(2.0), 1.0)
 	Engine.max_fps = 60
 	G.fps_cap = 60
 	print("UITEST SPEED SUMMARY total=%d fails=%d" % [total, fails])

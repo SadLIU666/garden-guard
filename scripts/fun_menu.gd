@@ -24,6 +24,7 @@ class Preview extends Control:
 	var tt := 0.0
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
 	func _process(d: float) -> void:
 		tt += d
 		queue_redraw()
@@ -32,6 +33,9 @@ class Preview extends Control:
 		sb.bg_color = Color(0.62, 0.82, 0.52)
 		sb.set_corner_radius_all(12)
 		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		# v2.2：预览按 180 高绘制，卡片变矮时整体等比缩小，避免盖住标题
+		var k := minf(size.y / 180.0, size.x / 250.0)
+		draw_set_transform(Vector2((size.x - 250.0 * k) * 0.5, 0), 0.0, Vector2(k, k))
 		var f := int(tt * G.ANIM_FPS)
 		match id:
 			"memory":
@@ -106,29 +110,29 @@ func _ready() -> void:
 		var m: Dictionary = MODES[i]
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UI.wood("wood_card"))
-		card.position = Vector2(40.0 + float(i % 4) * 310.0, 146.0 + float(i / 4) * 280.0)
-		card.custom_minimum_size = Vector2(290, 260)
-		card.size = Vector2(290, 260)
+		card.position = Vector2(40.0 + float(i % 4) * 310.0, 140.0 + float(i / 4) * 290.0)
+		card.custom_minimum_size = Vector2(290, 280)
+		card.size = Vector2(290, 280)
 		add_child(card)
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 8)
+		vb.add_theme_constant_override("separation", 3)
 		card.add_child(vb)
 		var pv := Preview.new()
 		pv.id = m["id"]
-		pv.custom_minimum_size = Vector2(250, 100)
+		pv.custom_minimum_size = Vector2(250, 64)
 		vb.add_child(pv)
-		var nl := UI.label(m["name"], 30, Color(0.45, 0.25, 0.08), true)
+		var nl := UI.label(m["name"], 27, Color(0.45, 0.25, 0.08), true)
 		vb.add_child(nl)
-		var dl := UI.label(m["desc"], 19, Color(0.35, 0.28, 0.18))
+		var dl := UI.label(m["desc"], 17, Color(0.35, 0.28, 0.18))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(240, 48)
+		dl.custom_minimum_size = Vector2(240, 40)
 		vb.add_child(dl)
 		var st := G.fun_stars(m["id"])
-		var sl := UI.label("★".repeat(st) + "☆".repeat(3 - st), 30, Color(0.85, 0.55, 0.05), true)
+		var sl := UI.label("★".repeat(st) + "☆".repeat(3 - st), 22, Color(0.85, 0.55, 0.05), true)
 		vb.add_child(sl)
 		var bl := UI.label(("最高分 %d" % G.fun_score(m["id"])) if G.fun_score(m["id"]) > 0 else "还没玩过", 18, Color(0.45, 0.35, 0.22))
 		vb.add_child(bl)
-		var b := UI.button("开始", Vector2(200, 58), 26)
+		var b := UI.button("开始", Vector2(190, 38), 22)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.name = "Play_" + str(m["id"])
 		var mid: String = m["id"]

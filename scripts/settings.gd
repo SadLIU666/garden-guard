@@ -17,6 +17,7 @@ func _ready() -> void:
 	size = G.BASE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	call_deferred("_ready_update_auto")
 	var cc := CenterContainer.new()
 	cc.position = Vector2.ZERO
 	cc.size = G.BASE
@@ -116,10 +117,25 @@ func _ready() -> void:
 	var im := UI.button("粘贴并导入", Vector2(200, 40), 20)
 	im.pressed.connect(_import_save)
 	g4.add_child(im)
+	_section(vb, "关于")
+	var g5 := _grid(vb)
+	_label(g5, "版本")
+	var vl := UI.label(G.VERSION, 20, INK)
+	g5.add_child(vl)
+	_label(g5, "检查更新")
+	var ub := UI.button("检查更新", Vector2(200, 40), 20)
+	ub.name = "CheckUpdate"
+	ub.pressed.connect(_check_update)
+	g5.add_child(ub)
 	var tip := UI.label("换手机时：先导出复制存档码，再到新设备粘贴导入。网页和安卓都支持。", 16, INK2)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size = Vector2(640, 0)
 	vb.add_child(tip)
+	# 底部留白：滚到底时最后几项（关于/检查更新）不会被下方按钮挡住
+	var pad := Control.new()
+	pad.custom_minimum_size = Vector2(0, 70)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(pad)
 
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -247,3 +263,11 @@ func _close() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(-900, -300, 3080, 1320), Color(0, 0, 0, 0.55))
+
+func _check_update() -> void:
+	var up = load("res://scripts/updater.gd").new()
+	add_child(up)
+
+func _ready_update_auto() -> void:
+	if G.has_arg("--update-auto"):
+		_check_update()

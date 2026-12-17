@@ -57,6 +57,9 @@ func _build() -> void:
 		var pid := str(plots[i].get("plant", ""))
 		b.text = ("空花圃\n点我种植" if pid == "" else A.name_of(pid) + "\nLv.%d" % int(plots[i].get("level", 0)))
 		b.add_theme_font_size_override("font_size", 22)
+		# v2.2：默认按钮字色偏浅，在羊皮纸底上看不清，改为深棕色
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(st, Color(0.36, 0.22, 0.08))
 		var ii := i
 		b.pressed.connect(func(): _tap_plot(ii))
 		root.add_child(b)

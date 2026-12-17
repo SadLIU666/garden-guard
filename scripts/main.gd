@@ -23,6 +23,8 @@ var fps_layer: CanvasLayer = null
 
 func _ready() -> void:
 	get_window().title = "花园守卫战 " + G.VERSION
+	if G.has_arg("--show-fps"):
+		G.show_fps = true  # 截图/调试用：任意界面强制显示帧率
 	_ensure_fps_hud()
 	if G.has_arg("--speedtest"):
 		show_title()
@@ -76,9 +78,6 @@ func _ready() -> void:
 		show_upgrades()
 	elif G.arg_value("--screen", "") == "credits":
 		show_credits()
-	elif G.has_arg("--show-fps"):
-		G.show_fps = true
-		show_title()
 	elif G.arg_value("--screen", "") == "settings":
 		show_title()
 		show_settings()
@@ -133,7 +132,8 @@ func _ensure_fps_hud() -> void:
 	fps_hud.add_theme_color_override("font_color", Color(1, 1, 0.85, 0.75))
 	fps_hud.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
 	fps_hud.add_theme_constant_override("outline_size", 4)
-	fps_hud.position = Vector2(12, 8)
+	# v2.2：放在左下角，避开顶部卡片栏/露珠数和按钮
+	fps_hud.position = Vector2(10, 694)
 	fps_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fps_layer.add_child(fps_hud)
 

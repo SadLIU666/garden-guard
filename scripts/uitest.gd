@@ -67,7 +67,7 @@ func _scenario_names() -> Array:
 		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
 		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
 		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
-		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "almanac_drag"]
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -193,6 +193,17 @@ func _setup(sc: String) -> void:
 			for p in [Vector2(520, 260), Vector2(620, 300), Vector2(720, 340), Vector2(560, 380)]:
 				await _press(p, "mouse")
 			await _frames(4)
+		"settings_update":
+			main.show_title()
+			main.show_settings()
+			await _frames(6)
+			var btn := _find_named(main.current, "CheckUpdate")
+			if btn != null:
+				btn.pressed.emit()
+				await _frames(30)
+			else:
+				errs.append(["settings_update", "CheckUpdate button missing"])
+				print("UITEST UPDATE button missing")
 		"garden":
 			main.show_garden()
 			await _frames(6)
@@ -569,3 +580,12 @@ func _finish() -> void:
 		JavaScriptBridge.eval("document.title = %s; window.__uitest = %s;" % [JSON.stringify("UITEST DONE " + ("PASS" if errs.is_empty() else "FAIL")), JSON.stringify("\n".join(PackedStringArray(lines)))])
 	else:
 		get_tree().quit(0 if errs.is_empty() else 3)
+
+func _find_named(n: Node, nm: String) -> Node:
+	if n.name == nm:
+		return n
+	for c in n.get_children():
+		var r := _find_named(c, nm)
+		if r != null:
+			return r
+	return null

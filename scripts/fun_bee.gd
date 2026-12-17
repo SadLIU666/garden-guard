@@ -199,7 +199,9 @@ func _draw() -> void:
 			var pulse := 52.0 + 8.0 * float(int(t * 6.0) % 2)
 			draw_circle(p + Vector2(0, -40), pulse, col)
 		G.draw_shadow(self, p, 34, 9)
-		G.draw_spr(self, flower_of[i], int(t * G.ANIM_FPS + i * 3), p, 0.8, Color(1, 0.9, 0.45) if i == gold else Color.WHITE)
+		# 介绍/结算画面在 _start 之前绘制，此时 flower_of 还是空的
+		var fk: String = flower_of[i] if i < flower_of.size() else FLOWERS[i % FLOWERS.size()]
+		G.draw_spr(self, fk, int(t * G.ANIM_FPS + i * 3), p, 0.8, Color(1, 0.9, 0.45) if i == gold else Color.WHITE)
 		if i == gold:
 			draw_pill(Rect2(p + Vector2(-34, 8), Vector2(68, 26)), "%d 秒" % int(ceil(gold_t)), 16, Color(0.6, 0.4, 0.05, 0.85))
 	# 蛛网
