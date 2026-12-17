@@ -2454,8 +2454,13 @@ func _stars_box() -> Control:
 	return vb
 
 func _exit_tree() -> void:
-	G.battle_speed_on = false
-	G.set_base_time_scale(1.0)
+	# v2.1.1：切换关卡（下一关/重玩）时，旧战斗是 queue_free 延迟释放的，
+	# 它的 _exit_tree 在新战斗 _ready 之后才执行；此时不能再把倍速重置，
+	# 否则新关卡 battle_speed_on=false、time_scale=1，倍速按钮看起来“没用”。
+	# 只有本战斗仍是当前画面（直接被移除）时才在这里复位；切到菜单由 main._swap 负责复位。
+	if main != null and is_instance_valid(main) and main.get("current") == self:
+		G.battle_speed_on = false
+		G.set_base_time_scale(1.0)
 
 func _refresh_speed_btn() -> void:
 	if speed_btn == null:

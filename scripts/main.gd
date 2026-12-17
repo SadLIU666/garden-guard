@@ -20,6 +20,12 @@ var current: Node = null
 
 func _ready() -> void:
 	get_window().title = "花园守卫战 " + G.VERSION
+	if G.has_arg("--speedtest"):
+		show_title()
+		var st = load("res://tools/dev/speedtest.gd").new()
+		st.main = self
+		add_child(st)
+		return
 	if G.has_arg("--uitest"):
 		# v2.0.1 自动化按键测试
 		show_title()
@@ -111,6 +117,11 @@ func _swap(n: Node) -> void:
 	current = n
 	add_child(n)
 	_refit()
+	# v2.1.1：离开战斗进入其它画面时复位倍速（菜单/界面动画始终 ×1）；
+	# 进入战斗时由 game._ready 按玩家选择设置倍速。
+	if n.get_script() != GameS:
+		G.battle_speed_on = false
+		G.set_base_time_scale(1.0)
 	# 切换画面：淡入
 	if n is CanvasItem:
 		var ci: CanvasItem = n

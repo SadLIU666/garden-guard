@@ -127,8 +127,11 @@ func _build_left() -> void:
 	left_panel.position = Vector2(28, 92)
 	left_panel.size = Vector2(404, 604)
 	var s: StyleBox = UI.wood("wood_panel", 22.0).duplicate()
-	s.content_margin_left = 24
-	s.content_margin_right = 16
+	# v2.1.1：木框边厚约 22px，内容留出 ≥30px，避免文字压在木框上
+	s.content_margin_left = 40
+	s.content_margin_right = 38
+	s.content_margin_top = 40
+	s.content_margin_bottom = 40
 	left_panel.add_theme_stylebox_override("panel", s)
 	add_child(left_panel)
 	var lvb := VBoxContainer.new()
@@ -139,7 +142,16 @@ func _build_left() -> void:
 	search.placeholder_text = "搜索：名字 / 定位，如 对空、水生、首领"
 	search.clear_button_enabled = true
 	search.add_theme_font_size_override("font_size", 17)
-	search.custom_minimum_size = Vector2(350, 38)
+	search.custom_minimum_size = Vector2(300, 40)
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(0.2, 0.15, 0.1, 0.55)
+	ssb.set_corner_radius_all(8)
+	ssb.content_margin_left = 12
+	ssb.content_margin_right = 8
+	ssb.content_margin_top = 4
+	ssb.content_margin_bottom = 4
+	for sn in ["normal", "focus", "read_only"]:
+		search.add_theme_stylebox_override(sn, ssb)
 	search.text_changed.connect(func(_tx: String): _set_tab(tab, sel))
 	lvb.add_child(search)
 	var sc := ScrollContainer.new()
@@ -159,8 +171,11 @@ func _build_right() -> void:
 	right_panel.position = Vector2(444, 92)
 	right_panel.size = Vector2(808, 604)
 	var s: StyleBox = UI.wood("wood_panel", 22.0).duplicate()
-	s.content_margin_left = 26
-	s.content_margin_right = 16
+	# v2.1.1：木框边厚约 32-40px，四边都留 ≥40px
+	s.content_margin_left = 42
+	s.content_margin_right = 40
+	s.content_margin_top = 40
+	s.content_margin_bottom = 40
 	right_panel.add_theme_stylebox_override("panel", s)
 	add_child(right_panel)
 	detail_scroll = ScrollContainer.new()
@@ -168,7 +183,8 @@ func _build_right() -> void:
 	UI.touch_scroll(detail_scroll)
 	right_panel.add_child(detail_scroll)
 	detail_vb = VBoxContainer.new()
-	detail_vb.custom_minimum_size = Vector2(752, 0)
+	detail_vb.custom_minimum_size = Vector2(690, 0)
+	detail_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_vb.add_theme_constant_override("separation", 10)
 	detail_scroll.add_child(detail_vb)
 
@@ -179,6 +195,10 @@ func _build_matrix() -> void:
 	var s: StyleBox = UI.wood("wood_panel", 22.0).duplicate()
 	s.content_margin_left = 24
 	s.content_margin_right = 18
+	s.content_margin_left = 40
+	s.content_margin_right = 38
+	s.content_margin_top = 40
+	s.content_margin_bottom = 40
 	matrix_panel.add_theme_stylebox_override("panel", s)
 	add_child(matrix_panel)
 	var hb := HBoxContainer.new()
@@ -391,12 +411,13 @@ func _show_detail(id: String) -> void:
 		tp.add_theme_stylebox_override("panel", sb(Color(1.0, 0.95, 0.7), Color(0.85, 0.65, 0.2), 12, 3))
 		tp.add_child(lbl(A.tip_of(id), 20, INK, false, 720))
 		detail_vb.add_child(tp)
+	_detail_tail_space()
 
 func _stat_row(rw: Dictionary) -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	var l := lbl(str(rw["label"]), 19, INK2, true)
-	l.custom_minimum_size = Vector2(92, 0)
+	l.custom_minimum_size = Vector2(104, 0)
 	hb.add_child(l)
 	var bar := Bar.new()
 	bar.ratio = float(rw["bar"])
@@ -862,3 +883,9 @@ class Matrix extends Control:
 			var ty := HEAD + (size.y - HEAD - th) * (scroll / mx)
 			draw_rect(Rect2(size.x - 14, HEAD, 12, size.y - HEAD), Color(0.35, 0.22, 0.1, 0.25))
 			draw_rect(Rect2(size.x - 14, ty, 12, th), Color(0.86, 0.64, 0.28))
+
+func _detail_tail_space() -> void:
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 12)
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail_vb.add_child(sp)
