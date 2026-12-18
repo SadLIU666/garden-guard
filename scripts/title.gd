@@ -26,7 +26,9 @@ func _ready() -> void:
 		["反馈", 76.0, G.open_feedback],
 	]
 	if not web_or_mobile:
-		util_defs.append(["退出", 76.0, func(): get_tree().quit()])
+		util_defs.append(["退出", 76.0, func():
+			if t >= 0.35:
+				get_tree().quit()])
 	for ud in util_defs:
 		var ub := UI.button(ud[0], Vector2(ud[1], 38.0 if not G.is_touch() else 42.0), 18)
 		ub.pressed.connect(ud[2])
