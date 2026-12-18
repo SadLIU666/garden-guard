@@ -43,6 +43,9 @@ var armor_hp := 0.0      # 藤编甲
 var armor_max := 1.0
 var grow_t := 0.0        # 萤光苔长大
 var tick_t := 0.0
+var mud_t := 0.0          # 被泥浆蠹减速
+var regen_t := 0.0        # 铁木桩自回护甲
+var chew_t := 0.0         # 夹子草咀嚼冷却
 
 func setup(k: String) -> void:
 	kind = k
@@ -82,6 +85,26 @@ func setup(k: String) -> void:
 		"snare": timer = 1.0
 		"corona": timer = D.CORONA_CHARGE
 		"burrking": timer = 0.5
+		"sunbell": timer = 10.0
+		"lotusbank": timer = 16.0
+		"crossbow": timer = 0.7
+		"piercer": timer = 1.1
+		"ricochet": timer = 0.8
+		"mortar": timer = 1.8
+		"starflower": timer = 1.2
+		"voltivy": timer = 1.2
+		"gluepod": timer = 0.9
+		"gustreed": timer = 1.4
+		"charmorchid": timer = 1.6
+		"frostbell": timer = 1.5
+		"ironbark": regen_t = 12.0
+		"shieldmoss": timer = 2.0
+		"healbell": timer = 2.8
+		"warhorn": timer = 0.5
+		"snaptrap": timer = 0.4
+		"popcorn": fuse = 0.5
+		"coralspike": timer = 0.6
+		"glowcap": timer = 0.8
 
 func take_damage(d: float) -> void:
 	if D.INSTANT.has(kind):
@@ -145,6 +168,8 @@ func _process(delta: float) -> void:
 	recoil = maxf(0.0, recoil - delta * 4.0)
 	pulse = maxf(0.0, pulse - delta)
 	aura_t += delta
+	mud_t = maxf(0.0, mud_t - delta)
+	chew_t = maxf(0.0, chew_t - delta)
 	if lash_t >= 0.0:
 		lash_t += delta
 		if lash_t > 0.32:
@@ -421,6 +446,162 @@ func _process(delta: float) -> void:
 				timer = D.SEED_RATE
 				recoil = 1.0
 				game.burrking_fire(self)
+		"sunbell":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			glow = clampf(1.0 - timer / 2.5, 0.0, 1.0)
+			if timer <= 0.0:
+				timer = 18.0
+				recoil = 1.0
+				pulse = 0.6
+				game.spawn_dew(muzzle() + Vector2(0, -6), 25, false)
+				G.play("dew_make", 0.3)
+		"lotusbank":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			glow = clampf(1.0 - timer / 4.0, 0.0, 1.0)
+			if timer <= 0.0:
+				timer = 26.0
+				recoil = 1.0
+				for i in 3:
+					game.spawn_dew(muzzle() + Vector2(-22.0 + 22.0 * float(i), -6), 25, false)
+				G.play("dew_make", 0.3)
+		"crossbow":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0:
+				if game.crossbow_has_target(self):
+					timer = 1.55
+					recoil = 1.0
+					game.crossbow_fire(self)
+				else:
+					timer = 0.15
+		"piercer":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0 and game.enemy_ahead(row, position.x):
+				timer = 2.0
+				recoil = 1.0
+				game.shoot(self, "needle", 38.0)
+		"ricochet":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0 and game.enemy_ahead(row, position.x):
+				timer = 1.5
+				recoil = 1.0
+				game.shoot(self, "ricochet", 28.0)
+		"mortar":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0:
+				var tgt = game.farthest_enemy(row, position.x)
+				if tgt != null:
+					timer = 3.2
+					recoil = 1.0
+					game.lob(self, tgt, "mortar")
+				else:
+					timer = 0.2
+		"starflower":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0:
+				if game.bee_target(position) != null:
+					timer = 1.9
+					recoil = 1.0
+					game.shoot_star(self)
+				else:
+					timer = 0.2
+		"voltivy":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			charge = clampf(1.0 - timer / 0.9, 0.0, 1.0)
+			if timer <= 0.0:
+				var tgt = game.first_enemy_ahead(row, position.x)
+				if tgt != null:
+					timer = 2.1
+					recoil = 1.0
+					game.volt_chain(self, tgt)
+				else:
+					timer = 0.15
+		"gluepod":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0 and game.enemy_ahead(row, position.x):
+				timer = 2.2
+				recoil = 1.0
+				game.shoot(self, "glue", 18.0)
+		"gustreed":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0:
+				if game.gust_check(self):
+					timer = 3.6
+					recoil = 1.0
+					pulse = 0.5
+					game.gust_blast(self)
+				else:
+					timer = 0.2
+		"charmorchid":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0 and game.enemy_in_reach(row, position.x, game.CW * 3.8):
+				timer = 3.8
+				recoil = 1.0
+				pulse = 0.5
+				game.charm_mist(self)
+		"frostbell":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0:
+				var tgt = game.lob_target(row, position.x)
+				if tgt != null:
+					timer = 2.9
+					recoil = 1.0
+					game.lob(self, tgt, "frostbell")
+				else:
+					timer = 0.15
+		"ironbark":
+			regen_t -= delta
+			if regen_t <= 0.0:
+				regen_t = 12.0
+				if armor_hp < 400.0:
+					armor_max = 400.0
+					armor_hp = 400.0
+					pulse = 0.5
+		"shieldmoss":
+			timer -= delta * rate * buff
+			if timer <= 0.0:
+				timer = 8.0
+				recoil = 1.0
+				pulse = 0.6
+				game.shieldmoss_cast(self)
+		"healbell":
+			timer -= delta * rate * buff
+			if timer <= 0.0:
+				timer = 3.4
+				if game.healbell_pulse(self):
+					recoil = 1.0
+					pulse = 0.6
+		"warhorn":
+			timer -= delta
+			if timer <= 0.0:
+				timer = 1.0
+				pulse = 0.45
+		"snaptrap":
+			if chew_t <= 0.0:
+				timer -= delta * rate * buff
+				if timer <= 0.0:
+					if game.snaptrap_bite(self):
+						chew_t = 12.0
+						recoil = 1.0
+						sq = 1.0
+					else:
+						timer = 0.15
+		"popcorn":
+			fuse -= delta
+			if fuse <= 0.0:
+				game.popcorn_burst(self)
+		"coralspike":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0 and game.first_enemy_ahead(row, position.x, false, true) != null:
+				timer = 1.25
+				recoil = 1.0
+				game.shoot(self, "water", 18.0)
+				game.shoot(self, "water", 18.0)
+		"glowcap":
+			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			if timer <= 0.0 and game.enemy_ahead(row, position.x):
+				timer = 1.85
+				recoil = 1.0
+				game.shoot(self, "needle", 24.0)
 		"hive":
 			timer -= delta * rate * buff
 			if timer <= 0.0:
@@ -486,6 +667,22 @@ func _has_target() -> bool:
 			return game.is_night() and game.puff_cloud_check(self)
 		"snare":
 			return game.snare_target(self) != null
+		"sunbell", "lotusbank", "shieldmoss", "healbell", "warhorn":
+			return true
+		"crossbow":
+			return game.crossbow_has_target(self)
+		"piercer", "ricochet", "voltivy", "gluepod", "glowcap":
+			return game.enemy_ahead(row, position.x)
+		"mortar", "frostbell":
+			return game.lob_target(row, position.x) != null
+		"starflower":
+			return game.bee_target(position) != null
+		"gustreed":
+			return game.gust_check(self)
+		"charmorchid":
+			return game.enemy_in_reach(row, position.x, game.CW * 3.8)
+		"coralspike":
+			return game.first_enemy_ahead(row, position.x, false, true) != null
 	return false
 
 # 当前该用哪张攻击帧（-1 = 待机循环）：8 帧攻击动画按 12 帧/秒逐帧播放

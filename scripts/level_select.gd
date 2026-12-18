@@ -9,7 +9,7 @@ const RewardS = preload("res://scripts/reward.gd")
 const INK := Color(0.35, 0.22, 0.08)
 const INK2 := Color(0.5, 0.38, 0.22)
 const NODE_POS := [Vector2(150, 372), Vector2(380, 252), Vector2(615, 360), Vector2(850, 240), Vector2(1095, 340)]
-const CH_NUM := ["第一章", "第二章", "第三章", "第四章", "第五章", "第六章", "第七章", "第八章", "第九章", "第十章"]
+const CH_NUM := ["第一章", "第二章", "第三章", "第四章", "第五章", "第六章", "第七章", "第八章", "第九章", "第十章", "第十一章", "第十二章", "第十三章"]
 # v2.0：10 关的章节用蛇形两排
 const NODE_POS10 := [Vector2(130, 205), Vector2(370, 232), Vector2(610, 205), Vector2(850, 232), Vector2(1090, 205),
 	Vector2(1090, 362), Vector2(850, 385), Vector2(610, 362), Vector2(370, 385), Vector2(130, 362), Vector2(130, 362)]
@@ -38,12 +38,17 @@ func _ready() -> void:
 	chap_lbl.position = Vector2(28, 10)
 	chap_lbl.size = Vector2(560, 60)
 	add_child(chap_lbl)
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(28, 80)
+	sc.size = Vector2(1224, 54)
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	add_child(sc)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	hb.position = Vector2(28, 84)
-	add_child(hb)
+	hb.add_theme_constant_override("separation", 6)
+	sc.add_child(hb)
 	for c in D.CHAPTERS.size():
-		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(114, 40), 15)
+		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(110, 40), 14)
 		var cc := c
 		b.pressed.connect(func(): _goto(cc))
 		hb.add_child(b)

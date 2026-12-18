@@ -8,6 +8,8 @@ var kind := "seed"
 var game = null
 var row := 0
 var dmg := 20.0
+var src_plant := ""   # 战后统计：来源植物
+var bounces := 0      # 弹珠果剩余弹射次数
 var t := 0.0
 # 抛射用
 var start := Vector2.ZERO
@@ -46,7 +48,7 @@ func _step(delta: float) -> void:
 		"spine", "net":
 			_spine(delta)
 			return
-		"acorn", "pome", "sun":
+		"acorn", "pome", "sun", "mortar", "frostbell":
 			var k2 := clampf(t / flight, 0.0, 1.0)
 			if target != null and is_instance_valid(target) and not target.dead:
 				target_x = target.position.x
@@ -74,6 +76,7 @@ func _step(delta: float) -> void:
 				if e.row == row and not e.dead and not e.under and not e.high and not hit_list.has(e) and absf(e.position.x - position.x) < 26.0 * maxf(e.size_mul, 0.8):
 					hit_list.append(e)
 					var kn: bool = e.take_damage(dmg, false, "needle")
+					game.record_dmg(src_plant, dmg, kn)
 					game.hit_fx("needle", Vector2(position.x, e.hit_point().y), dmg, kn)
 			if position.x > 1320.0:
 				queue_free()
@@ -101,7 +104,7 @@ func _step(delta: float) -> void:
 				game.web_land(self)
 				queue_free()
 			return
-		"bee":
+		"bee", "star":
 			_bee(delta)
 			return
 	var spd := 300.0 if kind == "bubble" else 430.0
@@ -132,10 +135,33 @@ func _step(delta: float) -> void:
 			game.hit_fx("water", Vector2(position.x, e.hit_point().y), dmg, kw)
 		elif kind == "bubble":
 			game.bubble_hit(self, e)
+		elif kind == "glue":
+			var kg: bool = e.take_damage(dmg, true, "glue")
+			if not e.dead and not e.is_boss():
+				e.stun_t = maxf(e.stun_t, 1.8)
+			game.record_dmg(src_plant, dmg, kg)
+			game.hit_fx("seed", Vector2(position.x, e.hit_point().y), dmg, kg)
+			queue_free()
+		elif kind == "ricochet":
+			var kr: bool = e.take_damage(dmg, false, "ricochet")
+			game.record_dmg(src_plant, dmg, kr)
+			game.hit_fx("seed", Vector2(position.x, e.hit_point().y), dmg, kr)
+			hit_list.append(e)
+			if bounces > 0:
+				var nxt = game.ricochet_next(position, hit_list)
+				if nxt != null:
+					bounces -= 1
+					dmg *= 0.85
+					var k2: bool = nxt.take_damage(dmg, false, "ricochet")
+					game.record_dmg(src_plant, dmg, k2)
+					game.spawn_fx("sparkle", nxt.hit_point(), Color(1.0, 0.82, 0.3))
+					hit_list.append(nxt)
+			queue_free()
 		else:
 			var heavy: bool = e.take_damage(dmg, kind == "ice", kind)
+			game.record_dmg(src_plant, dmg, heavy)
 			game.hit_fx(kind if kind == "ice" or kind == "spore" else "seed", Vector2(position.x, e.hit_point().y), dmg, heavy)
-		queue_free()
+			queue_free()
 	elif position.x > 1320.0:
 		queue_free()
 
@@ -168,7 +194,8 @@ func _bee(delta: float) -> void:
 		var tp: Vector2 = target.hit_point()
 		want = (tp - position).normalized() * 300.0
 		if position.distance_to(tp) < 24.0:
-			var heavy: bool = target.take_damage(dmg, false, "bee")
+			var heavy: bool = target.take_damage(dmg, false, kind)
+			game.record_dmg(src_plant, dmg, heavy)
 			game.hit_fx("bee", position, dmg, heavy)
 			queue_free()
 			return
@@ -207,6 +234,11 @@ func _draw() -> void:
 			"pome": draw_circle(p, 3.5 * k, Color(1.0, 0.35, 0.4, 0.3 * k))
 			"sun": draw_circle(p, 12.0 * k, Color(1.0, 0.8, 0.3, 0.3 * k))
 			"bomb": draw_circle(p, 3.0 * k, Color(0.4, 0.3, 0.25, 0.3 * k))
+		"ricochet": draw_circle(p, 5.5 * k, Color(1.0, 0.65, 0.2, 0.45 * k))
+		"glue": draw_circle(p, 5.5 * k, Color(1.0, 0.78, 0.18, 0.45 * k))
+		"star": draw_circle(p, 6.0 * k, Color(1.0, 0.94, 0.42, 0.5 * k))
+		"mortar": draw_circle(p, 7.0 * k, Color(0.95, 0.5, 0.15, 0.4 * k))
+		"frostbell": draw_circle(p, 6.0 * k, Color(0.65, 0.92, 1.0, 0.45 * k))
 	match kind:
 		"seed":
 			# 3D 渲染的尖刺种子，边飞边转
@@ -250,6 +282,21 @@ func _draw() -> void:
 			DU.ellipse(self, Vector2(0, -5), 10.0, 5.5, Color(0.45, 0.3, 0.16))
 			draw_line(Vector2(0, -9), Vector2(2, -14), Color(0.4, 0.26, 0.12), 2.5)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"ricochet":
+			draw_circle(Vector2.ZERO, 9.0, Color(0.96, 0.52, 0.18))
+			draw_circle(Vector2(-2, -2), 4.0, Color(1.0, 0.88, 0.4))
+		"glue":
+			draw_circle(Vector2.ZERO, 10.0, Color(0.98, 0.72, 0.14, 0.9))
+			draw_circle(Vector2(-2, -3), 4.0, Color(1.0, 0.95, 0.65, 0.9))
+		"star":
+			draw_circle(Vector2.ZERO, 12.0, Color(1.0, 0.92, 0.35, 0.35))
+			draw_circle(Vector2.ZERO, 7.5, Color(1.0, 0.96, 0.6))
+		"mortar":
+			draw_circle(Vector2.ZERO, 14.0, Color(0.95, 0.46, 0.12))
+			draw_circle(Vector2(-3, -3), 5.0, Color(1.0, 0.78, 0.3))
+		"frostbell":
+			draw_circle(Vector2.ZERO, 12.0, Color(0.68, 0.92, 1.0, 0.9))
+			draw_circle(Vector2(-2, -3), 4.5, Color(1, 1, 1, 0.9))
 		"pome":
 			draw_set_transform(Vector2.ZERO, t * 4.0, Vector2.ONE)
 			draw_circle(Vector2.ZERO, 14.0, Color(0.7, 0.12, 0.18))

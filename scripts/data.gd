@@ -52,22 +52,24 @@ const PLANTS := {
 const PLANT_ORDER := ["dew", "burr", "shell", "frost", "vine", "mint", "chili", "bell", "bamboo", "berry",
 	"puff", "twin", "thistle", "reed", "cone", "glow", "bubble", "aloe", "thump", "hive",
 	"hyacinth", "caltrop", "honey", "netfern", "acorn", "pome", "marigold", "pear", "armor", "fan",
-	"moss", "lantern", "puffball", "nettle", "snare", "prism", "burrking", "crystal", "corona", "ember"]
-const HEAVY_PLANTS := ["shell", "bamboo", "pear", "armor", "burrking"]   # 切叶蚁偷不动
-const NIGHT_THEMES := [3, 4, 6, 9]                # 月光菇在这些场景醒着
+	"moss", "lantern", "puffball", "nettle", "snare", "prism", "burrking", "crystal", "corona", "ember",
+	"sunbell", "lotusbank", "crossbow", "piercer", "ricochet", "mortar", "starflower", "voltivy", "gluepod", "gustreed",
+	"charmorchid", "frostbell", "ironbark", "shieldmoss", "healbell", "warhorn", "snaptrap", "popcorn", "coralspike", "glowcap"]
+const HEAVY_PLANTS := ["shell", "bamboo", "pear", "armor", "burrking", "ironbark"]   # 切叶蚁偷不动
+const NIGHT_THEMES := [3, 4, 6, 9, 10]                # 月光菇在这些场景醒着
 
 # 植物战斗数值（伤害 / 间隔）——游戏逻辑和图鉴都读这里，改数值只改这一处
 # ---------------- v2.0 新植物规则 ----------------
 const PLANT_ORDER_V2 := ["caltrop", "honey", "netfern", "acorn", "pome", "marigold", "pear", "armor", "fan",
 	"lantern", "puffball", "nettle", "snare", "prism", "burrking", "crystal", "corona", "ember"]
-const AQUATIC := ["hyacinth", "caltrop"]                     # 只能种在水面上
-const WATER_OK := ["hyacinth", "caltrop", "chili", "crystal", "fan", "armor"]   # 水面上能放的
+const AQUATIC := ["hyacinth", "caltrop", "coralspike"]                     # 只能种在水面上
+const WATER_OK := ["hyacinth", "caltrop", "coralspike", "lotusbank", "chili", "crystal", "fan", "popcorn", "armor"]   # 水面上能放的
 const ON_TOP := {"armor": "", "burrking": "burr"}            # 叠种：armor 可套任意植物；burrking 只能种在刺球藤上
-const INSTANT := ["chili", "crystal", "fan"]
+const INSTANT := ["chili", "crystal", "fan", "popcorn"]
 const NIGHT_ONLY := ["glow", "moss", "puffball"]
-const DEFENSIVE := ["shell", "bamboo", "pear", "armor"]
+const DEFENSIVE := ["shell", "bamboo", "pear", "armor", "ironbark"]
 const FLAT_PLANTS := ["nettle"]                              # 害虫从上面走过去，不啃
-const LOBBERS := ["puff", "cone", "acorn", "pome", "corona"]
+const LOBBERS := ["puff", "cone", "acorn", "pome", "corona", "mortar", "frostbell"]
 const HONEY_FIRST := 24.0
 const HONEY_RATE := 30.0
 const HONEY_VALUE := 75
@@ -110,13 +112,13 @@ const CORONA_CHARGE := 7.0
 const CORONA_DMG := 300.0
 const CORONA_R := 1.2
 # 场景机制：水面行、屋脊、寒潮
-const THEME_WATER := {5: [1, 3]}
+const THEME_WATER := {5: [1, 3], 11: [1, 2]}
 const ROOF_THEMES := [7]
 const ROOF_RIDGE_COL := 4        # 屋脊在第 4 列左侧：左边 4 列的直线子弹会撞上屋脊
 const SNOW_THEMES := [8]
 const FROST_GAP := [15.0, 21.0]
 const FROST_TIME := 3.0
-const SWIMMERS := ["strider", "diver"]
+const SWIMMERS := ["strider", "diver", "crystalcrab"]
 
 const DEW_FIRST := 15.0      # 晨露花第一次产出露珠的等待时间
 const DEW_RATE := 22.0
@@ -241,6 +243,32 @@ const ENEMIES := {
 	"stag": {"name": "锹甲", "hp": 650, "speed": 13.0, "dps": 200.0, "cost": 4, "desc": "一对大颚，咔嚓一下就能剪断植物"},
 	"longhorn": {"name": "天牛将军", "hp": 7800, "speed": 6.0, "dps": 420.0, "cost": 0, "desc": "三阶段首领：重甲召唤 → 甲壳碎裂后起飞轰炸 → 落地狂暴"},
 	"termqueen": {"name": "白蚁女王", "hp": 12000, "speed": 4.0, "dps": 450.0, "cost": 0, "desc": "最终首领：召唤白蚁 → 钻地换行 → 狂暴产卵"},
+	# ---- v2.3 第五批害虫（20 种常规/精英 + 5 全新首领，全部原创） ----
+	"armadillo": {"name": "铠甲潮虫", "hp": 520, "speed": 13.0, "dps": 55.0, "cost": 3, "shield": 420, "desc": "分段重甲减伤，破甲后加速推进"},
+	"charger": {"name": "冲锋角蝉", "hp": 360, "speed": 18.0, "dps": 60.0, "cost": 3, "desc": "入场高速冲刺，撞到第一株植物造成重击"},
+	"flea": {"name": "弹跳跳蚤", "hp": 260, "speed": 22.0, "dps": 40.0, "cost": 2, "desc": "身手敏捷，能连续跳过前方矮植物"},
+	"wasp": {"name": "巡航黄蜂", "hp": 320, "speed": 20.0, "dps": 45.0, "cost": 3, "desc": "低空飞行，定期向植物发射远程毒针"},
+	"tunnelworm": {"name": "钻地蚓", "hp": 440, "speed": 19.0, "dps": 55.0, "cost": 3, "desc": "从地下潜行到防线中段钻出偷袭"},
+	"broodfly": {"name": "育虫蝇", "hp": 380, "speed": 15.0, "dps": 25.0, "cost": 3, "desc": "飞行母虫，定期在身边召唤 2 只小蚜虫"},
+	"drummer": {"name": "战鼓甲", "hp": 540, "speed": 13.0, "dps": 45.0, "cost": 4, "desc": "敲击背鼓，让周围同伴移动与啃咬加速 40%"},
+	"aegisbug": {"name": "盾卫蝽", "hp": 480, "speed": 13.0, "dps": 45.0, "cost": 4, "shield": 300, "desc": "定期为周围同伴套上临时护盾"},
+	"dewthief": {"name": "贪露蜂", "hp": 240, "speed": 30.0, "dps": 25.0, "cost": 2, "desc": "高速飞来吸走场上露珠后加速逃逸"},
+	"mudspitter": {"name": "泥浆蠹", "hp": 460, "speed": 13.0, "dps": 45.0, "cost": 3, "desc": "远程喷吐泥团，让植物攻速大幅下降"},
+	"frostbeetle": {"name": "寒冰甲", "hp": 760, "speed": 14.0, "dps": 65.0, "cost": 4, "desc": "抗冰精英：免疫冰冻与减速效果"},
+	"pyrobug": {"name": "赤焰瓢虫", "hp": 680, "speed": 16.0, "dps": 60.0, "cost": 4, "desc": "抗火精英：减免火焰爆炸伤害，死亡时灼伤近身植物"},
+	"sporesplit": {"name": "分裂孢虫", "hp": 420, "speed": 15.0, "dps": 50.0, "cost": 3, "desc": "被击败时分裂成 2 只高速小毛虫继续前进"},
+	"bombbeetle": {"name": "爆裂甲", "hp": 460, "speed": 18.0, "dps": 75.0, "cost": 4, "desc": "濒死或贴近植物时自爆，重创周围植物"},
+	"shadowmoth": {"name": "影翼蛾", "hp": 300, "speed": 22.0, "dps": 45.0, "cost": 3, "desc": "间歇进入半隐身飞行，靠近植物才显形"},
+	"crystalcrab": {"name": "晶壳蟹", "hp": 620, "speed": 15.0, "dps": 60.0, "cost": 4, "desc": "水陆双栖，晶壳折射减免直线子弹伤害"},
+	"vinecutter": {"name": "剪枝天牛", "hp": 640, "speed": 14.0, "dps": 85.0, "cost": 4, "desc": "锋利大颚，对防御护墙造成双倍啃咬伤害"},
+	"mirrorbug": {"name": "镜背虫", "hp": 520, "speed": 14.0, "dps": 55.0, "cost": 4, "shield": 450, "desc": "晶镜护盾正面吸收高额伤害"},
+	"leechslug": {"name": "吸汁蝓", "hp": 720, "speed": 12.0, "dps": 65.0, "cost": 4, "desc": "每次啃咬植物都会回复自身生命值"},
+	"goliath": {"name": "巨角兜虫", "hp": 1600, "speed": 9.5, "dps": 110.0, "cost": 5, "desc": "重装精英：巨型硬甲，推进极难阻挡"},
+	"boss_mantis": {"name": "翡翠螳螂王", "hp": 10500, "speed": 6.0, "dps": 380.0, "cost": 0, "desc": "星光温室首领：召唤影翼蛾 → 跨行换路镰斩 → 狂暴连斩"},
+	"boss_crab": {"name": "珊瑚巨蟹皇", "hp": 11800, "speed": 5.0, "dps": 400.0, "cost": 0, "desc": "珊瑚溪畔中段首领：召唤水军 → 潮汐巨浪减速 → 双钳重砸"},
+	"boss_moth": {"name": "星光巨蛾后", "hp": 13000, "speed": 5.5, "dps": 360.0, "cost": 0, "desc": "珊瑚溪畔关底首领：空中召唤 → 幻影鳞粉加速 → 极光风暴"},
+	"boss_beetle": {"name": "熔岩独角帝", "hp": 14500, "speed": 5.2, "dps": 460.0, "cost": 0, "desc": "云端露台中段首领：熔岩抗火 → 陨石轰炸 → 狂暴护盾震地"},
+	"boss_centipede": {"name": "百足古虫皇", "hp": 16500, "speed": 4.8, "dps": 500.0, "cost": 0, "desc": "终极首领：古甲召唤 → 掘地换路毒雾 → 终极虫潮震地"},
 }
 
 # v2.0 害虫数值
@@ -259,7 +287,7 @@ const SNOWBALL_CRUSH := 800.0
 const HORNET_H := -60.0
 const LONGHORN_SUMMON := 12.0
 const QUEEN_SUMMON := 10.0
-const BOSSES := ["king", "longhorn", "termqueen"]
+const BOSSES := ["king", "longhorn", "termqueen", "boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede"]
 const AIR_HIGH := ["dragonfly", "hornet", "eggfly", "snowmoth", "balloon"]
 
 # ---------------- 关卡 ----------------
@@ -280,6 +308,9 @@ const CHAPTERS := [
 	{"name": "温室屋顶", "sub": "屋脊挡住了直射，抛射手大显身手", "theme": 7},
 	{"name": "冬雪花园", "sub": "寒潮会冻住植物", "theme": 8},
 	{"name": "虫后深巢", "sub": "直捣害虫军团的老巢", "theme": 9},
+	{"name": "星光温室", "sub": "星辉下的水晶花房，全新夜行与精英害虫登场", "theme": 10},
+	{"name": "珊瑚溪畔", "sub": "双水路贯穿花圃，迎战珊瑚巨蟹皇与星光巨蛾后", "theme": 11},
+	{"name": "云端露台", "sub": "漂浮云海的花园之巅，决战熔岩独角帝与百足古虫皇", "theme": 12},
 ]
 
 const START_PLANTS := ["dew", "burr"]
@@ -447,6 +478,71 @@ const LEVELS := [
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 1, 2], ["stag", 1, 1], ["termite", 1, 1], ["mantis", 2, 1], ["dung", 2, 1], ["slug", 2, 1], ["rhino", 4, 1], ["hornet", 3, 1]], "start": 500, "reward": {"seeds": 5}, "no_sky": true, "slots": 8},
 	{"id": "10-10", "ch": 9, "name": "白蚁女王", "sub": "最终决战：击败白蚁女王，彻底保卫花园！", "waves": 11, "base": 1.6, "growth": 0.8,
 		"pool": [["snail", 0, 2], ["ant", 0, 2], ["beetle", 0, 2], ["termite", 1, 2], ["tiger", 1, 1], ["stag", 2, 1], ["mantis", 2, 1], ["slug", 2, 1], ["hornet", 3, 1], ["rhino", 5, 1]], "start": 350, "reward": {"seeds": 15}, "finale": true, "boss": "termqueen"},
+	# ---- 第十一章：星光温室（ch=10，10 关，解锁 7 株新植物，关底首领：翡翠螳螂王） ----
+	{"id": "11-1", "ch": 10, "name": "星光初现", "sub": "星光温室夜晚清凉，种下夜星伞照亮战场！", "waves": 8, "base": 1.65, "growth": 0.14,
+		"pool": [["snail", 0, 2], ["ant", 0, 2], ["armadillo", 0, 2], ["flea", 1, 2], ["moth", 2, 1]], "start": 250, "reward": {"plant": "glowcap"}},
+	{"id": "11-2", "ch": 10, "name": "铃声回荡", "sub": "冲锋角蝉会高速突袭，用金铃露加速布防。", "waves": 8, "base": 1.72, "growth": 0.14,
+		"pool": [["armadillo", 0, 2], ["charger", 0, 2], ["flea", 1, 2], ["beetle", 1, 2], ["shadowmoth", 2, 1]], "start": 250, "reward": {"plant": "sunbell"}},
+	{"id": "11-3", "ch": 10, "name": "三向齐发", "sub": "影翼蛾与育虫蝇联手骚扰，多线火力最有效。", "waves": 9, "base": 1.78, "growth": 0.15,
+		"pool": [["flea", 0, 2], ["shadowmoth", 0, 2], ["broodfly", 1, 2], ["armadillo", 1, 2], ["spider", 2, 1]], "start": 250, "reward": {"plant": "crossbow"}},
+	{"id": "11-4", "ch": 10, "name": "地下暗袭", "sub": "钻地蚓会潜到后排钻出，注意保护后方！", "waves": 9, "base": 1.82, "growth": 0.15,
+		"pool": [["tunnelworm", 0, 2], ["charger", 0, 2], ["armadillo", 1, 2], ["wasp", 2, 2], ["mole", 3, 1]], "start": 275, "reward": {"plant": "gluepod"}},
+	{"id": "11-5", "ch": 10, "name": "迷雾星房", "sub": "右侧飘起星雾，夜星伞与灯笼果都能照亮视野。", "waves": 9, "base": 1.85, "growth": 0.15, "fog": 5,
+		"pool": [["shadowmoth", 0, 2], ["tunnelworm", 0, 2], ["mudspitter", 1, 2], ["flea", 1, 2], ["wasp", 2, 2]], "start": 275, "reward": {"plant": "healbell"}},
+	{"id": "11-6", "ch": 10, "name": "弹珠乱舞", "sub": "害虫成群涌来，弹珠果的连续弹射能清大片！", "waves": 9, "base": 1.9, "growth": 0.15,
+		"pool": [["broodfly", 0, 2], ["sporesplit", 0, 2], ["flea", 1, 2], ["drummer", 2, 2], ["armadillo", 2, 2]], "start": 275, "reward": {"plant": "ricochet"}},
+	{"id": "11-7", "ch": 10, "name": "星芒追踪", "sub": "贪露蜂飞来偷露珠，星芒草可以全场追踪拦截。", "waves": 10, "base": 1.95, "growth": 0.16,
+		"pool": [["dewthief", 0, 2], ["wasp", 0, 2], ["shadowmoth", 1, 2], ["aegisbug", 2, 2], ["charger", 2, 2]], "start": 300, "reward": {"plant": "starflower"}},
+	{"id": "11-8", "ch": 10, "name": "战鼓雷鸣", "sub": "战鼓甲配盾卫蝽，小心敌群加速推进！", "waves": 10, "base": 2.0, "growth": 0.16,
+		"pool": [["drummer", 0, 2], ["aegisbug", 0, 2], ["armadillo", 1, 2], ["mudspitter", 1, 2], ["vinecutter", 2, 2]], "start": 300, "reward": {"seeds": 10}},
+	{"id": "11-9", "ch": 10, "name": "螳螂前哨", "sub": "翡翠螳螂王的亲卫队已抵达温室入口。", "waves": 10, "base": 2.05, "growth": 0.16,
+		"pool": [["shadowmoth", 0, 2], ["charger", 0, 2], ["drummer", 1, 2], ["wasp", 1, 2], ["tunnelworm", 2, 2], ["mirrorbug", 3, 1]], "start": 325, "reward": {"seeds": 12}},
+	{"id": "11-10", "ch": 10, "name": "翡翠螳螂王", "sub": "星光温室首领战：击败会跨行镰斩的翡翠螳螂王！", "waves": 10, "base": 1.65, "growth": 0.14,
+		"pool": [["shadowmoth", 0, 2], ["armadillo", 0, 2], ["flea", 1, 2], ["wasp", 2, 2], ["drummer", 3, 1]], "start": 350, "reward": {"seeds": 18}, "boss": "boss_mantis"},
+
+	# ---- 第十二章：珊瑚溪畔（ch=11，10 关，双水路，解锁 7 株新植物，中段首领：珊瑚巨蟹皇，关底首领：星光巨蛾后） ----
+	{"id": "12-1", "ch": 11, "name": "清溪初涨", "sub": "第 2、3 行是清澈水道，种下珊瑚棘守住水路！", "waves": 9, "base": 1.85, "growth": 0.15,
+		"pool": [["strider", 0, 2], ["diver", 0, 2], ["crystalcrab", 0, 2], ["armadillo", 1, 2], ["flea", 2, 2]], "start": 275, "reward": {"plant": "coralspike"}},
+	{"id": "12-2", "ch": 11, "name": "聚露生财", "sub": "聚露莲水陆两栖，能为你攒出丰沛露珠。", "waves": 9, "base": 1.9, "growth": 0.15,
+		"pool": [["crystalcrab", 0, 2], ["strider", 0, 2], ["dewthief", 1, 2], ["mudspitter", 1, 2], ["leechslug", 2, 1]], "start": 275, "reward": {"plant": "lotusbank"}},
+	{"id": "12-3", "ch": 11, "name": "破甲竹箭", "sub": "晶壳蟹与镜背虫正面很硬，箭竹笋的穿透箭最克它们。", "waves": 9, "base": 1.95, "growth": 0.15,
+		"pool": [["crystalcrab", 0, 2], ["mirrorbug", 0, 2], ["aegisbug", 1, 2], ["diver", 1, 2], ["vinecutter", 2, 1]], "start": 300, "reward": {"plant": "piercer"}},
+	{"id": "12-4", "ch": 11, "name": "翠盾护岸", "sub": "吸汁蝓和剪枝天牛专啃防线，用护盾苔保护前排。", "waves": 10, "base": 2.0, "growth": 0.16,
+		"pool": [["leechslug", 0, 2], ["vinecutter", 0, 2], ["crystalcrab", 1, 2], ["broodfly", 1, 2], ["wasp", 2, 2]], "start": 300, "reward": {"plant": "shieldmoss"}},
+	{"id": "12-5", "ch": 11, "name": "珊瑚巨蟹皇", "sub": "溪畔中段首领战：迎战掀起潮汐巨浪的珊瑚巨蟹皇！", "waves": 10, "base": 1.65, "growth": 0.14,
+		"pool": [["crystalcrab", 0, 2], ["diver", 0, 2], ["strider", 1, 2], ["aegisbug", 2, 2], ["leechslug", 3, 1]], "start": 350, "reward": {"plant": "voltivy"}, "boss": "boss_crab"},
+	{"id": "12-6", "ch": 11, "name": "电光水网", "sub": "电光蔓的连锁电弧在密集水军间威力惊人。", "waves": 10, "base": 2.05, "growth": 0.16,
+		"pool": [["strider", 0, 2], ["sporesplit", 0, 2], ["broodfly", 1, 2], ["crystalcrab", 1, 2], ["frostbeetle", 2, 2]], "start": 300, "reward": {"plant": "gustreed"}},
+	{"id": "12-7", "ch": 11, "name": "迷香溪风", "sub": "寒冰甲不怕减速，用迷香兰混乱它们或风笛苇吹退！", "waves": 10, "base": 2.1, "growth": 0.16,
+		"pool": [["frostbeetle", 0, 2], ["charger", 0, 2], ["crystalcrab", 1, 2], ["wasp", 1, 2], ["shadowmoth", 2, 2]], "start": 325, "reward": {"plant": "charmorchid"}},
+	{"id": "12-8", "ch": 11, "name": "冰火交锋", "sub": "寒冰甲与赤焰瓢虫联手进攻，搭配多种属性克制。", "waves": 10, "base": 2.15, "growth": 0.16,
+		"pool": [["frostbeetle", 0, 2], ["pyrobug", 0, 2], ["crystalcrab", 1, 2], ["drummer", 2, 2], ["bombbeetle", 2, 1]], "start": 325, "reward": {"seeds": 12}},
+	{"id": "12-9", "ch": 11, "name": "星蛾先遣", "sub": "大批飞行害虫掠过溪面，备好对空与追踪火力！", "waves": 11, "base": 2.18, "growth": 0.16,
+		"pool": [["wasp", 0, 2], ["shadowmoth", 0, 2], ["broodfly", 1, 2], ["dewthief", 1, 2], ["crystalcrab", 2, 2], ["hornet", 3, 2]], "start": 350, "reward": {"seeds": 14}},
+	{"id": "12-10", "ch": 11, "name": "星光巨蛾后", "sub": "珊瑚溪畔首领战：击败能召唤极光风暴的星光巨蛾后！", "waves": 11, "base": 1.7, "growth": 0.14,
+		"pool": [["shadowmoth", 0, 2], ["wasp", 0, 2], ["broodfly", 1, 2], ["crystalcrab", 2, 2], ["aegisbug", 3, 1]], "start": 375, "reward": {"seeds": 20}, "boss": "boss_moth"},
+
+	# ---- 第十三章：云端露台（ch=12，10 关，解锁最后 6 株新植物，中段首领：熔岩独角帝，终极首领：百足古虫皇） ----
+	{"id": "13-1", "ch": 12, "name": "云海初登", "sub": "欢迎来到云端露台！种下铁木桩构筑钢铁防线。", "waves": 10, "base": 2.05, "growth": 0.16,
+		"pool": [["armadillo", 0, 2], ["vinecutter", 0, 2], ["charger", 1, 2], ["pyrobug", 1, 2], ["goliath", 3, 1]], "start": 325, "reward": {"plant": "ironbark"}},
+	{"id": "13-2", "ch": 12, "name": "云端炮火", "sub": "远处的战鼓甲与泥浆蠹很烦人，用南瓜臼超远点名！", "waves": 10, "base": 2.1, "growth": 0.16,
+		"pool": [["drummer", 0, 2], ["mudspitter", 0, 2], ["mirrorbug", 1, 2], ["bombbeetle", 1, 2], ["goliath", 2, 1]], "start": 325, "reward": {"plant": "mortar"}},
+	{"id": "13-3", "ch": 12, "name": "雪铃降霜", "sub": "爆裂甲与赤焰瓢虫步步紧逼，雪铃兰范围冰冻控场。", "waves": 10, "base": 2.15, "growth": 0.16,
+		"pool": [["pyrobug", 0, 2], ["bombbeetle", 0, 2], ["sporesplit", 1, 2], ["wasp", 1, 2], ["leechslug", 2, 2]], "start": 350, "reward": {"plant": "frostbell"}},
+	{"id": "13-4", "ch": 12, "name": "号角齐鸣", "sub": "号角花让周围植物火力全开，迎击重装大军！", "waves": 11, "base": 2.2, "growth": 0.16,
+		"pool": [["goliath", 0, 2], ["armadillo", 0, 2], ["aegisbug", 1, 2], ["drummer", 1, 2], ["tunnelworm", 2, 2]], "start": 350, "reward": {"plant": "warhorn"}},
+	{"id": "13-5", "ch": 12, "name": "熔岩独角帝", "sub": "云端中段首领战：击败抗火重甲、召唤陨石的熔岩独角帝！", "waves": 11, "base": 1.72, "growth": 0.14,
+		"pool": [["pyrobug", 0, 2], ["bombbeetle", 0, 2], ["charger", 1, 2], ["armadillo", 2, 2], ["goliath", 3, 1]], "start": 375, "reward": {"plant": "snaptrap"}, "boss": "boss_beetle"},
+	{"id": "13-6", "ch": 12, "name": "一口吞敌", "sub": "夹子草能一口咬碎冲进防线的重甲精英！", "waves": 11, "base": 2.22, "growth": 0.16,
+		"pool": [["goliath", 0, 2], ["vinecutter", 0, 2], ["leechslug", 1, 2], ["frostbeetle", 1, 2], ["mirrorbug", 2, 2]], "start": 350, "reward": {"plant": "popcorn"}},
+	{"id": "13-7", "ch": 12, "name": "爆粒狂欢", "sub": "露珠充沛但害虫极速冲锋，随时准备爆米花穗救场！", "waves": 11, "base": 2.25, "growth": 0.17, "speed": 1.25, "sky_mul": 1.5,
+		"pool": [["charger", 0, 2], ["flea", 0, 2], ["bombbeetle", 1, 2], ["sporesplit", 1, 2], ["dewthief", 2, 2], ["wasp", 2, 2]], "start": 375, "reward": {"seeds": 15}},
+	{"id": "13-8", "ch": 12, "name": "精英齐聚", "sub": "所有新老精英齐上阵，检验你的全能卡组！", "waves": 11, "base": 2.28, "growth": 0.17,
+		"pool": [["goliath", 0, 2], ["frostbeetle", 0, 2], ["pyrobug", 1, 2], ["mirrorbug", 1, 2], ["drummer", 2, 2], ["aegisbug", 2, 2], ["shadowmoth", 3, 2]], "start": 375, "reward": {"seeds": 18}},
+	{"id": "13-9", "ch": 12, "name": "云巅决战前夜", "sub": "限带 8 种植物，守住通往虫皇王座的最后一道门！", "waves": 12, "base": 2.3, "growth": 0.17, "slots": 8,
+		"pool": [["goliath", 0, 2], ["vinecutter", 0, 2], ["bombbeetle", 1, 2], ["tunnelworm", 1, 2], ["leechslug", 2, 2], ["wasp", 2, 2], ["drummer", 3, 2]], "start": 400, "reward": {"seeds": 20}},
+	{"id": "13-10", "ch": 12, "name": "百足古虫皇", "sub": "终极决战：击败百足古虫皇，守护云端与整个花园！", "waves": 12, "base": 1.75, "growth": 0.15,
+		"pool": [["goliath", 0, 2], ["tunnelworm", 0, 2], ["drummer", 1, 2], ["aegisbug", 1, 2], ["bombbeetle", 2, 2], ["shadowmoth", 2, 2], ["leechslug", 3, 1]], "start": 425, "reward": {"seeds": 30}, "finale": true, "boss": "boss_centipede"},
 ]
 
 # 无尽模式：通关最终关后开启，波数无限、越来越难
@@ -583,6 +679,8 @@ const SKINS := [
 	{"id": "ember", "name": "炭红", "cost": 5, "mode": 2, "set_hue": 0.02, "sat": 1.1, "val": 0.98, "desc": "烧得正旺的炭火红（8-1 通关奖励）"},
 	{"id": "night", "name": "夜紫", "cost": 5, "mode": 0, "shift": 0.62, "sat": 0.9, "val": 0.95, "desc": "神秘的夜空紫（8-9 通关奖励）"},
 	{"id": "frost", "name": "冰晶", "cost": 5, "mode": 0, "shift": 0.0, "sat": 0.25, "val": 1.15, "tint": [0.8, 0.92, 1.05], "desc": "结了一层薄冰（9-4 通关奖励）"},
+	{"id": "starlight", "name": "星辉", "cost": 6, "mode": 0, "shift": 0.56, "sat": 1.1, "val": 1.12, "tint": [0.82, 0.88, 1.15], "desc": "流转着星光温室的微光（花园收获/花种解锁）"},
+	{"id": "coral", "name": "珊瑚", "cost": 6, "mode": 0, "shift": 0.94, "sat": 1.15, "val": 1.05, "tint": [1.08, 0.82, 0.8], "desc": "温暖明亮的珊瑚光泽（花园收获/花种解锁）"},
 ]
 
 static func skin_def(id: String) -> Dictionary:
@@ -594,10 +692,12 @@ static func skin_def(id: String) -> Dictionary:
 # 关卡编辑器
 const EDITOR_PESTS := ["snail", "ant", "aphid", "beetle", "caterpillar", "pillbug", "hopper", "moth", "ladybug", "dragonfly", "spider", "leafbug", "medic", "thief", "mole", "weevil",
 	"strider", "diver", "cutworm", "hornet", "eggfly", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon", "stag",
-	"king", "longhorn", "termqueen"]
+	"armadillo", "charger", "flea", "wasp", "tunnelworm", "broodfly", "drummer", "aegisbug", "dewthief", "mudspitter",
+	"frostbeetle", "pyrobug", "sporesplit", "bombbeetle", "shadowmoth", "crystalcrab", "vinecutter", "mirrorbug", "leechslug", "goliath",
+	"king", "longhorn", "termqueen", "boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede"]
 const EDITOR_MAX_WAVES := 12
 const EDITOR_MAX_PER_WAVE := 30
-const THEME_NAMES := ["清晨菜园", "午后花圃", "黄昏果园", "月夜温室", "大王巢穴", "荷塘水园", "雾夜竹林", "温室屋顶", "冬雪花园", "虫后深巢"]
+const THEME_NAMES := ["清晨菜园", "午后花圃", "黄昏果园", "月夜温室", "大王巢穴", "荷塘水园", "雾夜竹林", "温室屋顶", "冬雪花园", "虫后深巢", "星光温室", "珊瑚溪畔", "云端露台"]
 
 static func empty_custom() -> Dictionary:
 	return {"name": "我的关卡", "ch": 0, "start": 200, "fixed": ["dew", "burr", "shell", "frost", "chili", "mint"],

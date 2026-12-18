@@ -72,6 +72,9 @@ var phase := 1            # 首领阶段
 var phase_t := 0.0
 var bomb_t := 4.0
 var burrow_t := -1.0
+var stun_t := 0.0
+var confuse_t := 0.0
+var charge_left := 0.0
 var thorn_acc := 0.0
 var giant := false
 var eat_ph := 0.0
@@ -127,6 +130,32 @@ func setup(k: String) -> void:
 			summon_t = 6.0
 		"termqueen":
 			summon_t = 5.0
+		"charger":
+			charge_left = 320.0
+		"flea":
+			hops_left = 2
+		"wasp", "broodfly", "dewthief":
+			high = true
+			hop_y = -62.0
+			skill_t = randf_range(2.2, 4.0)
+		"shadowmoth":
+			high = true
+			hop_y = -58.0
+			skill_t = 2.5
+		"tunnelworm":
+			under = true
+		"drummer", "aegisbug", "mudspitter":
+			skill_t = randf_range(2.5, 4.2)
+		"crystalcrab":
+			swim = true
+		"goliath":
+			size_mul = 1.25
+		"boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede":
+			summon_t = 5.5
+			phase_t = 6.0
+			if kind == "boss_moth":
+				high = true
+				hop_y = -54.0
 
 func is_boss() -> bool:
 	return D.BOSSES.has(kind)
@@ -169,10 +198,18 @@ func take_damage(d: float, slow: bool = false, _dtype: String = "seed", kb: floa
 		d *= D.PILL_ARMOR
 	if kind == "longhorn" and phase == 1:
 		d *= 0.6
+	if kind == "armadillo" and shield > 0.0:
+		d *= 0.5
+	if kind == "crystalcrab" and STRAIGHT.has(_dtype):
+		d *= 0.55
+	if (kind == "pyrobug" or kind == "boss_beetle") and (_dtype == "fire" or _dtype == "ember" or _dtype == "sun"):
+		d *= 0.45
+	if kind == "boss_crab" and phase == 1:
+		d *= 0.7
 	hp -= d
 	flash = 0.14
 	sq = 1.25
-	if slow and not is_boss():
+	if slow and kind != "frostbeetle" and not is_boss():
 		slow_t = D.SLOW_TIME
 	elif slow:
 		slow_t = D.SLOW_TIME * 0.5
@@ -357,8 +394,25 @@ func _process(delta: float) -> void:
 		_king(delta)
 		if stomp_anim >= 0.0:
 			return
+	if stun_t > 0.0:
+		stun_t -= delta
+		return
+	if confuse_t > 0.0:
+		confuse_t -= delta
+		position.x += speed * 0.4 * delta
+		return
+	if kind == "charger" and charge_left > 0.0 and not eating:
+		var step_c := speed * 2.2 * delta
+		position.x -= step_c
+		charge_left -= step_c
+	if kind == "armadillo" and shield <= 0.0 and speed < 22.0:
+		speed = 22.0
+	if kind in ["wasp", "broodfly", "dewthief", "drummer", "aegisbug", "mudspitter", "shadowmoth"]:
+		_v3_pest_skill(delta)
 	if kind == "longhorn" or kind == "termqueen":
 		_boss2(delta)
+	if kind in ["boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede"]:
+		_boss3(delta)
 		if stomp_anim >= 0.0 or burrow_t >= 0.0:
 			return
 	if kind == "spider":
@@ -653,6 +707,19 @@ func set_phase(n: int) -> void:
 			elif n == 3:
 				speed = 7.0
 				dps *= 1.3
+		"boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede":
+			phase_t = 1.5
+			if n == 2:
+				speed *= 1.15
+				if kind == "boss_moth":
+					high = false
+					hop_y = 0.0
+			elif n == 3:
+				speed *= 1.25
+				dps *= 1.25
+				if kind == "boss_beetle" or kind == "boss_centipede":
+					max_shield = 1200.0
+					shield = 1200.0
 
 func _longhorn_air(delta: float) -> void:
 	hop_y = -60.0 + sin(t * 2.0) * 8.0
@@ -691,7 +758,57 @@ func spr_key() -> String:
 		return "mole_mound"
 	return kind
 
-const BOSS_DRAW := {"king": 0.74, "longhorn": 1.0, "termqueen": 0.88}
+func _v3_pest_skill(delta: float) -> void:
+	skill_t -= delta
+	if skill_t > 0.0:
+		return
+	match kind:
+		"wasp":
+			skill_t = 3.8
+			game.v3_enemy_skill(self, "wasp")
+		"broodfly":
+			skill_t = 6.5
+			game.v3_enemy_skill(self, "broodfly")
+		"dewthief":
+			skill_t = 1.2
+			game.v3_enemy_skill(self, "dewthief")
+		"drummer":
+			skill_t = 2.5
+			game.v3_enemy_skill(self, "drummer")
+		"aegisbug":
+			skill_t = 4.5
+			game.v3_enemy_skill(self, "aegisbug")
+		"mudspitter":
+			skill_t = 4.8
+			game.v3_enemy_skill(self, "mudspitter")
+		"shadowmoth":
+			skill_t = 3.0
+			cloaked = not cloaked
+
+func _boss3(delta: float) -> void:
+	summon_t -= delta
+	if summon_t <= 0.0:
+		summon_t = 8.5 if phase < 3 else 5.5
+		game.boss_summon(self)
+	phase_t -= delta
+	if phase_t <= 0.0:
+		phase_t = 7.0 if phase < 3 else 4.5
+		game.boss3_skill(self)
+	if stomp_anim >= 0.0:
+		stomp_anim += delta
+		var k := clampf(stomp_anim / 0.55, 0.0, 1.0)
+		hop_y = (-54.0 if high else 0.0) - sin(k * PI) * 24.0
+		if k >= 1.0:
+			stomp_anim = -1.0
+			hop_y = -54.0 if high else 0.0
+			game.boss_stomp(self)
+		return
+	stomp_t -= delta
+	if stomp_t <= 0.0:
+		stomp_t = 7.5 if phase < 3 else 4.8
+		stomp_anim = 0.0
+
+const BOSS_DRAW := {"king": 0.74, "longhorn": 1.0, "termqueen": 0.88, "boss_mantis": 0.96, "boss_crab": 0.96, "boss_moth": 0.96, "boss_beetle": 1.0, "boss_centipede": 1.0}
 
 func draw_mul() -> float:
 	if BOSS_DRAW.has(kind):

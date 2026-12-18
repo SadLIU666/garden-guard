@@ -30,7 +30,8 @@ const DEW_POS := Vector2(60, 46)
 
 # 角色精灵按关卡光线微调色调（背景已经是 3D 渲染的光照）
 const ENT_TINT := [Color(1, 1, 1), Color(1.0, 0.97, 0.9), Color(1.0, 0.86, 0.74), Color(0.74, 0.84, 1.0), Color(0.96, 0.82, 0.84),
-	Color(0.97, 1.0, 1.0), Color(0.78, 0.86, 0.98), Color(1.0, 0.97, 0.92), Color(0.93, 0.97, 1.05), Color(0.92, 0.8, 0.86)]
+	Color(0.97, 1.0, 1.0), Color(0.78, 0.86, 0.98), Color(1.0, 0.97, 0.92), Color(0.93, 0.97, 1.05), Color(0.92, 0.8, 0.86),
+	Color(0.84, 0.9, 1.04), Color(0.98, 1.0, 0.98), Color(1.02, 0.99, 0.94)]
 
 const THEMES := [
 	{"a": Color(0.42, 0.72, 0.3), "b": Color(0.36, 0.64, 0.26), "bg": Color(0.55, 0.78, 0.45), "tint": Color(1, 1, 1, 0)},
@@ -572,9 +573,20 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 		_show_banner("%s驾到！" % D.ENEMIES[kind]["name"], Color(1, 0.8, 0.2), 2.0, "首领战" if not level.get("mini", false) else "")
 		add_shake(0.55, 10.0)
 		_boss_intro_slowmo()
+		if kind in ["boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede"]:
+			G.play_music("boss2")
 
 const SPAWN_SND := {"strider": "strider", "diver": "diver", "hornet": "hornet", "rhino": "rhino", "tiger": "tiger", "balloon": "flutter", "longhorn": "longhorn", "termqueen": "queen", "dung": "dung", "slug": "slug"}
-const BOSS_MINIONS := {"king": ["ant"], "longhorn": ["beetle", "ant", "ant", "snail"], "termqueen": ["termite", "termite", "ant", "maggot"]}
+const BOSS_MINIONS := {
+	"king": ["ant"],
+	"longhorn": ["beetle", "ant", "ant", "snail"],
+	"termqueen": ["termite", "termite", "ant", "maggot"],
+	"boss_mantis": ["shadowmoth", "flea", "armadillo"],
+	"boss_crab": ["crystalcrab", "diver", "strider"],
+	"boss_moth": ["wasp", "shadowmoth", "broodfly"],
+	"boss_beetle": ["pyrobug", "bombbeetle", "charger"],
+	"boss_centipede": ["tunnelworm", "drummer", "aegisbug", "armadillo"],
+}
 func boss_summon(b) -> void:
 	G.play("boss_summon", 1.0)
 	var pool: Array = BOSS_MINIONS.get(b.kind, ["ant"])
@@ -603,6 +615,14 @@ var freeze_flash := 0.0
 var wind_t := 0.0
 var card_flash := {}
 var hover_card := -1
+# v2.3 战后统计
+var stat_dmg := {}
+var stat_kills := {}
+var stat_total_kills := 0
+var stat_dew_got := 0
+var stat_dew_spent := 0
+var stat_planted := 0
+var inspect_cell := Vector2i(-1, -1)
 
 func is_water(r: int) -> bool:
 	return water_rows.has(r)
@@ -686,7 +706,7 @@ func _update_auras() -> void:
 						var cc := c + dc
 						if rr < 0 or rr >= ROWS or cc < 0 or cc >= COLS:
 							continue
-						if p.kind == "lantern":
+						if p.kind in ["lantern", "glowcap"]:
 							lit_cells[Vector2i(cc, rr)] = true
 							continue
 						var q = grid[rr][cc]
@@ -952,7 +972,29 @@ func lob2_land(b) -> void:
 					continue
 				if absf(c.position.x - cx) < CW * D.CORONA_R:
 					var k3: bool = c.take_damage(D.CORONA_DMG, false, "sun", 10.0)
+					record_dmg(b.src_plant, D.CORONA_DMG, k3)
 					hit_fx("fire", c.hit_point(), D.CORONA_DMG, k3)
+		"mortar":
+			spawn_fx("boom", Vector2(cx, b.position.y), Color(1.0, 0.55, 0.18))
+			G.play("pome_burst", 0.05)
+			for c in enemies.duplicate():
+				if c.dead or absi(c.row - b.row) > 1 or c.under or c.submerged:
+					continue
+				if absf(c.position.x - cx) < CW * 1.3:
+					var dm := b.dmg if c == e else 50.0
+					var km: bool = c.take_damage(dm, false, "cone", 10.0)
+					record_dmg(b.src_plant, dm, km)
+					hit_fx("pome", c.hit_point(), dm, km)
+		"frostbell":
+			spawn_fx("boom", Vector2(cx, b.position.y), Color(0.65, 0.92, 1.0))
+			G.play("shoot_ice", 0.05)
+			for c in enemies.duplicate():
+				if c.dead or absi(c.row - b.row) > 1 or c.under or c.submerged:
+					continue
+				if absf(c.position.x - cx) < CW * 1.35:
+					var kf: bool = c.take_damage(b.dmg, true, "ice", 4.0)
+					record_dmg(b.src_plant, b.dmg, kf)
+					hit_fx("ice", c.hit_point(), b.dmg, kf)
 
 func cricket_chirp(e) -> void:
 	for o in enemies:
@@ -1044,6 +1086,19 @@ func boss_hp_check(e) -> void:
 			_show_banner("白蚁女王狂暴了！", Color(1, 0.4, 0.3), 1.6, "她开始不停地产卵")
 			G.play("boss_phase")
 			add_shake(0.5, 10.0)
+			G.play("boss_stomp")
+	elif e.kind in ["boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede"]:
+		var nm := str(D.ENEMIES[e.kind]["name"])
+		if e.phase == 1 and r < 0.65:
+			e.set_phase(2)
+			_show_banner("%s进入二阶段！" % nm, Color(1, 0.78, 0.25), 1.8, "小心它的阶段技能！")
+			G.play("boss_phase")
+			add_shake(0.45, 9.0)
+		elif e.phase == 2 and r < 0.30:
+			e.set_phase(3)
+			_show_banner("%s狂暴了！" % nm, Color(1, 0.35, 0.28), 1.8, "全力集火击败它！")
+			G.play("boss_phase")
+			add_shake(0.55, 11.0)
 			G.play("boss_stomp")
 
 func longhorn_bomb(e) -> void:
@@ -1451,6 +1506,9 @@ func shoot(p, kind: String, dmg_override: float = -1.0) -> void:
 	b.kind = kind
 	b.game = self
 	b.row = p.row
+	b.src_plant = p.kind
+	if kind == "ricochet":
+		b.bounces = 3
 	b.dmg = D.SEED_DMG if kind == "seed" else (D.ICE_DMG if kind == "ice" else D.BUBBLE_DMG)
 	if dmg_override >= 0.0:
 		b.dmg = dmg_override
@@ -1488,6 +1546,13 @@ func lob(p, tgt, kind: String = "puff") -> void:
 	elif kind == "sun":
 		b.dmg = D.CORONA_DMG
 		b.flight = 1.3
+	elif kind == "mortar":
+		b.dmg = 95.0
+		b.flight = 1.25
+	elif kind == "frostbell":
+		b.dmg = 42.0
+		b.flight = 1.05
+	b.src_plant = p.kind
 	b.start = p.muzzle()
 	b.position = b.start
 	b.target = tgt
@@ -1917,19 +1982,38 @@ func spawn_dew(pos: Vector2, value: int, from_sky: bool) -> void:
 
 func add_dew(v: int) -> void:
 	dew += v
+	stat_dew_got += v
 	dew_bump = 1.0
 	if not demo and not autoplay:
 		G.stat_add("dew", v)
 
 # ---------------- 输入 ----------------
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		toggle_pause()
-		return
-	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_F or event.physical_keycode == KEY_F):
-		if state == "play" or state == "intro":
-			_cycle_speed()
-		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE or event.keycode == KEY_SPACE:
+			toggle_pause()
+			return
+		if event.keycode in [KEY_F, KEY_TAB, KEY_X] or event.physical_keycode in [KEY_F, KEY_TAB, KEY_X]:
+			if state == "play" or state == "intro":
+				_cycle_speed()
+			return
+		if state == "play":
+			if event.keycode == KEY_Q or event.physical_keycode == KEY_Q:
+				selected = "" if selected == "shovel" else "shovel"
+				sel_idx = -1
+				G.play("click", 0.05)
+				return
+			var num_keys := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
+			var ki := num_keys.find(event.keycode)
+			if ki >= 0 and ki < cards.size():
+				var cid: String = str(cards[ki])
+				if float(cds.get(cid, 0.0)) <= 0.0 and dew >= int(D.PLANTS[cid]["cost"]):
+					selected = "" if (selected == cid and sel_idx == ki) else cid
+					sel_idx = -1 if selected == "" else ki
+					G.play("card", 0.05)
+				else:
+					G.play("deny", 0.08)
+				return
 	if event is InputEventMouseMotion:
 		hover = cell_at(get_global_mouse_position() - position)
 		return
@@ -2046,6 +2130,8 @@ func _click_cell(cell: Vector2i) -> void:
 			else:
 				var cost := int(D.PLANTS[selected]["cost"])
 				dew -= cost
+	stat_dew_spent += cost
+	stat_planted += 1
 				cd[selected] = float(D.PLANTS[selected]["cd"])
 				place_plant(selected, cell.y, cell.x)
 			G.play("plant_water" if is_water(cell.y) else "plant")
@@ -2907,6 +2993,283 @@ func _setup_demo_v2(mode: String) -> void:
 	cards = ["hyacinth", "honey", "netfern", "pome", "prism", "ember", "corona", "snare", "marigold", "pear"] if mode == "v2a" else ["moss", "lantern", "puffball", "burrking", "armor", "crystal", "fan", "nettle", "snare", "netfern"]
 	_setup_cards()
 
+
+# ======================= v2.3 新植物、新害虫、新首领与战后统计 =======================
+func record_dmg(pid: String, dmg: float, killed: bool) -> void:
+	if pid != "":
+		stat_dmg[pid] = float(stat_dmg.get(pid, 0.0)) + dmg
+		if killed:
+			stat_kills[pid] = int(stat_kills.get(pid, 0)) + 1
+	if killed:
+		stat_total_kills += 1
+
+func crossbow_has_target(p) -> bool:
+	for dr in [-1, 0, 1]:
+		var rr: int = p.row + dr
+		if rr >= 0 and rr < ROWS and enemy_ahead(rr, p.position.x):
+			return true
+	return false
+
+func crossbow_fire(p) -> void:
+	for dr in [-1, 0, 1]:
+		var rr: int = p.row + dr
+		if rr >= 0 and rr < ROWS and active_rows.has(rr):
+			var b = ProjS.new()
+			b.kind = "seed"
+			b.game = self
+			b.row = rr
+			b.src_plant = p.kind
+			b.dmg = 22.0
+			b.origin_x = p.position.x
+			b.position = p.muzzle()
+			b.aim_y = LAWN_Y + CH * (float(rr) + 0.5) - 10.0
+			b.z_index = rr * 10 + 6
+			world.add_child(b)
+	G.play("shoot_seed", 0.06)
+
+func farthest_enemy(r: int, x: float):
+	var best = null
+	var bx := x
+	for e in enemies:
+		if not e.dead and not e.under and not e.submerged and e.position.x > bx and absf(e.row - r) <= 2:
+			bx = e.position.x
+			best = e
+	return best
+
+func shoot_star(p) -> void:
+	var b = ProjS.new()
+	b.kind = "star"
+	b.game = self
+	b.row = p.row
+	b.src_plant = p.kind
+	b.dmg = 42.0
+	b.position = p.muzzle()
+	b.target = bee_target(p.position)
+	b.vel = Vector2(220, -100)
+	b.z_index = 65
+	world.add_child(b)
+	G.play("bees", 0.06, 1.2)
+
+func volt_chain(p, first) -> void:
+	var hit := [first]
+	var cur = first
+	var dmgs := [36.0, 28.0, 22.0, 18.0]
+	for i in dmgs.size():
+		if cur == null or cur.dead:
+			break
+		var k: bool = cur.take_damage(dmgs[i], false, "elec")
+		if not cur.dead and not cur.is_boss():
+			cur.stun_t = maxf(cur.stun_t, 0.35)
+		record_dmg(p.kind, dmgs[i], k)
+		hit_fx("elec", cur.hit_point(), dmgs[i], k)
+		var nxt = null
+		var bd := 220.0
+		for e in enemies:
+			if not e.dead and not hit.has(e) and e.position.distance_to(cur.position) < bd:
+				bd = e.position.distance_to(cur.position)
+				nxt = e
+		if nxt != null:
+			hit.append(nxt)
+		cur = nxt
+	G.play("zap", 0.08)
+
+func ricochet_next(pos: Vector2, exclude: Array):
+	var best = null
+	var bd := 200.0
+	for e in enemies:
+		if not e.dead and not e.under and not exclude.has(e):
+			var d := pos.distance_to(e.position)
+			if d < bd:
+				bd = d
+				best = e
+	return best
+
+func gust_check(p) -> bool:
+	for e in enemies:
+		if not e.dead and e.row == p.row and e.position.x > p.position.x - 10.0 and e.position.x < p.position.x + CW * 3.2:
+			return true
+	return false
+
+func gust_blast(p) -> void:
+	G.play("fan_gust", 0.08)
+	spawn_fx("dust", p.position + Vector2(60, 0), Color(0.8, 0.96, 1.0))
+	for e in enemies.duplicate():
+		if e.dead or e.row != p.row or e.position.x < p.position.x - 10.0 or e.position.x > p.position.x + CW * 3.2:
+			continue
+		var dmg := 45.0 if e.is_air() else 18.0
+		var k: bool = e.take_damage(dmg, false, "wind", 75.0)
+		record_dmg(p.kind, dmg, k)
+
+func charm_mist(p) -> void:
+	G.play("puff_cloud", 0.08)
+	spawn_fx("sparkle", p.position + Vector2(80, -10), Color(0.96, 0.55, 0.96))
+	for e in enemies.duplicate():
+		if e.dead or e.row != p.row or e.position.x < p.position.x or e.position.x > p.position.x + CW * 3.8:
+			continue
+		if not e.is_boss():
+			e.confuse_t = maxf(e.confuse_t, 2.2)
+		var k: bool = e.take_damage(24.0, false, "spore")
+		record_dmg(p.kind, 24.0, k)
+
+func shieldmoss_cast(p) -> void:
+	G.play("armor_on", 0.1)
+	for dc in [-1, 0, 1]:
+		var cc: int = p.col + dc
+		if cc >= 0 and cc < COLS and grid[p.row][cc] != null:
+			var tp = grid[p.row][cc]
+			tp.armor_max = maxf(tp.armor_max, 220.0)
+			tp.armor_hp = maxf(tp.armor_hp, 220.0)
+			spawn_fx("sparkle", tp.body_pos(), Color(0.45, 0.98, 0.72))
+
+func healbell_pulse(p) -> bool:
+	var any := false
+	for dr in [-1, 0, 1]:
+		for dc in [-1, 0, 1]:
+			var rr: int = p.row + dr
+			var cc: int = p.col + dc
+			if rr >= 0 and rr < ROWS and cc >= 0 and cc < COLS and grid[rr][cc] != null:
+				var tp = grid[rr][cc]
+				if tp.hp < tp.max_hp or tp.iced > 0.0 or tp.webbed > 0.0 or tp.mud_t > 0.0:
+					tp.hp = minf(tp.max_hp, tp.hp + 120.0)
+					tp.iced = 0.0
+					tp.webbed = 0.0
+					tp.mud_t = 0.0
+					spawn_fx("sparkle", tp.body_pos(), Color(0.55, 1.0, 0.65))
+					any = true
+	if any:
+		G.play("heal", 0.1)
+	return any
+
+func snaptrap_bite(p) -> bool:
+	for e in enemies.duplicate():
+		if not e.dead and e.row == p.row and e.ground_ok() and e.position.x >= p.position.x - 10.0 and e.position.x <= p.position.x + CW * 1.35:
+			var dmg := 1200.0 if not e.is_boss() else 450.0
+			var k: bool = e.take_damage(dmg, false, "bite")
+			record_dmg(p.kind, dmg, k)
+			hit_fx("cone", e.hit_point(), dmg, k)
+			G.play("chomp", 0.05)
+			return true
+	return false
+
+func popcorn_burst(p) -> void:
+	G.play("boom")
+	add_shake(0.35, 7.0)
+	spawn_fx("boom", p.position, Color(1.0, 0.72, 0.2))
+	for e in enemies.duplicate():
+		if e.dead or absi(e.row - p.row) > 1 or absf(e.position.x - p.position.x) > CW * 1.7:
+			continue
+		var dmg := 1100.0
+		var k: bool = e.take_damage(dmg, false, "fire", 15.0)
+		record_dmg(p.kind, dmg, k)
+	remove_plant(p, false)
+
+func v3_enemy_skill(e, sk: String) -> void:
+	match sk:
+		"wasp":
+			for c in range(COLS - 1, -1, -1):
+				var tp = grid[e.row][c]
+				if tp != null and tp.position.x < e.position.x and e.position.x - tp.position.x < CW * 4.5:
+					tp.take_damage(35.0)
+					spawn_fx("sparkle", tp.body_pos(), Color(1.0, 0.85, 0.2))
+					break
+		"broodfly":
+			for i in 2:
+				_spawn_one("aphid", e.row, clampf(e.position.x + randf_range(-20, 20), LAWN_X + 60.0, LAWN_X + CW * COLS))
+		"dewthief":
+			for d in dews:
+				if is_instance_valid(d) and not d.collected and d.position.distance_to(e.position) < 160.0:
+					d.collected = true
+					d.queue_free()
+					e.speed *= 1.3
+					G.play("steal", 0.1)
+					break
+		"drummer":
+			for o in enemies:
+				if not o.dead and o.position.distance_to(e.position) < CW * 1.8:
+					o.haste_t = maxf(o.haste_t, 3.0)
+		"aegisbug":
+			for o in enemies:
+				if not o.dead and o != e and o.position.distance_to(e.position) < CW * 1.8 and o.shield < 150.0:
+					o.max_shield = maxf(o.max_shield, 150.0)
+					o.shield = 150.0
+					spawn_fx("sparkle", o.hit_point(), Color(0.45, 0.9, 1.0))
+					break
+		"mudspitter":
+			for c in range(COLS - 1, -1, -1):
+				var tp = grid[e.row][c]
+				if tp != null and tp.position.x < e.position.x and e.position.x - tp.position.x < CW * 4.5:
+					tp.mud_t = maxf(tp.mud_t, 4.0)
+					spawn_fx("dust", tp.body_pos(), Color(0.45, 0.32, 0.2))
+					break
+
+func boss3_skill(b) -> void:
+	match b.kind:
+		"boss_mantis":
+			# 跨行换路 + 镰风斩
+			var nr: int = active_rows[rng.randi_range(0, active_rows.size() - 1)]
+			b.row = nr
+			b.position.y = LAWN_Y + CH * (float(nr) + 0.5)
+			b.z_index = nr * 10 + 5
+			for c in COLS:
+				if grid[nr][c] != null:
+					grid[nr][c].take_damage(75.0)
+			add_shake(0.3, 6.0)
+			G.play("lash", 0.1)
+		"boss_crab":
+			# 潮汐巨浪减速整行植物
+			for c in COLS:
+				if grid[b.row][c] != null:
+					grid[b.row][c].mud_t = maxf(grid[b.row][c].mud_t, 4.0)
+					grid[b.row][c].take_damage(60.0)
+			spawn_fx("splash", b.position, Color(0.4, 0.85, 1.0))
+			G.play("hit_water", 0.1)
+		"boss_moth":
+			# 幻影鳞粉加速全场害虫 + 光羽伤害随机植物
+			for o in enemies:
+				if not o.dead:
+					o.haste_t = maxf(o.haste_t, 3.5)
+			longhorn_bomb(b)
+		"boss_beetle":
+			# 熔岩陨石轰炸 2 株植物
+			longhorn_bomb(b)
+			longhorn_bomb(b)
+		"boss_centipede":
+			# 掘地换路 + 毒雾伤害前方植物
+			var nr2: int = active_rows[rng.randi_range(0, active_rows.size() - 1)]
+			b.row = nr2
+			b.position.y = LAWN_Y + CH * (float(nr2) + 0.5)
+			b.z_index = nr2 * 10 + 5
+			for c in COLS:
+				if grid[nr2][c] != null:
+					grid[nr2][c].mud_t = maxf(grid[nr2][c].mud_t, 4.5)
+					grid[nr2][c].take_damage(90.0)
+			add_shake(0.35, 8.0)
+			G.play("boss_stomp", 0.1)
+
+func _build_stats_box() -> Control:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UI.wood("wood_card"))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	panel.add_child(vb)
+	var hdr := UI.label("战后统计", 20, Color(0.35, 0.22, 0.08), true)
+	vb.add_child(hdr)
+	var line1 := UI.label("击杀 %d 只  ·  种植 %d 株  ·  露珠 +%d / -%d" % [stat_total_kills, stat_planted, stat_dew_got, stat_dew_spent], 16, Color(0.45, 0.3, 0.14), true)
+	vb.add_child(line1)
+	var arr: Array = []
+	for pid in stat_dmg.keys():
+		arr.append([pid, float(stat_dmg[pid]), int(stat_kills.get(pid, 0))])
+	arr.sort_custom(func(a, b): return a[1] > b[1])
+	if not arr.is_empty():
+		var parts: Array = []
+		for i in mini(3, arr.size()):
+			var pid: String = str(arr[i][0])
+			var nm: String = str(D.PLANTS[pid]["name"]) if D.PLANTS.has(pid) else pid
+			parts.append("%d.%s %d伤" % [i + 1, nm, int(round(arr[i][1]))])
+		var line2 := UI.label("输出榜：" + "  |  ".join(parts), 15, Color(0.55, 0.32, 0.1))
+		vb.add_child(line2)
+	return panel
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	# 调试作弊键（仅在 --debug 启动参数下可用）：F1-F5 生成新害虫，F6 加露珠
 	if not G.has_arg("--debug") or not (event is InputEventKey) or not event.pressed:
@@ -2974,8 +3337,52 @@ func _draw() -> void:
 			for j in 2:
 				var ax := xr - 20.0 - float(j) * 22.0 - fmod(fog_t * 60.0, 22.0)
 				draw_polyline(PackedVector2Array([Vector2(ax + 10, cy - 12), Vector2(ax - 4, cy), Vector2(ax + 10, cy + 12)]), Color(1, 0.35, 0.25, 0.9 * wa), 4.0)
-	# 悬停高亮（能种：黄色；不能种：红色）
+	# v2.3 悬停查看已种植物属性浮层
+	if selected == "" and hover.x >= 0 and hover.y >= 0 and hover.y < ROWS and hover.x < COLS and state == "play":
+		var hp_p = grid[hover.y][hover.x]
+		if hp_p != null:
+			var bx := LAWN_X + CW * (float(hover.x) + 0.5)
+			var by := LAWN_Y + CH * float(hover.y) - 56.0
+			var tip_r := Rect2(clampf(bx - 88.0, 12.0, 1090.0), maxf(136.0, by), 176.0, 52.0)
+			draw_rect(tip_r, Color(0.18, 0.13, 0.07, 0.88))
+			draw_rect(tip_r, Color(0.95, 0.82, 0.45, 0.9), false, 2.0)
+			var pnm := str(D.PLANTS[hp_p.kind]["name"])
+			draw_string(G.font_bold, tip_r.position + Vector2(8, 20), pnm, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, Color(1, 0.95, 0.72))
+			var hpt := "HP %d/%d" % [int(ceil(hp_p.hp)), int(ceil(hp_p.max_hp))]
+			if hp_p.armor_hp > 0.0:
+				hpt += " 盾%d" % int(ceil(hp_p.armor_hp))
+			draw_string(G.font, tip_r.position + Vector2(8, 40), hpt, HORIZONTAL_ALIGNMENT_LEFT, 160, 14, Color(0.82, 0.98, 0.82))
+	# 悬停高亮 + v2.3 种植范围预览（柔和半透明高亮射程/作用格）
 	if selected != "" and hover.x >= 0 and state == "play":
+		if selected != "shovel":
+			var rng_col := Color(0.45, 0.92, 1.0, 0.18)
+			if selected in ["chili", "mint", "aloe", "popcorn", "warhorn", "healbell", "sunbell", "frostbell", "pome"]:
+				for dr in [-1, 0, 1]:
+					for dc in [-1, 0, 1]:
+						var rr: int = hover.y + dr
+						var cc: int = hover.x + dc
+						if rr >= 0 and rr < ROWS and cc >= 0 and cc < COLS:
+							draw_rect(Rect2(LAWN_X + CW * float(cc) + 4, LAWN_Y + CH * float(rr) + 4, CW - 8, CH - 8), Color(1.0, 0.78, 0.35, 0.22))
+			elif selected in ["vine", "thump", "gustreed", "snaptrap", "puffball", "charmorchid"]:
+				var span := 1 if selected == "snaptrap" else (2 if selected in ["vine", "thump"] else 3)
+				for dc in range(0, span + 1):
+					var cc: int = hover.x + dc
+					if cc < COLS:
+						draw_rect(Rect2(LAWN_X + CW * float(cc) + 4, LAWN_Y + CH * float(hover.y) + 4, CW - 8, CH - 8), Color(0.5, 1.0, 0.65, 0.22))
+			elif selected == "crossbow":
+				for dr in [-1, 0, 1]:
+					var rr: int = hover.y + dr
+					if rr >= 0 and rr < ROWS:
+						draw_rect(Rect2(LAWN_X + CW * float(hover.x) + 4, LAWN_Y + CH * float(rr) + 4, CW * float(COLS - hover.x) - 8, CH - 8), rng_col)
+			elif selected == "shieldmoss":
+				for dc in [-1, 0, 1]:
+					var cc: int = hover.x + dc
+					if cc >= 0 and cc < COLS:
+						draw_rect(Rect2(LAWN_X + CW * float(cc) + 4, LAWN_Y + CH * float(hover.y) + 4, CW - 8, CH - 8), Color(0.45, 1.0, 0.72, 0.25))
+			elif selected in ["starflower", "hive", "crystal", "fan"]:
+				draw_rect(Rect2(LAWN_X + 4, LAWN_Y + 4, CW * COLS - 8, CH * ROWS - 8), Color(0.85, 0.9, 1.0, 0.1))
+			elif not selected in ["dew", "twin", "honey", "moss", "lotusbank", "shell", "bamboo", "ironbark", "pear", "armor", "berry", "nettle", "caltrop"]:
+				draw_rect(Rect2(LAWN_X + CW * float(hover.x) + 4, LAWN_Y + CH * float(hover.y) + 4, CW * float(COLS - hover.x) - 8, CH - 8), rng_col)
 		draw_rect(Rect2(LAWN_X + 4, LAWN_Y + CH * float(hover.y) + 3, CW * COLS - 8, CH - 6), Color(1, 1, 1, 0.1))
 		var hr := Rect2(LAWN_X + CW * float(hover.x) + 6, LAWN_Y + CH * float(hover.y) + 5, CW - 12, CH - 10)
 		var ok_cell: bool = (selected == "shovel" and grid[hover.y][hover.x] != null) or (selected != "shovel" and can_place(selected, hover.y, hover.x) == "")
