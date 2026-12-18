@@ -140,10 +140,10 @@ func _ready() -> void:
 			G.play("deny", 0.1))
 	rv.add_child(last_b)
 	var pr_row := HBoxContainer.new()
-	pr_row.add_theme_constant_override("separation", 6)
+	pr_row.add_theme_constant_override("separation", 4)
 	for pi in 3:
 		var idx := pi
-		var lb := UI.button("预设%d" % (pi + 1), Vector2(64, 34), 15)
+		var lb := UI.button("预设%d" % (pi + 1), Vector2(54, 34), 14)
 		lb.pressed.connect(func():
 			var arr2 := []
 			for pid in G.deck_presets[idx]:
@@ -156,7 +156,7 @@ func _ready() -> void:
 			else:
 				G.play("deny", 0.1))
 		pr_row.add_child(lb)
-		var sb2 := UI.button("存", Vector2(36, 34), 14)
+		var sb2 := UI.button("存", Vector2(32, 34), 14)
 		sb2.pressed.connect(func():
 			if not game.cards.is_empty():
 				G.deck_presets[idx] = game.cards.duplicate()

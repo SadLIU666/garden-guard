@@ -151,6 +151,7 @@ func _ensure_fps_hud() -> void:
 	fps_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fps_box.add_child(fps_hud)
 	fps_layer.add_child(fps_box)
+	fps_box.visible = G.show_fps
 	_pos_fps_hud()
 
 func _pos_fps_hud() -> void:
