@@ -139,14 +139,13 @@ func _ready() -> void:
 		else:
 			G.play("deny", 0.1))
 	rv.add_child(last_b)
-	var pr_row := HBoxContainer.new()
-	pr_row.custom_minimum_size = Vector2(320, 34)
-	pr_row.add_theme_constant_override("separation", 4)
+	var pr_load := HBoxContainer.new()
+	pr_load.add_theme_constant_override("separation", 6)
+	var pr_save := HBoxContainer.new()
+	pr_save.add_theme_constant_override("separation", 6)
 	for pi in 3:
 		var idx := pi
-		var lb := UI.button("预设%d" % (pi + 1), Vector2(0, 34), 14)
-		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lb.size_flags_stretch_ratio = 1.6
+		var lb := UI.button("预设%d" % (pi + 1), Vector2(102, 32), 16)
 		lb.pressed.connect(func():
 			var arr2 := []
 			for pid in G.deck_presets[idx]:
@@ -158,18 +157,17 @@ func _ready() -> void:
 				_changed()
 			else:
 				G.play("deny", 0.1))
-		pr_row.add_child(lb)
-		var sb2 := UI.button("存", Vector2(0, 34), 14)
-		sb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sb2.size_flags_stretch_ratio = 1.0
+		pr_load.add_child(lb)
+		var sb2 := UI.button("存预设%d" % (pi + 1), Vector2(102, 30), 14)
 		sb2.pressed.connect(func():
 			if not game.cards.is_empty():
 				G.deck_presets[idx] = game.cards.duplicate()
 				G.save_game()
 				G.play("unlock", 0.1)
 				info_name.text = "已保存到预设 %d" % (idx + 1))
-		pr_row.add_child(sb2)
-	rv.add_child(pr_row)
+		pr_save.add_child(sb2)
+	rv.add_child(pr_load)
+	rv.add_child(pr_save)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var clear := UI.button("清空", Vector2(155, 46), 22)
