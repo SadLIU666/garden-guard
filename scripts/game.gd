@@ -1383,7 +1383,8 @@ func _process(delta: float) -> void:
 			var k: String = spawn_queue.pop_front()
 			spawn_enemy(k, pick_row(k))
 			spawn_t = randf_range(0.3, 0.9) if waves[wave_idx - 1]["big"] else randf_range(0.8, 2.2)
-	if wave_idx >= waves.size() and spawn_queue.is_empty() and enemies.is_empty():
+	# v2.4.1：沙盒演武没有波次，绝不按“波次清空”判定通关
+	if not sandbox and wave_idx >= waves.size() and spawn_queue.is_empty() and enemies.is_empty():
 		_win()
 
 # 传送带：定时送来植物
@@ -2249,7 +2250,7 @@ func _say(text: String) -> void:
 
 # ---------------- 胜负 ----------------
 func _win() -> void:
-	if state != "play":
+	if sandbox or state != "play":
 		return
 	state = "won"
 	won_stars = 1 + (1 if carts_used == 0 else 0) + (1 if plants_lost == 0 else 0)
@@ -2284,7 +2285,7 @@ func _report_end(res: String) -> void:
 			get_tree().quit()
 
 func _lose() -> void:
-	if state != "play":
+	if sandbox or state != "play":
 		return
 	state = "lost"
 	if not demo and not autoplay and not endless and not daily and not weekly and not custom:
@@ -2712,6 +2713,8 @@ func _show_end_panel() -> void:
 		speed_btn.visible = false
 
 func _back_label() -> String:
+	if sandbox:
+		return "返回标题"
 	if custom:
 		return "返回编辑器"
 	if fun_mode != "":
@@ -2719,6 +2722,9 @@ func _back_label() -> String:
 	return "返回标题" if daily or weekly else "返回选关"
 
 func _back() -> void:
+	if sandbox:
+		main.show_title()
+		return
 	if custom:
 		main.show_editor()
 	elif fun_mode != "":
@@ -2892,6 +2898,10 @@ class IntroIcon extends Control:
 		A.draw_entry(self, id, Rect2(Vector2.ZERO, size).grow(-4), t * 1.5, false)
 
 func restart() -> void:
+	if sandbox:
+		# v2.4.1：沙盒里「重新开始」留在沙盒演武场，不跳去 1-1
+		main.start_sandbox()
+		return
 	main.start_level(level_idx, demo)
 
 # ---------------- 界面 ----------------
@@ -4142,12 +4152,19 @@ func _sb_apply_page(pg: int) -> void:
 	selected = ""
 	sel_idx = -1
 	_setup_cards()
+	# v2.4.1：_setup_cards 会给部分植物加初始冷却，沙盒要求无冷却，这里再清零一次
+	for pid2 in cards:
+		cd[pid2] = 0.0
 	if sb_page_lbl != null:
 		sb_page_lbl.text = "%d/%d" % [sb_page + 1, total_pages]
 
 func _sb_set_theme(ti: int) -> void:
 	theme_idx = posmod(ti, THEMES.size())
 	theme = THEMES[theme_idx]
+	# v2.4.1：切换场景时同步水路 / 屋顶 / 雪地规则
+	water_rows = Array(D.THEME_WATER.get(theme_idx, [])).filter(func(r): return active_rows.has(r))
+	roof = D.ROOF_THEMES.has(theme_idx)
+	snow = D.SNOW_THEMES.has(theme_idx)
 	if world != null:
 		world.modulate = ENT_TINT[theme_idx]
 	ambient_init = false
@@ -4186,7 +4203,8 @@ func _sb_clear_enemies() -> void:
 
 func _build_sandbox_ui() -> void:
 	var ui_layer := CanvasLayer.new()
-	ui_layer.layer = 15
+	# v2.4.1：放在游戏 HUD / 弹窗所在的 layer 10 之下，暂停、设置、结算弹窗始终盖在沙盒工具栏上面
+	ui_layer.layer = 5
 	ui_layer.name = "SandboxLayer"
 	add_child(ui_layer)
 	# 植物卡片翻页按钮（放在铲子右侧、顶栏下半区，不挡进度条）

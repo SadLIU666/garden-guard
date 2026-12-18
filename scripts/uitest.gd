@@ -547,6 +547,9 @@ func _run() -> void:
 		var ws := Time.get_ticks_msec()
 		_step(sc + " setup")
 		await _setup(sc)
+		if sc == "v24_sandbox":
+			await _sandbox_flow()
+			await _setup(sc)
 		var base := _targets(sc)
 		screens.append([sc, base.size()])
 		var ec0 := errs.size()
@@ -613,6 +616,180 @@ func _run() -> void:
 							n_popup += 1
 		print("UITEST SCREEN %s targets=%d errors=%d time=%.1fs" % [sc, base.size(), errs.size() - ec0, (Time.get_ticks_msec() - ws) / 1000.0])
 	_finish()
+
+func _ut_find_btn(n: Node, txt: String) -> BaseButton:
+	if n is BaseButton and (n as BaseButton).text == txt and (n as CanvasItem).is_visible_in_tree():
+		return n
+	for c in n.get_children():
+		var r := _ut_find_btn(c, txt)
+		if r != null:
+			return r
+	return null
+
+func _ut_btn_center(b: BaseButton) -> Vector2:
+	return b.get_global_transform_with_canvas() * (b.size * 0.5)
+
+func _ut_click_btn(txt: String, where: Node) -> bool:
+	var b := _ut_find_btn(where, txt)
+	if b == null:
+		add_err("v24_sandbox: 找不到按钮「%s」" % txt)
+		return false
+	await _mouse_click(get_viewport().get_final_transform() * _ut_btn_center(b))
+	await _frames(3)
+	return true
+
+func _ut_has_popup(n: Node) -> bool:
+	if n is CanvasItem and n.has_meta("popup") and (n as CanvasItem).visible:
+		return true
+	for c in n.get_children():
+		if _ut_has_popup(c):
+			return true
+	return false
+
+func _ut_labels(n: Node, out: Array) -> void:
+	if n is Label and (n as CanvasItem).is_visible_in_tree():
+		out.append((n as Label).text)
+	for c in n.get_children():
+		_ut_labels(c, out)
+
+func _sb_check(tag: String, prog_before: Array) -> void:
+	var g = main.current
+	if g == null or not is_instance_valid(g) or g.get_script() != load("res://scripts/game.gd"):
+		add_err("v24_sandbox[%s]: 已离开战斗画面" % tag)
+		return
+	if not g.sandbox:
+		add_err("v24_sandbox[%s]: 已不在沙盒模式" % tag)
+	if g.state != "play":
+		add_err("v24_sandbox[%s]: state=%s（不应进入结算）" % [tag, g.state])
+	if g.end_panel != null and is_instance_valid(g.end_panel):
+		add_err("v24_sandbox[%s]: 出现了结算面板" % tag)
+	if _ut_has_popup(g):
+		# 暂停弹窗单独在暂停阶段检查
+		if not (g.pause_panel != null and g.pause_panel.visible):
+			add_err("v24_sandbox[%s]: 出现了弹窗" % tag)
+	var ls: Array = []
+	_ut_labels(g, ls)
+	for t in ls:
+		if str(t).contains("胜利") or str(t).contains("守住了") or str(t).contains("失败了") or str(t).contains("闯进了花园"):
+			add_err("v24_sandbox[%s]: 出现结算文字「%s」" % [tag, t])
+	if [G.cleared.duplicate(true), G.stars.duplicate(true), G.seeds] != prog_before:
+		add_err("v24_sandbox[%s]: 沙盒写入了关卡进度/星星/花种" % tag)
+	print("UITEST SANDBOX %s sandbox=%s state=%s enemies=%d" % [tag, str(g.sandbox), str(g.state), g.enemies.size()])
+
+func _sandbox_flow() -> void:
+	cur_step = "v24_sandbox flow"
+	_reset_env()
+	G.cleared = {}
+	G.stars = {}
+	G.seeds = 0
+	var prog := [G.cleared.duplicate(true), G.stars.duplicate(true), G.seeds]
+	main.show_title()
+	await get_tree().create_timer(0.8, true).timeout
+	if not await _ut_click_btn("沙盒演武", main.current):
+		return
+	await get_tree().create_timer(0.8, true).timeout
+	var g = main.current
+	if g == null or g.get_script() != load("res://scripts/game.gd") or not g.sandbox:
+		add_err("v24_sandbox: 点击「沙盒演武」后没有进入沙盒")
+		return
+	# 空置 3.5 秒：旧版会在第一帧按“波次清空”判胜
+	await get_tree().create_timer(3.5, true).timeout
+	_sb_check("进入后空置3.5秒", prog)
+	g = main.current
+	if g.sandbox:
+		# 无冷却：翻页后检查卡片冷却
+		g._sb_apply_page(0)
+		for pid in g.cards:
+			if float(g.cd.get(pid, 0.0)) > 0.0:
+				add_err("v24_sandbox: 卡片 %s 有冷却 %.1f" % [pid, float(g.cd[pid])])
+		g.selected = "dew"
+		g._click_cell(Vector2i(1, 1))
+		g.selected = "burr"
+		g._click_cell(Vector2i(2, 2))
+		g.selected = "shell"
+		g._click_cell(Vector2i(3, 2))
+		var np := 0
+		for rr in g.ROWS:
+			for cc in g.COLS:
+				if g.grid[rr][cc] != null:
+					np += 1
+		if np < 3:
+			add_err("v24_sandbox: 种植失败，只种下 %d 株" % np)
+		if g.dew < 99999:
+			add_err("v24_sandbox: 露珠不是无限（%d）" % g.dew)
+		await _ut_click_btn("刷虫", g)
+		await _ut_click_btn("刷BOSS", g)
+		if g.enemies.size() < 2:
+			add_err("v24_sandbox: 刷虫/刷BOSS 后害虫数=%d" % g.enemies.size())
+		# 场景切换到水路章节再切回
+		for i in 5:
+			await _ut_click_btn(g.sb_scene_btn.text, g)
+		if g.water_rows.is_empty():
+			add_err("v24_sandbox: 切到水路场景后 water_rows 为空")
+		for i in 8:
+			await _ut_click_btn(g.sb_scene_btn.text, g)
+		await _ut_click_btn("清害虫", g)
+		await get_tree().create_timer(2.2, true).timeout
+		_sb_check("刷虫刷BOSS清害虫后等待2秒", prog)
+		# 害虫走到最左端不判负
+		g = main.current
+		for rr in g.ROWS:
+			var m = g.mowers[rr]
+			if m != null and is_instance_valid(m):
+				m.queue_free()
+			g.mowers[rr] = null
+		g.spawn_enemy("ant", 2, g.LAWN_X - 80.0)
+		await get_tree().create_timer(1.5, true).timeout
+		_sb_check("害虫越过最左端", prog)
+		await _ut_click_btn("重置", g)
+		await get_tree().create_timer(2.0, true).timeout
+		_sb_check("重置后等待2秒", prog)
+	# 暂停弹窗层级
+	g = main.current
+	await _ut_click_btn("暂停", g)
+	await _frames(4)
+	if not get_tree().paused or not g.pause_panel.visible:
+		add_err("v24_sandbox: 暂停弹窗没有打开")
+	var sbl: CanvasLayer = _find_named(g, "SandboxLayer") as CanvasLayer
+	if sbl == null:
+		add_err("v24_sandbox: 找不到 SandboxLayer")
+	elif sbl.layer >= g.ui_layer.layer:
+		add_err("v24_sandbox: 沙盒工具栏层级 %d 不低于弹窗层 %d，会盖住弹窗" % [sbl.layer, g.ui_layer.layer])
+	else:
+		print("UITEST SANDBOX layer sandbox=%d ui=%d OK" % [sbl.layer, g.ui_layer.layer])
+	# 暂停时点沙盒工具栏「重置」位置，不应穿透弹窗
+	var before_p := 0
+	for rr in g.ROWS:
+		for cc in g.COLS:
+			if g.grid[rr][cc] != null:
+				before_p += 1
+	await _ut_click_btn("继续", g.pause_panel)
+	await _frames(4)
+	if get_tree().paused or g.pause_panel.visible:
+		add_err("v24_sandbox: 点「继续」后仍处于暂停")
+	_sb_check("暂停→继续", prog)
+	# 重新开始
+	await _ut_click_btn("暂停", main.current)
+	await _frames(4)
+	await _ut_click_btn("重新开始", main.current.pause_panel)
+	await get_tree().create_timer(3.2, true).timeout
+	g = main.current
+	if g.get_script() != load("res://scripts/game.gd") or not g.sandbox:
+		add_err("v24_sandbox: 暂停菜单「重新开始」后离开了沙盒")
+	if get_tree().paused:
+		add_err("v24_sandbox: 重新开始后仍暂停")
+	_sb_check("暂停→重新开始后等待3秒", prog)
+	# 返回标题
+	await _ut_click_btn("暂停", main.current)
+	await _frames(4)
+	if _ut_find_btn(main.current.pause_panel, "返回标题") == null:
+		add_err("v24_sandbox: 沙盒暂停菜单没有「返回标题」")
+	else:
+		await _ut_click_btn("返回标题", main.current.pause_panel)
+		await _frames(6)
+		if main.current.get_script() == load("res://scripts/game.gd"):
+			add_err("v24_sandbox: 「返回标题」没有回到标题")
+	print("UITEST SANDBOX FLOW DONE")
 
 func _finish() -> void:
 	_reset_env()
