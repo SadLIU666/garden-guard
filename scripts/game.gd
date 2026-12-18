@@ -272,7 +272,14 @@ func _ready() -> void:
 		state = "play"
 		_sb_apply_page(0)
 		_build_sandbox_ui()
-		_show_banner("自由沙盒演武场", Color(1.0, 0.92, 0.4), 1.4, "无限露珠 · 无限花蜜 · 60 种植物与 8 位首领自由试阵")
+		_show_banner("自由沙盒演武场", Color(1.0, 0.92, 0.4), 1.4, "无限露珠 · 无限花蜜 · 自由试阵")
+		if G.has_arg("--sandbox-demo"):
+			place_plant("dew", 0, 0); place_plant("twin", 4, 0)
+			place_plant("frost", 1, 1); place_plant("burr", 2, 1); place_plant("stargrass", 3, 1)
+			place_plant("shell", 1, 3); place_plant("shell", 2, 3); place_plant("shell", 3, 3)
+			spawn_enemy("boss_mantis", 2, 980.0)
+			spawn_enemy("beetle", 1, 880.0)
+			spawn_enemy("ant", 3, 910.0)
 		return
 	if G.arg_value("--test-win", "") != "":
 		# 测试用：几秒后直接判定胜利，检查奖励和结算流程
@@ -580,7 +587,7 @@ func spawn_enemy(kind: String, r: int, x: float = -1.0) -> void:
 func _spawn_one(kind: String, r: int, x: float) -> void:
 	if D.BOSSES.has(kind) and not demo and not autoplay:
 		G.play_music("boss")
-	if not demo and not autoplay and G.tips_on and not G.intro_seen.has(kind) and kind != "caterpillar_small" and tut == null:
+	if not demo and not autoplay and not sandbox and G.tips_on and not G.intro_seen.has(kind) and kind != "caterpillar_small" and tut == null:
 		_intro_popup(kind)
 	var e = EnemyS.new()
 	e.setup(kind)
@@ -2982,6 +2989,8 @@ func _setup_demo() -> void:
 	var b2 := G.arg_value("--demo-boss2", "")
 	if b2 != "" and D.ENEMIES.has(b2):
 		spawn_enemy(b2, 2, 980.0)
+	if G.has_arg("--demo-nectar"):
+		call_deferred("_demo_trigger_nectar")
 	var bt := float(G.arg_value("--demo-banner", "0"))
 	if bt > 0.0:
 		get_tree().create_timer(bt, false).timeout.connect(func():
@@ -4084,7 +4093,7 @@ func _draw_boss_overlay(ci: CanvasItem) -> void:
 		bsb.set_corner_radius_all(10)
 		ci.draw_style_box(bsb, br)
 		var ratio := clampf(boss.hp / maxf(1.0, boss.max_hp), 0.0, 1.0)
-		var inner := Rect2(br.position + Vector2(180, 9), Vector2(br.size.x - 290, 20))
+		var inner := Rect2(br.position + Vector2(174, 9), Vector2(br.size.x - 312, 20))
 		ci.draw_rect(inner, Color(0.28, 0.12, 0.1))
 		var fill_col := Color(0.95, 0.25, 0.18) if boss.boss_enraged else Color(0.95, 0.62, 0.15)
 		ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x * ratio, inner.size.y)), fill_col)
@@ -4095,7 +4104,7 @@ func _draw_boss_overlay(ci: CanvasItem) -> void:
 		var bnm := str(D.ENEMIES[boss.kind]["name"])
 		var tag := "【狂暴】" if boss.boss_enraged else "【首领】"
 		ci.draw_string(G.font_bold, br.position + Vector2(12, 26), tag + bnm, HORIZONTAL_ALIGNMENT_LEFT, 166, 16, Color(1.0, 0.45, 0.35) if boss.boss_enraged else Color(1.0, 0.9, 0.55))
-		ci.draw_string(G.font_bold, Vector2(inner.end.x + 8, br.position.y + 26), "%d / %d" % [int(ceil(maxf(0.0, boss.hp))), int(boss.max_hp)], HORIZONTAL_ALIGNMENT_RIGHT, 94, 15, Color(1.0, 0.95, 0.85))
+		ci.draw_string(G.font_bold, Vector2(inner.end.x + 8, br.position.y + 26), "%d / %d" % [int(ceil(maxf(0.0, boss.hp))), int(boss.max_hp)], HORIZONTAL_ALIGNMENT_RIGHT, 128, 15, Color(1.0, 0.95, 0.85))
 	# 专属首领登场横幅（2.4 秒自动滑入淡出，不挡操作）
 	if boss_intro_t > 0.0 and D.ENEMIES.has(boss_intro_kind):
 		var a := clampf(minf((2.4 - boss_intro_t) * 4.0, boss_intro_t * 2.2), 0.0, 1.0)
@@ -4197,41 +4206,48 @@ func _build_sandbox_ui() -> void:
 
 	# 底部沙盒演武控制栏（位于黄金花蜜槽右侧 y=650，绝不遮挡草坪）
 	sb_bar = HBoxContainer.new()
-	sb_bar.position = Vector2(G.off().x + 510, 650)
-	sb_bar.add_theme_constant_override("separation", 6)
+	sb_bar.position = Vector2(G.off().x + 506, 650)
+	sb_bar.add_theme_constant_override("separation", 5)
 	ui_layer.add_child(sb_bar)
-	sb_scene_btn = UI.button("场景:" + D.THEME_NAMES[theme_idx], Vector2(126, 48), 15)
+	sb_scene_btn = UI.button("场景:" + D.THEME_NAMES[theme_idx], Vector2(116, 48), 15)
 	sb_scene_btn.pressed.connect(func(): _sb_set_theme(theme_idx + 1))
 	sb_bar.add_child(sb_scene_btn)
 	var pool := _sb_enemy_pool()
-	sb_enemy_btn = UI.button("虫:" + str(D.ENEMIES[pool[0]]["name"]), Vector2(138, 48), 15)
+	sb_enemy_btn = UI.button("虫:" + str(D.ENEMIES[pool[0]]["name"]), Vector2(126, 48), 15)
 	sb_enemy_btn.pressed.connect(func():
 		var pl := _sb_enemy_pool()
 		sb_enemy_idx = posmod(sb_enemy_idx + 1, pl.size())
 		sb_enemy_btn.text = "虫:" + str(D.ENEMIES[pl[sb_enemy_idx]]["name"]))
 	sb_bar.add_child(sb_enemy_btn)
-	sb_row_btn = UI.button("行:随机", Vector2(82, 48), 15)
+	sb_row_btn = UI.button("行:随机", Vector2(74, 48), 15)
 	sb_row_btn.pressed.connect(func():
 		sb_row = -1 if sb_row >= ROWS - 1 else sb_row + 1
 		sb_row_btn.text = "行:随机" if sb_row < 0 else "第%d行" % (sb_row + 1))
 	sb_bar.add_child(sb_row_btn)
-	var sp_btn := UI.button("刷虫", Vector2(68, 48), 16)
+	var sp_btn := UI.button("刷虫", Vector2(56, 48), 16)
 	sp_btn.pressed.connect(func(): _sb_spawn_selected(false))
 	sb_bar.add_child(sp_btn)
-	var boss_btn := UI.button("刷BOSS", Vector2(88, 48), 16)
+	var boss_btn := UI.button("刷BOSS", Vector2(82, 48), 16)
 	boss_btn.modulate = Color(1.05, 0.88, 0.72)
 	boss_btn.pressed.connect(func(): _sb_spawn_selected(true))
 	sb_bar.add_child(boss_btn)
-	var cp_btn := UI.button("清植物", Vector2(76, 48), 15)
+	var cp_btn := UI.button("清植物", Vector2(68, 48), 15)
 	cp_btn.pressed.connect(_sb_clear_plants)
 	sb_bar.add_child(cp_btn)
-	var ce_btn := UI.button("清害虫", Vector2(76, 48), 15)
+	var ce_btn := UI.button("清害虫", Vector2(68, 48), 15)
 	ce_btn.pressed.connect(_sb_clear_enemies)
 	sb_bar.add_child(ce_btn)
-	var rst_btn := UI.button("重置", Vector2(62, 48), 15)
+	var rst_btn := UI.button("重置", Vector2(56, 48), 15)
 	rst_btn.pressed.connect(func():
 		_sb_clear_plants()
 		_sb_clear_enemies()
 		dew = 99999
 		nectar = NECTAR_MAX)
 	sb_bar.add_child(rst_btn)
+
+func _demo_trigger_nectar() -> void:
+	await get_tree().create_timer(2.4).timeout
+	if grid.size() > 2 and grid[2][2] != null:
+		_trigger_nectar_burst(grid[2][2])
+	if grid.size() > 0 and grid[0][1] != null:
+		_trigger_nectar_burst(grid[0][1])

@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.3.0"
+const VERSION := "v2.4.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -751,6 +751,13 @@ func play_music(n: String) -> void:
 
 # ---------------- 画面 ----------------
 func apply_display() -> void:
+	var cw := arg_value("--win", "")
+	if cw.contains("x"):
+		var ps := cw.split("x")
+		if ps.size() == 2:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_size(Vector2i(int(ps[0]), int(ps[1])))
+			return
 	apply_fps()
 	apply_quality()
 	if OS.has_feature("web") or OS.has_feature("mobile") or has_arg("--keep-res"):

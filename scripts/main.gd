@@ -90,6 +90,8 @@ func _ready() -> void:
 		show_skins()
 	elif G.arg_value("--screen", "") == "editor":
 		show_editor()
+	elif G.arg_value("--screen", "") == "sandbox":
+		start_sandbox()
 	elif G.arg_value("--screen", "") == "fun":
 		show_fun()
 	elif G.arg_value("--fun", "") != "":
