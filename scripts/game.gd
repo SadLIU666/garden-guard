@@ -2590,8 +2590,21 @@ func _show_end_panel() -> void:
 		btns.append(["返回标题", func(): main.show_title()])
 	else:
 		btns.append(["关卡选择", func(): main.show_select(int(level["ch"]))])
+	# v2.3 战后统计：胜利 / 失败 / 各模式结算面板都附上本局统计
+	var stats_box := _build_stats_box()
+	if extra != null:
+		var wrap := VBoxContainer.new()
+		wrap.add_theme_constant_override("separation", 8)
+		extra.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		wrap.add_child(extra)
+		stats_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		wrap.add_child(stats_box)
+		extra = wrap
+	else:
+		extra = stats_box
 	end_panel = UI.panel(title, sub, btns, extra, true)
 	ui.add_child(end_panel)
+	_fit_end_panel.call_deferred(end_panel)
 	pause_btn.visible = false
 	if speed_btn != null:
 		speed_btn.visible = false
@@ -3253,6 +3266,21 @@ func boss3_skill(b) -> void:
 					grid[nr2][c].take_damage(90.0)
 			add_shake(0.35, 8.0)
 			G.play("boss_stomp", 0.1)
+
+# 结算面板加上战后统计后可能高于屏幕：整体等比缩小到屏幕高度以内
+func _fit_end_panel(ep: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(ep) or ep.get_child_count() == 0:
+		return
+	var cc := ep.get_child(0)
+	if not (cc is CenterContainer) or cc.get_child_count() == 0:
+		return
+	var pc: Control = cc.get_child(0)
+	var avail := get_viewport_rect().size.y - 12.0
+	if pc.size.y > avail:
+		var k := avail / pc.size.y
+		pc.pivot_offset = pc.size * 0.5
+		pc.scale = Vector2(k, k)
 
 func _build_stats_box() -> Control:
 	var panel := PanelContainer.new()
