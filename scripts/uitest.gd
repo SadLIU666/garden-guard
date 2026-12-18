@@ -67,7 +67,7 @@ func _scenario_names() -> Array:
 		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
 		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
 		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
-		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag", "v23_ch11", "v23_ch12", "v23_ch13"]
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag", "v23_ch11", "v23_ch12", "v23_ch13", "v24_sandbox", "v24_nectar_boss", "v24_ach_claim"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -134,6 +134,36 @@ func _setup(sc: String) -> void:
 			G.seeds = 999
 			main.show_skins()
 		"achievements": main.show_achievements()
+		"v24_ach_claim":
+			G.unlock_ach("first_win")
+			G.unlock_ach("sandbox_try")
+			G.ach_claimed.erase("first_win")
+			G.ach_claimed.erase("sandbox_try")
+			main.show_achievements()
+		"v24_sandbox":
+			main.start_sandbox()
+			await _frames(6)
+			var sg = main.current
+			sg.place_plant("dew", 1, 1)
+			sg.place_plant("burr", 2, 2)
+			sg.spawn_enemy("boss_mantis", 2, 980.0)
+		"v24_nectar_boss":
+			await _game(0, true)
+			var ng = main.current
+			ng.nectar = 3
+			ng.place_plant("dew", 0, 1)
+			ng.place_plant("shell", 1, 3)
+			ng.place_plant("aloe", 2, 2)
+			ng.place_plant("chili", 3, 2)
+			ng.place_plant("burr", 4, 1)
+			ng.spawn_enemy("boss_beetle", 2, 960.0)
+			await _frames(4)
+			for r in 5:
+				for c in 5:
+					if ng.grid[r][c] != null:
+						ng._trigger_nectar_burst(ng.grid[r][c])
+			if ng.boss != null and is_instance_valid(ng.boss):
+				ng.boss.take_damage(ng.boss.max_hp * 0.55, false, "blast")
 		"upgrades_poor": main.show_upgrades()
 		"upgrades_rich":
 			G.seeds = 999

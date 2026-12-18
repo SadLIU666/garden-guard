@@ -126,6 +126,7 @@ func _water(i: int) -> void:
 	var res := G.garden_water(i)
 	if res["ok"]:
 		G.play("hit_water")
+		G.stat_add("garden_water", 1)
 		var r := i / 4
 		var c := i % 4
 		var origin := Vector2(188 + c * 235, 224 + r * 148)

@@ -79,6 +79,8 @@ var thorn_acc := 0.0
 var giant := false
 var eat_ph := 0.0
 var spawn_in := 0.0       # 刚被召唤：从地里钻出/从天上落下
+var nectar_carrier := false  # v2.4 发光精英虫：击杀必定掉落黄金花蜜
+var boss_enraged := false    # v2.4 首领半血狂暴阶段标记
 
 func setup(k: String) -> void:
 	kind = k
@@ -843,6 +845,12 @@ func _draw() -> void:
 		tint = Color(0.45, 0.65, 0.95)
 	var key := spr_key()
 	var dm := draw_mul()
+	if nectar_carrier and not dead:
+		var gr := 26.0 + sin(t * 7.0) * 4.0
+		DU.ellipse(self, FEET + Vector2(0, -2), gr, gr * 0.38, Color(1.0, 0.85, 0.2, 0.45))
+		draw_arc(FEET + Vector2(0, -2), gr * 0.85, 0.0, TAU, 24, Color(1.0, 0.95, 0.55, 0.7), 2.5)
+	if boss_enraged and is_boss() and not dead:
+		DU.ellipse(self, FEET + Vector2(0, -4), 56.0 + sin(t * 10.0) * 6.0, 20.0, Color(1.0, 0.25, 0.15, 0.35))
 	var sh := 1.0 if hop_y > -10.0 else 0.7
 	if high:
 		sh = 0.55

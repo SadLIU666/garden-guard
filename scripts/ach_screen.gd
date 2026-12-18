@@ -1,5 +1,5 @@
 extends Control
-# 成就列表 + 无尽模式本地排行榜 + 每日挑战纪录
+# 成就列表 + 无尽模式本地排行榜 + 每日挑战纪录（v2.4 扩容至 50 项 + 一键领取奖励）
 const ACH = preload("res://scripts/achievements.gd")
 
 const UI = preload("res://scripts/ui.gd")
@@ -9,6 +9,9 @@ const INK2 := Color(0.5, 0.38, 0.22)
 var main = null
 var on_close: Callable
 var t := 0.0
+var content_root: Control = null
+var toast_lbl: Label = null
+var toast_t := 0.0
 
 func _header(title: String) -> void:
 	UI.header(self, title, func():
@@ -16,7 +19,6 @@ func _header(title: String) -> void:
 			on_close.call())
 
 static func card_box(bg: Color = Color(0.96, 0.9, 0.72), border: Color = Color(0.5, 0.33, 0.15)) -> StyleBox:
-	# v1.2：统一成木框卡片（选中 = 金色木框，未拥有/未达成 = 灰色）
 	if border.r > 0.7 and border.g > 0.5:
 		return UI.wood("wood_card_sel").duplicate()
 	if bg.r < 0.8 and absf(bg.r - bg.g) < 0.06:
@@ -25,6 +27,10 @@ static func card_box(bg: Color = Color(0.96, 0.9, 0.72), border: Color = Color(0
 
 func _process(delta: float) -> void:
 	t += delta
+	if toast_t > 0.0:
+		toast_t -= delta
+		if toast_lbl != null:
+			toast_lbl.modulate.a = clampf(toast_t, 0.0, 1.0)
 	queue_redraw()
 
 func _draw() -> void:
@@ -35,62 +41,122 @@ func _draw() -> void:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_header("成就")
+	content_root = Control.new()
+	content_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	content_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(content_root)
+	toast_lbl = UI.label("", 22, Color(1.0, 0.95, 0.55), true, 6)
+	toast_lbl.position = Vector2(0, 62)
+	toast_lbl.size = Vector2(1280, 30)
+	toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_lbl.z_index = 6
+	add_child(toast_lbl)
+	_rebuild()
+
+func _rebuild() -> void:
+	for c in content_root.get_children():
+		content_root.remove_child(c)
+		c.queue_free()
 	var got := 0
 	for a in ACH.LIST:
 		if G.ach.has(a["id"]):
 			got += 1
-	var info := UI.label("已达成 %d / %d　·　每个成就奖励花种 +%d　·　当前花种 %d" % [got, ACH.LIST.size(), ACH.SEEDS, G.seeds], 22, Color(1, 1, 0.9), true, 6)
-	info.position = Vector2(0, 92)
-	info.size = Vector2(1280, 34)
-	add_child(info)
+	var pending := G.pending_ach_count()
+	var info := UI.label("已达成 %d / %d　·　当前花种 %d" % [got, ACH.LIST.size(), G.seeds], 22, Color(1, 1, 0.9), true, 6)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.position = Vector2(44, 92)
+	info.size = Vector2(560, 36)
+	content_root.add_child(info)
+
+	# 顶部醒目「一键领取全部奖励」按钮
+	var claim_btn := UI.button("一键领取全部奖励（%d）" % pending if pending > 0 else "已全部领取", Vector2(260, 40), 19)
+	claim_btn.position = Vector2(580, 88)
+	claim_btn.disabled = (pending == 0)
+	if pending > 0:
+		claim_btn.modulate = Color(1.08, 1.0, 0.72)
+	claim_btn.pressed.connect(func():
+		var res := G.claim_all_ach()
+		if int(res["count"]) > 0:
+			var s := "已领取 %d 项成就奖励：花种 +%d！" % [int(res["count"]), int(res["seeds"])]
+			if not (res["bonuses"] as Array).is_empty():
+				s += "　解锁 " + "、".join(res["bonuses"])
+			toast_lbl.text = s
+			toast_t = 3.2
+			_rebuild())
+	content_root.add_child(claim_btn)
+
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(40, 136)
-	sc.size = Vector2(800, 564)
+	sc.position = Vector2(40, 138)
+	sc.size = Vector2(800, 562)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	UI.touch_scroll(sc)
-	add_child(sc)
+	content_root.add_child(sc)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	sc.add_child(grid)
-	for a in ACH.LIST:
-		var done: bool = G.ach.has(a["id"])
+	# 待领取排最前，已达成已领取其次，未达成在后
+	var ordered: Array = []
+	for pass_i in 3:
+		for a in ACH.LIST:
+			var done: bool = G.ach.has(a["id"])
+			var claimed: bool = G.ach_claimed.has(a["id"])
+			if (pass_i == 0 and done and not claimed) or (pass_i == 1 and done and claimed) or (pass_i == 2 and not done):
+				ordered.append(a)
+	for a in ordered:
+		var id := str(a["id"])
+		var done: bool = G.ach.has(id)
+		var claimed: bool = G.ach_claimed.has(id)
+		var can_claim := done and not claimed
 		var pc := PanelContainer.new()
-		pc.custom_minimum_size = Vector2(380, 84)
-		pc.add_theme_stylebox_override("panel", card_box(Color(0.98, 0.93, 0.7) if done else Color(0.78, 0.76, 0.7), Color(0.75, 0.55, 0.12) if done else Color(0.45, 0.42, 0.38)))
+		pc.custom_minimum_size = Vector2(380, 92)
+		pc.add_theme_stylebox_override("panel", card_box(Color(0.99, 0.94, 0.72) if done else Color(0.78, 0.76, 0.7), Color(0.85, 0.62, 0.12) if can_claim else (Color(0.55, 0.4, 0.18) if done else Color(0.45, 0.42, 0.38))))
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 10)
 		pc.add_child(hb)
-		var star := UI.label("★" if done else "☆", 40, Color(1, 0.72, 0.1) if done else Color(0.5, 0.48, 0.45), true)
-		star.custom_minimum_size = Vector2(44, 0)
+		var star := UI.label("★" if done else "☆", 38, Color(1, 0.72, 0.1) if done else Color(0.5, 0.48, 0.45), true)
+		star.custom_minimum_size = Vector2(40, 0)
 		hb.add_child(star)
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 0)
+		vb.add_theme_constant_override("separation", 2)
 		hb.add_child(vb)
-		var n := UI.label(str(a["name"]), 24, INK if done else Color(0.3, 0.28, 0.26), true)
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 6)
+		var n := UI.label(str(a["name"]), 21, INK if done else Color(0.3, 0.28, 0.26), true)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		vb.add_child(n)
+		top_row.add_child(n)
+		var rw_txt := "+%d花种" % ACH.reward_seeds(a)
+		if can_claim:
+			rw_txt = "可领取 " + rw_txt
+		elif claimed:
+			rw_txt = "已领 " + rw_txt
+		var rl := UI.label(rw_txt, 14, Color(0.78, 0.32, 0.05) if can_claim else (Color(0.25, 0.48, 0.18) if claimed else INK2), true)
+		top_row.add_child(rl)
+		vb.add_child(top_row)
 		var desc := str(a["desc"])
 		if a.has("stat") and not done:
 			desc += "（%d / %d）" % [mini(int(G.stats.get(a["stat"], 0)), int(a["need"])), int(a["need"])]
 		elif done:
-			desc += "　" + str(G.ach[a["id"]])
-		var dl := UI.label(desc, 16, INK2 if done else Color(0.35, 0.33, 0.3))
+			desc += "　" + str(G.ach[id])
+		if a.has("bonus"):
+			desc += " · " + str(a["bonus"])
+		var dl := UI.label(desc, 15, INK2 if done else Color(0.35, 0.33, 0.3))
 		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(296, 0)
+		dl.custom_minimum_size = Vector2(304, 0)
 		vb.add_child(dl)
 		grid.add_child(pc)
-	# 右侧：排行榜
+
+	# 右侧：排行榜 + 每日挑战
 	var side := PanelContainer.new()
-	side.position = Vector2(860, 136)
-	side.custom_minimum_size = Vector2(380, 564)
+	side.position = Vector2(860, 138)
+	side.custom_minimum_size = Vector2(380, 562)
 	var sb := card_box()
 	sb.content_margin_left = 22
 	sb.content_margin_right = 22
 	side.add_theme_stylebox_override("panel", sb)
-	add_child(side)
+	content_root.add_child(side)
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 6)
 	side.add_child(sv)
@@ -120,4 +186,3 @@ func _ready() -> void:
 	var today_s: String = ("今天已完成 %s" % "★".repeat(int(G.daily_best[G.today()]))) if G.daily_best.has(G.today()) else "今天还没有完成"
 	var dlb := UI.label("累计完成 %d 天\n%s" % [dw, today_s], 20, INK2)
 	sv.add_child(dlb)
-

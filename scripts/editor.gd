@@ -44,7 +44,7 @@ func _ready() -> void:
 		_remember()
 		if on_close.is_valid():
 			on_close.call())
-	left_vb = _panel(Vector2(16, 100), Vector2(372, 508))
+	left_vb = _panel(Vector2(16, 100), Vector2(372, 508), true)
 	mid_vb = _panel(Vector2(398, 100), Vector2(500, 508))
 	right_vb = _panel(Vector2(908, 100), Vector2(356, 508))
 	bottom = HBoxContainer.new()
@@ -59,16 +59,28 @@ func _ready() -> void:
 	add_child(msg)
 	_rebuild()
 
-func _panel(pos: Vector2, sz: Vector2) -> VBoxContainer:
+func _panel(pos: Vector2, sz: Vector2, scrollable: bool = false) -> VBoxContainer:
 	var pc := PanelContainer.new()
 	pc.position = pos
 	pc.size = sz
 	pc.custom_minimum_size = sz
-	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 26.0))
+	pc.clip_contents = true
+	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 20.0))
 	add_child(pc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	pc.add_child(vb)
+	vb.add_theme_constant_override("separation", 5)
+	if scrollable:
+		var sc := ScrollContainer.new()
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		UI.touch_scroll(sc)
+		pc.add_child(sc)
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(vb)
+	else:
+		pc.add_child(vb)
 	return vb
 
 func _say(s: String) -> void:
@@ -110,7 +122,7 @@ func _build_left() -> void:
 	name_edit = LineEdit.new()
 	name_edit.text = str(data.get("name", "我的关卡"))
 	name_edit.max_length = 12
-	name_edit.custom_minimum_size = Vector2(240, 44)
+	name_edit.custom_minimum_size = Vector2(240, 36)
 	name_edit.add_theme_font_size_override("font_size", 20)
 	name_edit.text_changed.connect(func(s: String): data["name"] = s)
 	nh.add_child(name_edit)
@@ -122,7 +134,7 @@ func _build_left() -> void:
 	sg.add_theme_constant_override("v_separation", 4)
 	for i in D.THEME_NAMES.size():
 		var ii := i
-		var b := _small(D.THEME_NAMES[i], int(data.get("ch", 0)) == i, 102, 36)
+		var b := _small(D.THEME_NAMES[i], int(data.get("ch", 0)) == i, 102, 30)
 		b.add_theme_font_size_override("font_size", 15)
 		b.pressed.connect(func():
 			data["ch"] = ii
@@ -154,7 +166,7 @@ func _build_left() -> void:
 	for r in [["fog", "浓雾"], ["speed", "害虫加速"], ["no_sky", "不掉露珠"], ["no_carts", "没有小车"], ["rows3", "只有 3 行"]]:
 		var key: String = r[0]
 		var on: bool = data.get(key, false)
-		var b := _small(("✓ " if on else "") + str(r[1]), on, 102, 36)
+		var b := _small(("✓ " if on else "") + str(r[1]), on, 102, 32)
 		b.add_theme_font_size_override("font_size", 15)
 		b.pressed.connect(func():
 			data[key] = not data.get(key, false)
@@ -166,7 +178,7 @@ func _lb(s: String) -> Label:
 	var l := UI.label(s, 20, INK2, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.custom_minimum_size = Vector2(0, 30)
+	l.custom_minimum_size = Vector2(0, 24)
 	return l
 
 # ---------------- 中：害虫波次 ----------------

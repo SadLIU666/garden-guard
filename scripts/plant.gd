@@ -46,6 +46,8 @@ var tick_t := 0.0
 var mud_t := 0.0          # 被泥浆蠹减速
 var regen_t := 0.0        # 铁木桩自回护甲
 var chew_t := 0.0         # 夹子草咀嚼冷却
+var nectar_glow := 0.0    # v2.4 黄金花蜜爆发光效
+var nectar_buff := 0.0    # v2.4 花蜜爆发强化光环（攻速+45%）
 
 func setup(k: String) -> void:
 	kind = k
@@ -152,6 +154,8 @@ func is_night_sleeper() -> bool:
 func _process(delta: float) -> void:
 	t += delta
 	flash = maxf(0.0, flash - delta)
+	nectar_glow = maxf(0.0, nectar_glow - delta)
+	nectar_buff = maxf(0.0, nectar_buff - delta)
 	hurt_cd = maxf(0.0, hurt_cd - delta)
 	sq = maxf(0.0, sq - delta * 5.0)
 	if recoil >= 1.0:
@@ -716,6 +720,11 @@ func _draw() -> void:
 	var w := G.spr_width(kind)
 	if not icon:
 		G.draw_shadow(self, FEET + Vector2(2, -1), w * 0.42, w * 0.13, 0.42)
+		if nectar_buff > 0.0 or nectar_glow > 0.0:
+			var ga := clampf(maxf(nectar_glow, 0.55), 0.0, 1.0)
+			DU.ellipse(self, FEET + Vector2(0, -2), w * 0.48 + sin(t * 9.0) * 3.0, w * 0.18, Color(1.0, 0.86, 0.25, 0.38 * ga))
+			if nectar_glow > 0.0:
+				draw_circle(Vector2(0, -18), 32.0 + (1.6 - nectar_glow) * 20.0, Color(1.0, 0.9, 0.35, 0.22 * clampf(nectar_glow, 0.0, 1.0)))
 		for j in tier:
 			var c := FEET + Vector2(-float(tier - 1) * 7.0 + j * 14.0, 8.0)
 			draw_circle(c, 5.5, Color(0.45, 0.25, 0.05, 0.8))

@@ -31,7 +31,7 @@ var deck_presets: Array = [[], [], []]   # v2.3 自定义选卡预设（3 套）
 var args := PackedStringArray()
 var sounds := {}
 var players: Array = []
-const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock", "shoot_water", "shoot_ember", "honey", "moss", "crystal", "fan_gust", "pome_burst", "prism_beam", "acorn_thunk", "puff_cloud", "caltrop", "net_shoot", "marigold", "pear_thorn", "armor_on", "burrking", "nettle", "lantern", "snare", "corona_charge", "corona_blast", "plant_water", "deny", "frost_wave", "strider", "diver", "cutworm", "hornet", "eggfly", "maggot", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon_pop", "stag", "longhorn", "longhorn_bomb", "queen", "queen_eggs", "boss_phase", "banner_big", "weather_change", "thunder", "flip", "match", "mismatch", "beat_hit", "beat_good", "beat_miss", "pollinate", "golden", "fun_star", "bee_hurt"]
+const SFX_NAMES := ["shoot_seed", "shoot_ice", "shoot_spore", "shoot_needle", "shoot_bubble", "shoot_spine", "lob", "lash", "zap", "bees", "chili_fuse", "boom", "boom_small", "berry_arm", "stomp", "heal", "mint", "dew_make", "collect", "plant", "shovel", "mower", "wilt", "hit_thorn", "hit_ice", "hit_fire", "hit_elec", "hit_water", "hit_blunt", "hit_whip", "hit_sting", "hit_soft", "hit_pierce", "chomp", "die", "die_big", "split", "clink", "shield_break", "umbrella", "web_spit", "web_land", "trap", "bubble_pop", "pill_roll", "pill_bump", "hop", "flutter", "dragonfly", "medic", "steal", "burrow", "emerge", "boss_stomp", "boss_summon", "click", "pop", "card", "alarm", "win", "lose", "unlock", "shoot_water", "shoot_ember", "honey", "moss", "crystal", "fan_gust", "pome_burst", "prism_beam", "acorn_thunk", "puff_cloud", "caltrop", "net_shoot", "marigold", "pear_thorn", "armor_on", "burrking", "nettle", "lantern", "snare", "corona_charge", "corona_blast", "plant_water", "deny", "frost_wave", "strider", "diver", "cutworm", "hornet", "eggfly", "maggot", "clicker", "tortoise", "slug", "cricket", "shepherd", "tiger", "rhino", "cicada", "termite", "stick", "dung", "mantis", "snowmoth", "balloon_pop", "stag", "longhorn", "longhorn_bomb", "queen", "queen_eggs", "boss_phase", "banner_big", "weather_change", "thunder", "flip", "match", "mismatch", "beat_hit", "beat_good", "beat_miss", "pollinate", "golden", "fun_star", "bee_hurt", "nectar_drop", "nectar_burst", "boss_horn", "ach_claim"]
 # 旧名字 → 新音效（兼容）
 const SFX_ALIAS := {"shoot": "shoot_seed", "hit": "hit_thorn", "ice": "hit_ice", "fire": "hit_fire", "bubble": "shoot_bubble", "bee": "bees", "web": "web_spit"}
 # 每个音效的音量微调（dB）：频繁的命中/发射声更轻，大事件更响
@@ -66,6 +66,7 @@ var show_fps := false     # v2.2 显示帧率
 var tut_done := false
 var intro_seen: Array = []   # 已经弹过介绍的植物/害虫
 var ach: Dictionary = {}     # 成就 id -> 达成日期
+var ach_claimed: Dictionary = {}  # v2.4 已领取奖励的成就 id -> true
 var stats: Dictionary = {}   # 累计统计
 var seeds := 0               # 花种：升级植物用
 var upg: Dictionary = {}     # 植物 -> 等级 0-3
@@ -350,6 +351,8 @@ func load_save() -> void:
 	intro_seen = Array(cf.get_value("extra", "intro_seen", []))
 	var a0 = cf.get_value("extra", "ach", {})
 	ach = a0 if a0 is Dictionary else {}
+	var ac0 = cf.get_value("extra", "ach_claimed", {})
+	ach_claimed = ac0 if ac0 is Dictionary else {}
 	var s0 = cf.get_value("extra", "stats", {})
 	stats = s0 if s0 is Dictionary else {}
 	seeds = int(cf.get_value("extra", "seeds", 0))
@@ -512,6 +515,7 @@ func save_game() -> void:
 	cf.set_value("extra", "tut_done", tut_done)
 	cf.set_value("extra", "intro_seen", intro_seen)
 	cf.set_value("extra", "ach", ach)
+	cf.set_value("extra", "ach_claimed", ach_claimed)
 	cf.set_value("extra", "stats", stats)
 	cf.set_value("extra", "seeds", seeds)
 	cf.set_value("extra", "upg", upg)
@@ -811,13 +815,32 @@ func fit(c: Control) -> void:
 	c.position = off()
 	c.size = BASE
 
-# 画 1280×720 的背景图，宽屏时左右两侧镜像铺满（ex = 每侧多出的宽度）
+# 画背景图：原生宽画幅背景（如 2592×1080 -> 逻辑 1728×720）居中无接缝绘制，中心 1280×720 与草坪格子精确对齐
 func draw_mirror(ci: CanvasItem, tex: Texture2D, ex: float, shade: float = 0.25) -> void:
+	var th := maxf(1.0, float(tex.get_height()))
+	var tw := float(tex.get_width()) * (720.0 / th)
+	if tw > 1284.0:
+		var x0 := (1280.0 - tw) * 0.5
+		ci.draw_texture_rect(tex, Rect2(x0, 0.0, tw, 720.0), false)
+		var covered := (tw - 1280.0) * 0.5
+		if ex > covered:
+			var rem := minf(ex - covered + 4.0, 640.0)
+			var sy := 720.0 / th
+			var sx := tw / float(tex.get_width())
+			ci.draw_set_transform(Vector2(x0 * 2.0, 0.0), 0.0, Vector2(-1, 1))
+			ci.draw_texture_rect_region(tex, Rect2(x0, 0, rem, 720), Rect2(0, 0, rem / sx, 720 / sy))
+			ci.draw_set_transform(Vector2((x0 + tw) * 2.0, 0.0), 0.0, Vector2(-1, 1))
+			ci.draw_texture_rect_region(tex, Rect2(x0 + tw - rem, 0, rem, 720), Rect2((tw - rem) / sx, 0, rem / sx, 720 / sy))
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if shade > 0.0:
+				ci.draw_rect(Rect2(x0 - rem, 0, rem, 720), Color(0, 0, 0, shade))
+				ci.draw_rect(Rect2(x0 + tw, 0, rem, 720), Color(0, 0, 0, shade))
+		return
 	ci.draw_texture_rect(tex, Rect2(0, 0, 1280, 720), false)
 	if ex <= 0.0:
 		return
 	ex = minf(ex + 4.0, 1280.0)
-	var sy := 720.0 / float(tex.get_height())
+	var sy := 720.0 / th
 	var sx := 1280.0 / float(tex.get_width())
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1, 1))
 	ci.draw_texture_rect_region(tex, Rect2(0, 0, ex, 720), Rect2(0, 0, ex / sx, 720 / sy))
@@ -845,11 +868,36 @@ func stat_add(k: String, n: int = 1) -> void:
 		if a.has("stat") and a["stat"] == k and int(stats[k]) >= int(a["need"]):
 			unlock_ach(a["id"])
 
+func pending_ach_count() -> int:
+	var n := 0
+	for a in ACH.LIST:
+		var id := str(a["id"])
+		if ach.has(id) and not ach_claimed.has(id):
+			n += 1
+	return n
+
+func claim_all_ach() -> Dictionary:
+	var cnt := 0
+	var got_seeds := 0
+	var bonuses: Array = []
+	for a in ACH.LIST:
+		var id := str(a["id"])
+		if ach.has(id) and not ach_claimed.has(id):
+			ach_claimed[id] = true
+			cnt += 1
+			got_seeds += ACH.reward_seeds(a)
+			if a.has("bonus"):
+				bonuses.append(str(a["bonus"]))
+	if cnt > 0:
+		seeds += got_seeds
+		save_game()
+		play("ach_claim")
+	return {"count": cnt, "seeds": got_seeds, "bonuses": bonuses}
+
 func unlock_ach(id: String) -> void:
 	if ach.has(id) or not ACH.by_id(id).size():
 		return
 	ach[id] = Time.get_date_string_from_system()
-	seeds += ACH.SEEDS
 	save_game()
 	if _quiet_ach > 0:
 		_quiet_ach += 1
@@ -1097,7 +1145,7 @@ func custom_load_all() -> Array:
 	var res := []
 	var ok := cf.load(CUSTOM_PATH) == OK
 	for i in CUSTOM_SLOTS:
-		var v = cf.get_value("levels", "slot%d" % i, null) if ok else null
+		var v = cf.get_value("levels", "slot%d" % i, {}) if cf.has_section_key("levels", "slot%d" % i) else null if ok else null
 		res.append(v if v is Dictionary else null)
 	return res
 

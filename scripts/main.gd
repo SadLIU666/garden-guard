@@ -241,8 +241,17 @@ func show_editor() -> void:
 	_swap(s)
 
 func play_custom(c: Dictionary) -> void:
+	G.unlock_ach("editor_play")
 	G.custom_level = D.custom_to_level(c)
 	start_level(D.CUSTOM_IDX)
+
+func start_sandbox() -> void:
+	G.unlock_ach("sandbox_try")
+	var g = GameS.new()
+	g.main = self
+	g.level_idx = 0
+	g.sandbox = true
+	_swap(g)
 
 # v2.1 趣味模式
 func show_garden() -> void:

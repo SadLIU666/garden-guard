@@ -10,18 +10,18 @@ var main = null
 var t := 0.0
 var walkers: Array = []
 var title_lbl: Label
+var set_btn: Button = null
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var web_or_mobile := OS.has_feature("web") or OS.has_feature("mobile")
 
-	# 左上角紧凑次级工具栏（设置 / 制作人员 / 反馈 / 退出），避免与底部进度及右上角帧率重叠
+	# 左上角紧凑次级工具栏（制作人员 / 反馈 / 退出）
 	var util := HBoxContainer.new()
 	util.add_theme_constant_override("separation", 8)
 	util.position = Vector2(18, 16)
 	add_child(util)
 	var util_defs: Array = [
-		["设置", 76.0, func(): main.show_settings()],
 		["制作人员", 98.0, func(): main.show_credits()],
 		["反馈", 76.0, G.open_feedback],
 	]
@@ -31,6 +31,15 @@ func _ready() -> void:
 		var ub := UI.button(ud[0], Vector2(ud[1], 38.0 if not G.is_touch() else 42.0), 18)
 		ub.pressed.connect(ud[2])
 		util.add_child(ub)
+
+	# 右上角独立「设置」按钮：位于 FPS 帧率显示左侧，大尺寸易点，16:9 与 20:9 均不重叠不贴边
+	var sw := 118.0 if not G.is_touch() else 128.0
+	var sh := 48.0 if not G.is_touch() else 52.0
+	set_btn = UI.button("设置", Vector2(sw, sh), 22)
+	set_btn.pressed.connect(func(): main.show_settings())
+	add_child(set_btn)
+	_pos_set_btn()
+	G.resized.connect(_pos_set_btn)
 
 	title_lbl = UI.label("花园守卫战", 98, Color(1.0, 0.92, 0.35), true, 16)
 	title_lbl.position = Vector2(0, 54)
@@ -42,7 +51,7 @@ func _ready() -> void:
 	sub.size = Vector2(1280, 40)
 	add_child(sub)
 
-	# 中央主入口区：对称 3 列 × 最多 4 行（左 4 · 中 3 · 右 4），底部留出充足空间显示进度与花种
+	# 中央主入口区：对称 3 列 × 4 行（左 4 · 中 4 · 右 4），底部留出充足空间显示进度与花种
 	var cols := [[
 		["开始游戏", func(): main.start_level(G.next_level())],
 		["关卡选择", func(): main.show_select()],
@@ -52,6 +61,7 @@ func _ready() -> void:
 		["趣味模式", func(): main.show_fun()],
 		["花园养成", func(): main.show_garden()],
 		["关卡编辑器", func(): main.show_editor()],
+		["沙盒演武", func(): main.start_sandbox()],
 	], [
 		["图鉴", func(): main.show_almanac("title")],
 		["植物升级", func(): main.show_upgrades()],
@@ -117,6 +127,18 @@ func _weekly() -> void:
 		add_child(p)
 		return
 	main.start_weekly()
+
+func _pos_set_btn() -> void:
+	if set_btn == null:
+		return
+	var off := G.off()
+	var sw := set_btn.size.x if set_btn.size.x > 10.0 else set_btn.custom_minimum_size.x
+	if off.x >= 100.0:
+		# 20:9 等宽屏：FPS 在局部 x = 1280 + 12 处，设置按钮放在其左侧留出舒适间距
+		set_btn.position = Vector2(1280.0 - sw - 12.0, 14.0)
+	else:
+		# 16:9 标准屏：FPS 在局部 x = 1182 处，设置按钮放在其左侧留出 14px 间距
+		set_btn.position = Vector2(1182.0 - sw - 14.0, 14.0)
 
 func _daily() -> void:
 	if not G.daily_open():

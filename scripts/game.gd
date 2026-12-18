@@ -27,6 +27,17 @@ const CARD_W := 82.0
 const CARD_H := 112.0
 const CARD_GAP := 8.0
 const DEW_POS := Vector2(60, 46)
+const NECTAR_MAX := 3
+const BOSS_INFO := {
+	"king": ["荒野统帅", "震地跳跃并召唤蚁群突击，半血进入狂暴！"],
+	"longhorn": ["铁甲飞将", "半血破甲升空，注意使用抛射与对空植物！"],
+	"termqueen": ["地底虫母", "潜地换道并不断产卵增援，半血高速狂暴！"],
+	"boss_mantis": ["刀锋影刃", "高速挥斩并召唤影蛾突袭，半血斩击加速！"],
+	"boss_crab": ["潮汐铁钳", "重甲护体横扫防线，半血潮汐狂暴冲锋！"],
+	"boss_moth": ["夜空织梦", "振翅洒粉召唤蜂群，半血全屏蜂群增援！"],
+	"boss_beetle": ["烈焰冲锋", "烈火护身强力冲撞，半血烈焰加速猛攻！"],
+	"boss_centipede": ["远古巨兽", "多段重甲率军总攻，半血终极狂暴碾压！"],
+}
 
 # 角色精灵按关卡光线微调色调（背景已经是 3D 渲染的光照）
 const ENT_TINT := [Color(1, 1, 1), Color(1.0, 0.97, 0.9), Color(1.0, 0.86, 0.74), Color(0.74, 0.84, 1.0), Color(0.96, 0.82, 0.84),
@@ -55,6 +66,23 @@ var demo := false
 var level: Dictionary
 var theme: Dictionary
 var dew := 50
+var nectar := 1              # v2.4 黄金花蜜份数（最多 3 份，沙盒无限）
+var nectar_drops: Array = [] # v2.4 场内掉落的黄金花蜜滴
+var nectar_spawn_cnt := 0    # 计数：每 8 只害虫出 1 只发光花蜜虫
+var nectar_burst_flash := 0.0
+var boss_intro_t := 0.0
+var boss_intro_kind := ""
+var boss_rage_flash := 0.0
+var sandbox := false         # v2.4 自由沙盒演武模式
+var sb_page := 0
+var sb_enemy_idx := 0
+var sb_boss_idx := 0
+var sb_row := -1             # -1=随机行, 0..4=指定行
+var sb_bar: HBoxContainer = null
+var sb_scene_btn: Button = null
+var sb_enemy_btn: Button = null
+var sb_row_btn: Button = null
+var sb_page_lbl: Label = null
 var grid: Array = []
 var enemies: Array = []
 var dews: Array = []
@@ -236,6 +264,16 @@ func _ready() -> void:
 	_build_ui()
 	waves = _gen_waves()
 
+	if sandbox:
+		dew = 99999
+		nectar = NECTAR_MAX
+		no_sky = true
+		waves = []
+		state = "play"
+		_sb_apply_page(0)
+		_build_sandbox_ui()
+		_show_banner("自由沙盒演武场", Color(1.0, 0.92, 0.4), 1.4, "无限露珠 · 无限花蜜 · 60 种植物与 8 位首领自由试阵")
+		return
 	if G.arg_value("--test-win", "") != "":
 		# 测试用：几秒后直接判定胜利，检查奖励和结算流程
 		get_tree().create_timer(float(G.arg_value("--test-win", "5")), false).timeout.connect(func():
@@ -571,10 +609,16 @@ func _spawn_one(kind: String, r: int, x: float) -> void:
 	enemies.append(e)
 	if SPAWN_SND.has(kind) and not demo:
 		G.play(SPAWN_SND[kind], 0.6)
+	if not D.BOSSES.has(kind) and not demo:
+		nectar_spawn_cnt += 1
+		if nectar_spawn_cnt % 8 == 4:
+			e.nectar_carrier = true
 	if D.BOSSES.has(kind):
 		boss = e
-		_show_banner("%s驾到！" % D.ENEMIES[kind]["name"], Color(1, 0.8, 0.2), 2.0, "首领战" if not level.get("mini", false) else "")
-		add_shake(0.55, 10.0)
+		boss_intro_kind = kind
+		boss_intro_t = 2.4
+		G.play("boss_horn", 0.1)
+		add_shake(0.6, 11.0)
 		_boss_intro_slowmo()
 		if kind in ["boss_mantis", "boss_crab", "boss_moth", "boss_beetle", "boss_centipede"]:
 			G.play_music("boss2")
@@ -1065,7 +1109,17 @@ func rhino_ram(e, p) -> void:
 
 # 首领血量到阈值：进入下一阶段
 func boss_hp_check(e) -> void:
-	var r: float = e.hp / e.max_hp
+	var r: float = e.hp / maxf(1.0, e.max_hp)
+	if not e.boss_enraged and r <= 0.5:
+		e.boss_enraged = true
+		e.speed *= 1.28
+		boss_rage_flash = 1.0
+		var bnm := str(D.ENEMIES[e.kind]["name"])
+		_show_banner("%s 进入狂暴阶段！" % bnm, Color(1.0, 0.35, 0.2), 1.9, "移速与技能全面强化 · 掉落黄金花蜜！")
+		G.play("boss_phase", 0.05)
+		G.play("boss_stomp", 0.1)
+		add_shake(0.55, 11.0)
+		spawn_nectar(e.position + Vector2(-20, 0))
 	if e.kind == "longhorn":
 		if e.phase == 1 and r < 0.6:
 			e.set_phase(2)
@@ -1249,6 +1303,10 @@ func _process(delta: float) -> void:
 		_fx_demo(delta)
 	queue_redraw()
 	dews = dews.filter(func(d): return is_instance_valid(d))
+	_tick_nectar(delta)
+	nectar_burst_flash = maxf(0.0, nectar_burst_flash - delta * 1.4)
+	boss_intro_t = maxf(0.0, boss_intro_t - delta)
+	boss_rage_flash = maxf(0.0, boss_rage_flash - delta * 1.2)
 	if G.auto_dew and tut == null:
 		for d in dews:
 			if d.can_auto():
@@ -1441,6 +1499,8 @@ const DEATH_COL := {"strider": Color(0.6, 0.65, 0.75), "diver": Color(0.45, 0.6,
 
 func on_enemy_dead(e) -> void:
 	enemies.erase(e)
+	if not demo and (e.nectar_carrier or e.is_boss()):
+		spawn_nectar(e.position)
 	if not demo and not autoplay:
 		G.stat_add("kills")
 		if e.kind == "thief" and e.carry != "":
@@ -1495,7 +1555,13 @@ func enemy_reached_end(e) -> void:
 			carts_used += 1
 		m.trigger()
 	elif e.position.x < LAWN_X - 40.0:
-		_lose()
+		if sandbox:
+			enemies.erase(e)
+			if boss == e:
+				boss = null
+			e.queue_free()
+		else:
+			_lose()
 
 func mower_sweep(m) -> void:
 	for e in enemies.duplicate():
@@ -2006,6 +2072,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				sel_idx = -1
 				G.play("click", 0.05)
 				return
+			if event.keycode == KEY_E or event.physical_keycode == KEY_E:
+				_toggle_nectar()
+				return
 			var num_keys := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 			var ki := num_keys.find(event.keycode)
 			if ki >= 0 and ki < cards.size():
@@ -2065,6 +2134,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		selected = "" if selected == "shovel" else "shovel"
 		G.play("click")
 		return
+	for i in range(nectar_drops.size() - 1, -1, -1):
+		var nd: Dictionary = nectar_drops[i]
+		if pos.distance_to(nd["pos"]) < (56.0 if touch else 42.0):
+			_collect_nectar_drop(i)
+			return
+	if _hit_rect(nectar_rect(), false).has_point(pos):
+		_toggle_nectar()
+		return
 	var cell := _cell_touch(pos) if touch else cell_at(pos)
 	if cell.x >= 0:
 		if touch:
@@ -2108,6 +2185,20 @@ func _click_card(id: String) -> void:
 
 func _click_cell(cell: Vector2i) -> void:
 	var p = grid[cell.y][cell.x]
+	if selected == "nectar":
+		if p != null and is_instance_valid(p):
+			if sandbox or nectar > 0:
+				if not sandbox:
+					nectar -= 1
+				_trigger_nectar_burst(p)
+				selected = ""
+			else:
+				_say("黄金花蜜不足！")
+				selected = ""
+		else:
+			_say("请点选一棵已种下的植物释放花蜜爆发！")
+			G.play("deny", 0.08)
+		return
 	if selected == "shovel":
 		if p != null and touch and shovel_arm != cell:
 			shovel_arm = cell
@@ -2132,10 +2223,14 @@ func _click_cell(cell: Vector2i) -> void:
 				_setup_cards()
 			else:
 				var cost := int(D.PLANTS[selected]["cost"])
-				dew -= cost
-				stat_dew_spent += cost
+				if sandbox:
+					dew = 99999
+					cd[selected] = 0.0
+				else:
+					dew -= cost
+					stat_dew_spent += cost
+					cd[selected] = float(D.PLANTS[selected]["cd"])
 				stat_planted += 1
-				cd[selected] = float(D.PLANTS[selected]["cd"])
 				place_plant(selected, cell.y, cell.x)
 			G.play("plant_water" if is_water(cell.y) else "plant")
 			selected = ""
@@ -3620,7 +3715,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 	var sre := shovel_rect().end.x if not conveyor else card_rect(8).position.x + 80.0
 	var px := maxf(820.0, sre + 16.0)
 	var bw := minf(320.0, (pause_btn.position.x - 14.0 if pause_btn != null else 1150.0) - px)
-	var title_s := ("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]])
+	var title_s: String = ("沙盒演武 · " + str(D.THEME_NAMES[theme_idx])) if sandbox else (("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]]))
 	if endless and not season_mod.is_empty():
 		var ma: Dictionary = season_mod.get("a", {})
 		var mb: Dictionary = season_mod.get("b", {})
@@ -3657,8 +3752,12 @@ func _draw_hud(ci: CanvasItem) -> void:
 		if endless:
 			wt = "第 %d 波 · 最佳 %d" % [wave_idx, G.endless_best]
 		ci.draw_string(G.font, Vector2(px, 110), wt, HORIZONTAL_ALIGNMENT_LEFT, 330, 18, Color(1, 0.95, 0.8))
+	_draw_nectar_hud(ci)
+	_draw_boss_overlay(ci)
 	if selected == "shovel":
 		_draw_shovel(ci, get_global_mouse_position() - position, 1.2)
+	elif selected == "nectar":
+		_draw_nectar_drop(ci, get_global_mouse_position() - position, 1.15, fog_t)
 
 
 # ---------------- v2.1 趣味模式：天气大乱斗 ----------------
@@ -3792,3 +3891,347 @@ func _draw_weather_card(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(r.position + Vector2(72, 42), Vector2(140, 10)), Color(0.5, 0.4, 0.3, 0.4))
 	ci.draw_rect(Rect2(r.position + Vector2(72, 42), Vector2(140 * k, 10)), wd["col"].darkened(0.15))
 	ci.draw_string(G.font, r.position + Vector2(150, 30), "%d 秒" % int(ceil(weather_t)), HORIZONTAL_ALIGNMENT_RIGHT, 70, 16, Color(0.45, 0.32, 0.18))
+
+
+# ---------------- v2.4 黄金花蜜（植物大招爆发系统） ----------------
+func nectar_rect() -> Rect2:
+	return Rect2(250, 646, 248, 60)
+
+func _toggle_nectar() -> void:
+	if selected == "nectar":
+		selected = ""
+		G.play("click", 0.05)
+		return
+	if not sandbox and nectar <= 0:
+		_say("黄金花蜜不足，击杀发光害虫即可掉落！")
+		G.play("deny", 0.08)
+		return
+	selected = "nectar"
+	sel_idx = -1
+	G.play("nectar_drop", 0.05)
+	_say("点击任意已种植物释放「花蜜爆发」！")
+
+func spawn_nectar(pos: Vector2) -> void:
+	var dst := Vector2(clampf(pos.x + randf_range(-28, 28), LAWN_X + 30, LAWN_X + CW * COLS - 30), clampf(pos.y + randf_range(-10, 18), LAWN_Y + 25, LAWN_Y + CH * ROWS - 15))
+	nectar_drops.append({"from": pos, "to": dst, "pos": pos, "pop": 0.0, "t": 0.0, "life": 14.0})
+	G.play("nectar_drop", 0.08)
+
+func _collect_nectar_drop(idx: int) -> void:
+	if idx < 0 or idx >= nectar_drops.size():
+		return
+	var nd: Dictionary = nectar_drops[idx]
+	nectar_drops.remove_at(idx)
+	if nectar < NECTAR_MAX:
+		nectar += 1
+	else:
+		add_dew(50)
+		_say("花蜜已满，自动转化为 +50 露珠！")
+	spawn_fx("sparkle", nd["pos"], Color(1.0, 0.88, 0.25))
+	G.play("nectar_drop", 0.05)
+
+func _tick_nectar(delta: float) -> void:
+	for i in range(nectar_drops.size() - 1, -1, -1):
+		var nd: Dictionary = nectar_drops[i]
+		nd["t"] = float(nd["t"]) + delta
+		if float(nd["pop"]) < 0.45:
+			nd["pop"] = minf(0.45, float(nd["pop"]) + delta)
+			var k := float(nd["pop"]) / 0.45
+			nd["pos"] = (nd["from"] as Vector2).lerp(nd["to"], k) - Vector2(0, sin(k * PI) * 42.0)
+		else:
+			nd["life"] = float(nd["life"]) - delta
+			if (G.auto_dew or float(nd["t"]) > 2.2) and nectar < NECTAR_MAX:
+				_collect_nectar_drop(i)
+				continue
+			if float(nd["life"]) <= 0.0:
+				nectar_drops.remove_at(i)
+
+func _trigger_nectar_burst(p) -> void:
+	G.play("nectar_burst", 0.05)
+	if not demo and not autoplay and not sandbox:
+		G.stat_add("nectar_used", 1)
+	p.nectar_glow = 1.6
+	p.nectar_buff = 8.0
+	p.hp = p.max_hp
+	nectar_burst_flash = 0.7
+	add_shake(0.26, 6.0)
+	spawn_fx("burst", p.position, Color(1.0, 0.88, 0.3))
+	spawn_fx("sparkle", p.position + Vector2(0, -18), Color(1.0, 0.95, 0.5))
+	var k: String = p.kind
+	var pnm := str(D.PLANTS[k]["name"])
+	# 1. 经济产露珠类：爆发 6 颗大露珠 (+200 露珠)
+	if k in ["dew", "twin", "glow", "honey", "moss", "sunbell", "lotusbank"]:
+		for i in 6:
+			spawn_dew(p.position + Vector2(randf_range(-42, 42), randf_range(-24, 20)), 35, false)
+		_say("%s 花蜜爆发！喷涌 +210 露珠！" % pnm)
+	# 2. 防御 / 护盾 / 护甲类：回满血 + 金色强化护甲 + 冲击波
+	elif k in ["shell", "tall", "armor", "ironbark", "shieldmoss", "umbrella", "parasol"]:
+		p.armor_max = maxf(p.armor_max, p.max_hp * 0.85)
+		p.armor_hp = p.armor_max
+		for e in enemies.duplicate():
+			if not e.dead and absi(e.row - p.row) <= 1 and e.position.x >= p.position.x - 40.0 and e.position.x <= p.position.x + CW * 2.5:
+				var killed: bool = e.take_damage(180.0, false, "blunt", 95.0)
+				record_dmg(k, 180.0, killed)
+		_say("%s 花蜜爆发！金色护甲护体并击退群虫！" % pnm)
+	# 3. 辅助 / 治疗 / 光环类：3x3 全体友方回血净化 + 范围冰冻/击退
+	elif k in ["aloe", "mint", "marigold", "ember", "lantern", "healherb", "bugle", "perfume", "snowbell"]:
+		for r in range(maxi(0, p.row - 1), mini(ROWS, p.row + 2)):
+			for c in range(maxi(0, p.col - 1), mini(COLS, p.col + 2)):
+				var fp = grid[r][c]
+				if fp != null and is_instance_valid(fp):
+					fp.hp = minf(fp.max_hp, fp.hp + fp.max_hp * 0.55)
+					fp.iced = 0.0
+					fp.dazed = 0.0
+					fp.mud_t = 0.0
+					fp.nectar_buff = maxf(fp.nectar_buff, 8.0)
+					spawn_fx("sparkle", fp.position, Color(0.55, 1.0, 0.7))
+		for e in enemies.duplicate():
+			if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 2.6:
+				var killed: bool = e.take_damage(140.0, k in ["snowbell", "mint"], "ice" if k in ["snowbell", "mint"] else "magic", 70.0)
+				if k in ["snowbell", "mint"]:
+					e.hold(3.0, "ice")
+				record_dmg(k, 140.0, killed)
+		_say("%s 花蜜爆发！全队治愈提速并震慑周围害虫！" % pnm)
+	# 4. 陷阱 / 爆发 / 近战控制类：超级范围轰炸且保留植物
+	elif k in ["chili", "berry", "thump", "crystal", "fan", "caltrop", "snare", "nettle", "snaptrap", "popcorn", "coralspike", "vine", "whip", "bamboo"]:
+		p.armed = true
+		p.arm_t = 0.0
+		p.chew_t = 0.0
+		for e in enemies.duplicate():
+			if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 3.2:
+				var dmg := 360.0 if not e.is_boss() else 260.0
+				var killed: bool = e.take_damage(dmg, k == "crystal", "blast", 80.0)
+				spawn_fx("boom", e.position, Color(1.0, 0.7, 0.25))
+				record_dmg(k, dmg, killed)
+		_say("%s 花蜜爆发！超级冲击波清场！" % pnm)
+	# 5. 全部远程射手 / 炮台 / 弹幕类：8 连发强化齐射 + 贯穿金色重炮
+	else:
+		var bkind := "ice" if k in ["frost", "snowbell"] else ("ember" if k in ["ember", "mortar"] else "seed")
+		for i in 8:
+			var b = ProjS.new()
+			b.kind = bkind
+			b.game = self
+			b.row = p.row
+			b.dmg = 42.0
+			b.src_plant = k
+			b.position = p.muzzle() + Vector2(float(i) * 26.0, sin(float(i) * 0.9) * 10.0)
+			b.z_index = p.row * 10 + 7
+			world.add_child(b)
+		# 额外对同行所有害虫造成一次金色贯穿冲击
+		for e in enemies.duplicate():
+			if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+				var killed: bool = e.take_damage(120.0, bkind == "ice", "fire" if bkind == "ember" else "pierce", 45.0)
+				record_dmg(k, 120.0, killed)
+		_say("%s 花蜜爆发！金色强化弹幕齐射！" % pnm)
+
+func _draw_nectar_drop(ci: CanvasItem, c: Vector2, sc: float, tt: float) -> void:
+	var pulse := 1.0 + sin(tt * 6.0) * 0.08
+	ci.draw_circle(c, 22.0 * sc * pulse, Color(1.0, 0.85, 0.2, 0.24))
+	ci.draw_circle(c, 15.0 * sc * pulse, Color(1.0, 0.9, 0.35, 0.42))
+	var pts := PackedVector2Array([
+		c + Vector2(0, -16 * sc),
+		c + Vector2(11 * sc, 2 * sc),
+		c + Vector2(7 * sc, 13 * sc),
+		c + Vector2(0, 15 * sc),
+		c + Vector2(-7 * sc, 13 * sc),
+		c + Vector2(-11 * sc, 2 * sc),
+	])
+	ci.draw_colored_polygon(pts, Color(1.0, 0.78, 0.12))
+	ci.draw_circle(c + Vector2(-3.5 * sc, 2 * sc), 4.0 * sc, Color(1.0, 0.97, 0.78, 0.9))
+
+func _draw_nectar_hud(ci: CanvasItem) -> void:
+	# 场内掉落的黄金花蜜滴
+	for nd in nectar_drops:
+		var p: Vector2 = nd["pos"]
+		var bob := sin(float(nd["t"]) * 4.5) * 4.0
+		DU.ellipse(ci, p + Vector2(0, 16), 14, 5, Color(0, 0, 0, 0.25))
+		_draw_nectar_drop(ci, p + Vector2(0, -6 + bob), 1.05, float(nd["t"]))
+	# 爆发金色闪光
+	if nectar_burst_flash > 0.0:
+		ci.draw_rect(Rect2(-G.off().x - 20, -20, 1320 + G.off().x * 2.0, 760), Color(1.0, 0.9, 0.35, 0.18 * nectar_burst_flash))
+	# 底部黄金花蜜槽位
+	var nr := nectar_rect()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.28, 0.18, 0.06, 0.92) if selected != "nectar" else Color(0.55, 0.38, 0.08, 0.96)
+	sb.border_color = Color(1.0, 0.88, 0.3) if selected == "nectar" else Color(0.78, 0.6, 0.25)
+	sb.set_border_width_all(3 if selected == "nectar" else 2)
+	sb.set_corner_radius_all(18)
+	ci.draw_style_box(sb, nr)
+	_draw_nectar_drop(ci, nr.position + Vector2(28, 30), 0.9, fog_t)
+	ci.draw_string(G.font_bold, nr.position + Vector2(50, 26), "黄金花蜜 [E]" if not touch else "黄金花蜜", HORIZONTAL_ALIGNMENT_LEFT, 160, 16, Color(1.0, 0.93, 0.65))
+	if sandbox:
+		ci.draw_string(G.font_bold, nr.position + Vector2(54, 49), "无限爆发", HORIZONTAL_ALIGNMENT_LEFT, 160, 17, Color(1.0, 0.88, 0.3))
+	else:
+		for i in NECTAR_MAX:
+			var cx := nr.position.x + 68.0 + float(i) * 44.0
+			var cy := nr.position.y + 44.0
+			var full := i < nectar
+			ci.draw_circle(Vector2(cx, cy), 12.0, Color(0.18, 0.11, 0.04))
+			ci.draw_circle(Vector2(cx, cy), 9.5, Color(1.0, 0.82, 0.18) if full else Color(0.35, 0.26, 0.16))
+			if full:
+				ci.draw_circle(Vector2(cx - 2.5, cy - 2.5), 3.0, Color(1.0, 0.98, 0.8))
+
+func _draw_boss_overlay(ci: CanvasItem) -> void:
+	# 狂暴红金闪光
+	if boss_rage_flash > 0.0:
+		ci.draw_rect(Rect2(-G.off().x - 20, -20, 1320 + G.off().x * 2.0, 760), Color(1.0, 0.22, 0.12, 0.22 * boss_rage_flash))
+	# 醒目顶部居中 BOSS 大血条（位于顶栏 y=122 与草坪 y=215 之间，不挡操作）
+	if boss != null and is_instance_valid(boss) and not boss.dead:
+		var br := Rect2(310, 134, 660, 38)
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(0.18, 0.05, 0.04, 0.92)
+		bsb.border_color = Color(1.0, 0.35, 0.2) if boss.boss_enraged else Color(0.95, 0.75, 0.28)
+		bsb.set_border_width_all(3)
+		bsb.set_corner_radius_all(10)
+		ci.draw_style_box(bsb, br)
+		var ratio := clampf(boss.hp / maxf(1.0, boss.max_hp), 0.0, 1.0)
+		var inner := Rect2(br.position + Vector2(180, 9), Vector2(br.size.x - 290, 20))
+		ci.draw_rect(inner, Color(0.28, 0.12, 0.1))
+		var fill_col := Color(0.95, 0.25, 0.18) if boss.boss_enraged else Color(0.95, 0.62, 0.15)
+		ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x * ratio, inner.size.y)), fill_col)
+		ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x * ratio, 6)), Color(1.0, 0.9, 0.6, 0.65))
+		# 50% 狂暴阶段刻度线
+		var mx := inner.position.x + inner.size.x * 0.5
+		ci.draw_line(Vector2(mx, inner.position.y - 3), Vector2(mx, inner.end.y + 3), Color(1.0, 0.95, 0.75), 2.5)
+		var bnm := str(D.ENEMIES[boss.kind]["name"])
+		var tag := "【狂暴】" if boss.boss_enraged else "【首领】"
+		ci.draw_string(G.font_bold, br.position + Vector2(12, 26), tag + bnm, HORIZONTAL_ALIGNMENT_LEFT, 166, 16, Color(1.0, 0.45, 0.35) if boss.boss_enraged else Color(1.0, 0.9, 0.55))
+		ci.draw_string(G.font_bold, Vector2(inner.end.x + 8, br.position.y + 26), "%d / %d" % [int(ceil(maxf(0.0, boss.hp))), int(boss.max_hp)], HORIZONTAL_ALIGNMENT_RIGHT, 94, 15, Color(1.0, 0.95, 0.85))
+	# 专属首领登场横幅（2.4 秒自动滑入淡出，不挡操作）
+	if boss_intro_t > 0.0 and D.ENEMIES.has(boss_intro_kind):
+		var a := clampf(minf((2.4 - boss_intro_t) * 4.0, boss_intro_t * 2.2), 0.0, 1.0)
+		var hr := Rect2(260, 224, 760, 104)
+		var hsb := StyleBoxFlat.new()
+		hsb.bg_color = Color(0.22, 0.04, 0.04, 0.9 * a)
+		hsb.border_color = Color(1.0, 0.8, 0.25, 0.95 * a)
+		hsb.set_border_width_all(4)
+		hsb.set_corner_radius_all(16)
+		ci.draw_style_box(hsb, hr)
+		var info: Array = BOSS_INFO.get(boss_intro_kind, ["强力首领", "全力守卫花园防线！"])
+		var head := "⚠ 首领降临 · %s（%s）" % [D.ENEMIES[boss_intro_kind]["name"], info[0]]
+		ci.draw_string(G.font_bold, hr.position + Vector2(0, 48), head, HORIZONTAL_ALIGNMENT_CENTER, hr.size.x, 30, Color(1.0, 0.9, 0.35, a))
+		ci.draw_string(G.font, hr.position + Vector2(0, 82), str(info[1]), HORIZONTAL_ALIGNMENT_CENTER, hr.size.x, 20, Color(1.0, 0.92, 0.82, a))
+
+
+# ---------------- v2.4 自由沙盒演武场 ----------------
+func _sb_enemy_pool() -> Array:
+	var pool: Array = []
+	for k in D.ENEMIES.keys():
+		if k != "caterpillar_small":
+			pool.append(str(k))
+	return pool
+
+func _sb_apply_page(pg: int) -> void:
+	var per := 8
+	var total_pages := maxi(1, int(ceil(float(D.PLANT_ORDER.size()) / float(per))))
+	sb_page = posmod(pg, total_pages)
+	cards.clear()
+	var i0 := sb_page * per
+	for i in range(i0, mini(i0 + per, D.PLANT_ORDER.size())):
+		var pid: String = str(D.PLANT_ORDER[i])
+		cards.append(pid)
+		cd[pid] = 0.0
+	selected = ""
+	sel_idx = -1
+	_setup_cards()
+	if sb_page_lbl != null:
+		sb_page_lbl.text = "%d/%d" % [sb_page + 1, total_pages]
+
+func _sb_set_theme(ti: int) -> void:
+	theme_idx = posmod(ti, THEMES.size())
+	theme = THEMES[theme_idx]
+	if world != null:
+		world.modulate = ENT_TINT[theme_idx]
+	ambient_init = false
+	G.play_music("ch%d" % (theme_idx + 1))
+	if sb_scene_btn != null:
+		sb_scene_btn.text = "场景:" + D.THEME_NAMES[theme_idx]
+
+func _sb_spawn_selected(force_boss: bool = false) -> void:
+	var r := sb_row if sb_row >= 0 else rng.randi_range(0, ROWS - 1)
+	var kind := ""
+	if force_boss:
+		kind = str(D.BOSSES[posmod(sb_boss_idx, D.BOSSES.size())])
+		sb_boss_idx = posmod(sb_boss_idx + 1, D.BOSSES.size())
+	else:
+		var pool := _sb_enemy_pool()
+		kind = str(pool[posmod(sb_enemy_idx, pool.size())])
+	spawn_enemy(kind, r, LAWN_X + CW * COLS + 35.0)
+	_say("已刷出：%s（第 %d 行）" % [D.ENEMIES[kind]["name"], r + 1])
+
+func _sb_clear_plants() -> void:
+	for r in ROWS:
+		for c in COLS:
+			if grid[r][c] != null:
+				remove_plant(grid[r][c])
+	G.play("shovel")
+	_say("已清空全部植物")
+
+func _sb_clear_enemies() -> void:
+	for e in enemies.duplicate():
+		if is_instance_valid(e):
+			e.queue_free()
+	enemies.clear()
+	boss = null
+	G.play("pop")
+	_say("已清空全部害虫")
+
+func _build_sandbox_ui() -> void:
+	var ui_layer := CanvasLayer.new()
+	ui_layer.layer = 15
+	ui_layer.name = "SandboxLayer"
+	add_child(ui_layer)
+	# 植物卡片翻页按钮（放在铲子右侧、顶栏下半区，不挡进度条）
+	var pbox := HBoxContainer.new()
+	pbox.position = Vector2(G.off().x + 812, 84)
+	pbox.add_theme_constant_override("separation", 4)
+	ui_layer.add_child(pbox)
+	var prev_p := UI.button("◀植物", Vector2(72, 34), 14)
+	prev_p.pressed.connect(func(): _sb_apply_page(sb_page - 1))
+	pbox.add_child(prev_p)
+	sb_page_lbl = UI.label("1/8", 16, Color(1, 0.95, 0.65), true, 4)
+	sb_page_lbl.custom_minimum_size = Vector2(44, 34)
+	pbox.add_child(sb_page_lbl)
+	var next_p := UI.button("植物▶", Vector2(72, 34), 14)
+	next_p.pressed.connect(func(): _sb_apply_page(sb_page + 1))
+	pbox.add_child(next_p)
+
+	# 底部沙盒演武控制栏（位于黄金花蜜槽右侧 y=650，绝不遮挡草坪）
+	sb_bar = HBoxContainer.new()
+	sb_bar.position = Vector2(G.off().x + 510, 650)
+	sb_bar.add_theme_constant_override("separation", 6)
+	ui_layer.add_child(sb_bar)
+	sb_scene_btn = UI.button("场景:" + D.THEME_NAMES[theme_idx], Vector2(126, 48), 15)
+	sb_scene_btn.pressed.connect(func(): _sb_set_theme(theme_idx + 1))
+	sb_bar.add_child(sb_scene_btn)
+	var pool := _sb_enemy_pool()
+	sb_enemy_btn = UI.button("虫:" + str(D.ENEMIES[pool[0]]["name"]), Vector2(138, 48), 15)
+	sb_enemy_btn.pressed.connect(func():
+		var pl := _sb_enemy_pool()
+		sb_enemy_idx = posmod(sb_enemy_idx + 1, pl.size())
+		sb_enemy_btn.text = "虫:" + str(D.ENEMIES[pl[sb_enemy_idx]]["name"]))
+	sb_bar.add_child(sb_enemy_btn)
+	sb_row_btn = UI.button("行:随机", Vector2(82, 48), 15)
+	sb_row_btn.pressed.connect(func():
+		sb_row = -1 if sb_row >= ROWS - 1 else sb_row + 1
+		sb_row_btn.text = "行:随机" if sb_row < 0 else "第%d行" % (sb_row + 1))
+	sb_bar.add_child(sb_row_btn)
+	var sp_btn := UI.button("刷虫", Vector2(68, 48), 16)
+	sp_btn.pressed.connect(func(): _sb_spawn_selected(false))
+	sb_bar.add_child(sp_btn)
+	var boss_btn := UI.button("刷BOSS", Vector2(88, 48), 16)
+	boss_btn.modulate = Color(1.05, 0.88, 0.72)
+	boss_btn.pressed.connect(func(): _sb_spawn_selected(true))
+	sb_bar.add_child(boss_btn)
+	var cp_btn := UI.button("清植物", Vector2(76, 48), 15)
+	cp_btn.pressed.connect(_sb_clear_plants)
+	sb_bar.add_child(cp_btn)
+	var ce_btn := UI.button("清害虫", Vector2(76, 48), 15)
+	ce_btn.pressed.connect(_sb_clear_enemies)
+	sb_bar.add_child(ce_btn)
+	var rst_btn := UI.button("重置", Vector2(62, 48), 15)
+	rst_btn.pressed.connect(func():
+		_sb_clear_plants()
+		_sb_clear_enemies()
+		dew = 99999
+		nectar = NECTAR_MAX)
+	sb_bar.add_child(rst_btn)

@@ -120,7 +120,7 @@ func draw_bg_tex(i: int, dim: float = 0.0) -> void:
 	var o := G.off()
 	if not G.bg_tex.is_empty():
 		var bt: Texture2D = G.bg_tex[clampi(i, 0, G.bg_tex.size() - 1)]
-		draw_texture_rect(bt, Rect2(-o, Vector2(1280, 720) + o * 2.0), false)
+		G.draw_mirror(self, bt, o.x, 0.0)
 	if dim > 0.0:
 		draw_rect(Rect2(-o, Vector2(1280, 720) + o * 2.0), Color(0.05, 0.08, 0.03, dim))
 

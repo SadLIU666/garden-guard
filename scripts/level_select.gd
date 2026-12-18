@@ -20,6 +20,9 @@ var chapter := -1
 var sel := 0
 var t := 0.0
 var tabs: Array = []
+var tab_sc: ScrollContainer = null
+var tab_prev_btn: Button = null
+var tab_next_btn: Button = null
 var info: Control = null
 var chap_lbl: Label
 var hover_node := -1
@@ -38,21 +41,30 @@ func _ready() -> void:
 	chap_lbl.position = Vector2(28, 10)
 	chap_lbl.size = Vector2(560, 60)
 	add_child(chap_lbl)
-	var sc := ScrollContainer.new()
-	sc.position = Vector2(28, 80)
-	sc.size = Vector2(1224, 54)
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	add_child(sc)
+	tab_prev_btn = UI.button("◀", Vector2(40, 40), 18)
+	tab_prev_btn.position = Vector2(16, 82)
+	tab_prev_btn.pressed.connect(func(): _scroll_tabs(-348))
+	add_child(tab_prev_btn)
+	tab_sc = ScrollContainer.new()
+	tab_sc.position = Vector2(62, 80)
+	tab_sc.size = Vector2(1156, 48)
+	tab_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	UI.touch_scroll(tab_sc, true)
+	add_child(tab_sc)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
-	sc.add_child(hb)
+	tab_sc.add_child(hb)
 	for c in D.CHAPTERS.size():
 		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(110, 40), 14)
 		var cc := c
 		b.pressed.connect(func(): _goto(cc))
 		hb.add_child(b)
 		tabs.append(b)
+	tab_next_btn = UI.button("▶", Vector2(40, 40), 18)
+	tab_next_btn.position = Vector2(1224, 82)
+	tab_next_btn.pressed.connect(func(): _scroll_tabs(348))
+	add_child(tab_next_btn)
 	var alm := UI.button("图鉴", Vector2(110, 50), 22)
 	alm.position = Vector2(1010, 16)
 	alm.pressed.connect(func(): main.show_almanac("select"))
@@ -93,11 +105,26 @@ func _goto(c: int) -> void:
 			break
 	_refresh()
 
+func _scroll_tabs(dx: int) -> void:
+	if tab_sc == null:
+		return
+	G.play("click")
+	var max_x := maxi(0, D.CHAPTERS.size() * 116 - int(tab_sc.size.x))
+	tab_sc.scroll_horizontal = clampi(tab_sc.scroll_horizontal + dx, 0, max_x)
+
+func _scroll_tab_into_view(c: int) -> void:
+	if tab_sc == null:
+		return
+	var target := c * 116 - int(tab_sc.size.x * 0.5) + 55
+	var max_x := maxi(0, D.CHAPTERS.size() * 116 - int(tab_sc.size.x))
+	tab_sc.scroll_horizontal = clampi(target, 0, max_x)
+
 func _refresh() -> void:
 	chap_lbl.text = "%s · %s" % [CH_NUM[chapter], D.CHAPTERS[chapter]["name"]]
 	for c in tabs.size():
 		tabs[c].disabled = not _chapter_open(c)
 		tabs[c].modulate = Color(1.15, 1.1, 0.8) if c == chapter else Color.WHITE
+	call_deferred("_scroll_tab_into_view", chapter)
 	_build_info()
 
 func _node_pos(k: int) -> Vector2:
