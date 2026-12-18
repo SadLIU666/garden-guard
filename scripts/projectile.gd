@@ -234,11 +234,11 @@ func _draw() -> void:
 			"pome": draw_circle(p, 3.5 * k, Color(1.0, 0.35, 0.4, 0.3 * k))
 			"sun": draw_circle(p, 12.0 * k, Color(1.0, 0.8, 0.3, 0.3 * k))
 			"bomb": draw_circle(p, 3.0 * k, Color(0.4, 0.3, 0.25, 0.3 * k))
-		"ricochet": draw_circle(p, 5.5 * k, Color(1.0, 0.65, 0.2, 0.45 * k))
-		"glue": draw_circle(p, 5.5 * k, Color(1.0, 0.78, 0.18, 0.45 * k))
-		"star": draw_circle(p, 6.0 * k, Color(1.0, 0.94, 0.42, 0.5 * k))
-		"mortar": draw_circle(p, 7.0 * k, Color(0.95, 0.5, 0.15, 0.4 * k))
-		"frostbell": draw_circle(p, 6.0 * k, Color(0.65, 0.92, 1.0, 0.45 * k))
+			"ricochet": draw_circle(p, 5.5 * k, Color(1.0, 0.65, 0.2, 0.45 * k))
+			"glue": draw_circle(p, 5.5 * k, Color(1.0, 0.78, 0.18, 0.45 * k))
+			"star": draw_circle(p, 6.0 * k, Color(1.0, 0.94, 0.42, 0.5 * k))
+			"mortar": draw_circle(p, 7.0 * k, Color(0.95, 0.5, 0.15, 0.4 * k))
+			"frostbell": draw_circle(p, 6.0 * k, Color(0.65, 0.92, 1.0, 0.45 * k))
 	match kind:
 		"seed":
 			# 3D 渲染的尖刺种子，边飞边转

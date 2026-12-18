@@ -62,7 +62,7 @@ func _process(delta: float) -> void:
 		modulate.a = 0.55 + 0.45 * absf(cos(t * 6.0))
 
 func can_auto() -> bool:
-	return not collected and not falling and pop_t < 0.0 and ground_t > 0.6
+	return not collected and not falling and pop_t < 0.0 and ground_t > 0.45
 
 func collect(to: Vector2) -> void:
 	collected = true

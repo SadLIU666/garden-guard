@@ -106,6 +106,11 @@ func _ready() -> void:
 	_toggle(g3, "新角色提示", G.tips_on, func(on):
 		G.tips_on = on
 		G.save_game())
+	_label(g3, "快捷键")
+	var hk := UI.label("1-9/0选卡 · 空格/Esc暂停 · Q铲子 · 右键取消 · F/Tab/X切倍速", 15, INK2)
+	hk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hk.custom_minimum_size = Vector2(360, 0)
+	g3.add_child(hk)
 
 	_section(vb, "存档")
 	var g4 := _grid(vb)

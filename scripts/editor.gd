@@ -316,41 +316,88 @@ func _build_bottom() -> void:
 	var all := G.custom_load_all()
 	for i in G.CUSTOM_SLOTS:
 		var ii := i
-		var nm := "空" if all[i] == null else str((all[i] as Dictionary).get("name", "关卡"))
-		if nm.length() > 4:
-			nm = nm.substr(0, 4) + "…"
-		var b := _small("%d·%s" % [i + 1, nm], i == slot, 112, 58)
-		b.add_theme_font_size_override("font_size", 17)
+		var nm := "空" if all[i] == null else str((all[i] as Dictionary).get("name", "关"))
+		if nm.length() > 2:
+			nm = nm.substr(0, 2)
+		var b := _small("%d·%s" % [i + 1, nm], i == slot, 76, 54)
+		b.add_theme_font_size_override("font_size", 14)
 		b.pressed.connect(func():
 			slot = ii
 			_build_bottom())
 		bottom.add_child(b)
-	var sv := UI.button("保存", Vector2(96, 58), 22)
+	var sv := UI.button("保存", Vector2(72, 54), 18)
 	sv.pressed.connect(func():
 		G.custom_save(slot, data.duplicate(true))
-		_say("已保存到存档位 %d" % (slot + 1))
+		_say("已保存到槽位 %d" % (slot + 1))
 		_build_bottom())
 	bottom.add_child(sv)
-	var ld := UI.button("读取", Vector2(96, 58), 22)
+	var ld := UI.button("读取", Vector2(72, 54), 18)
 	ld.pressed.connect(func():
 		var a2 := G.custom_load_all()
 		if a2[slot] == null:
-			_say("存档位 %d 还是空的" % (slot + 1))
+			_say("槽位 %d 是空的" % (slot + 1))
 			return
 		data = (a2[slot] as Dictionary).duplicate(true)
 		cur = 0
-		_say("已读取存档位 %d" % (slot + 1))
+		_say("已读取槽位 %d" % (slot + 1))
 		_rebuild())
 	bottom.add_child(ld)
-	var nw := UI.button("新建", Vector2(96, 58), 22)
+	var dl := UI.button("删", Vector2(48, 54), 18)
+	dl.pressed.connect(func():
+		G.custom_delete(slot)
+		_say("已清空槽位 %d" % (slot + 1))
+		_build_bottom())
+	bottom.add_child(dl)
+	var ex := UI.button("分享码", Vector2(88, 54), 17)
+	ex.pressed.connect(_export_code)
+	bottom.add_child(ex)
+	var im := UI.button("导入码", Vector2(88, 54), 17)
+	im.pressed.connect(_import_code)
+	bottom.add_child(im)
+	var nw := UI.button("新建", Vector2(70, 54), 18)
 	nw.pressed.connect(func():
 		data = D.empty_custom()
 		cur = 0
 		_rebuild())
 	bottom.add_child(nw)
-	var go := UI.button("试玩！", Vector2(150, 58), 28)
+	var go := UI.button("试玩！", Vector2(104, 54), 22)
 	go.pressed.connect(_play)
 	bottom.add_child(go)
+
+func _export_code() -> void:
+	var raw := JSON.stringify(data)
+	var code := "GG23:" + Marshalls.utf8_to_base64(raw)
+	DisplayServer.clipboard_set(code)
+	var te := LineEdit.new()
+	te.text = code
+	te.editable = false
+	te.custom_minimum_size = Vector2(520, 40)
+	var p := UI.panel("导出关卡分享码（已复制到剪贴板）", "把这段分享码发给好友，在编辑器点「导入码」即可游玩！", [["知道了", Callable()]], te, true)
+	add_child(p)
+
+func _import_code() -> void:
+	var te := LineEdit.new()
+	te.placeholder_text = "粘贴 GG23:... 分享码"
+	te.custom_minimum_size = Vector2(520, 42)
+	var p := UI.panel("导入关卡分享码", "粘贴别人分享的关卡码，导入到当前槽位。", [
+		["导入", func():
+			var s := te.text.strip_edges()
+			if not s.begins_with("GG23:"):
+				_say("分享码格式不对（需以 GG23: 开头）")
+				return
+			var dec := Marshalls.base64_to_utf8(s.substr(5))
+			var parsed = JSON.parse_string(dec)
+			if not (parsed is Dictionary) or not parsed.has("wave_list"):
+				_say("分享码内容无效")
+				return
+			data = parsed
+			cur = 0
+			G.custom_save(slot, data.duplicate(true))
+			_say("导入成功！已存入槽位 %d" % (slot + 1))
+			_rebuild()],
+		["取消", Callable()]
+	], te, true)
+	add_child(p)
 
 func _play() -> void:
 	var n := 0

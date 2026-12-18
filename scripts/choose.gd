@@ -125,6 +125,46 @@ func _ready() -> void:
 	start_btn = UI.button("开始战斗！", Vector2(320, 62), 30)
 	start_btn.pressed.connect(_start)
 	rv.add_child(start_btn)
+	# v2.3 沿用上次阵容 + 3 套自定义预设
+	var last_b := UI.button("沿用上次阵容", Vector2(320, 40), 19)
+	last_b.pressed.connect(func():
+		var arr := []
+		for pid in G.loadout:
+			if pool.has(pid) and arr.size() < slots:
+				arr.append(pid)
+		if not arr.is_empty():
+			game.cards = arr
+			G.play("card")
+			_changed()
+		else:
+			G.play("deny", 0.1))
+	rv.add_child(last_b)
+	var pr_row := HBoxContainer.new()
+	pr_row.add_theme_constant_override("separation", 6)
+	for pi in 3:
+		var idx := pi
+		var lb := UI.button("预设%d" % (pi + 1), Vector2(64, 34), 15)
+		lb.pressed.connect(func():
+			var arr2 := []
+			for pid in G.deck_presets[idx]:
+				if pool.has(pid) and arr2.size() < slots:
+					arr2.append(pid)
+			if not arr2.is_empty():
+				game.cards = arr2
+				G.play("card")
+				_changed()
+			else:
+				G.play("deny", 0.1))
+		pr_row.add_child(lb)
+		var sb2 := UI.button("存", Vector2(36, 34), 14)
+		sb2.pressed.connect(func():
+			if not game.cards.is_empty():
+				G.deck_presets[idx] = game.cards.duplicate()
+				G.save_game()
+				G.play("unlock", 0.1)
+				info_name.text = "已保存到预设 %d" % (idx + 1))
+		pr_row.add_child(sb2)
+	rv.add_child(pr_row)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var clear := UI.button("清空", Vector2(155, 46), 22)

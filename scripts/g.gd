@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.2.0"
+const VERSION := "v2.3.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -27,6 +27,7 @@ var seen_pests: Array = []   # 遇到过的害虫（图鉴）
 var endless_best := 0
 var endless_open := false
 var loadout: Array = []      # 上次带的植物
+var deck_presets: Array = [[], [], []]   # v2.3 自定义选卡预设（3 套）
 var args := PackedStringArray()
 var sounds := {}
 var players: Array = []
@@ -84,7 +85,7 @@ var skin_sel: Dictionary = {}    # 植物 -> 当前皮肤 id
 var custom_level: Dictionary = {} # 编辑器正在试玩的关卡
 var editor_state: Dictionary = {} # 从试玩回到编辑器时恢复
 const CUSTOM_PATH := "user://custom_levels.cfg"
-const CUSTOM_SLOTS := 6
+const CUSTOM_SLOTS := 8
 var music: AudioStreamPlayer
 var music_name := ""
 var toast_layer: CanvasLayer
@@ -356,6 +357,9 @@ func load_save() -> void:
 	upg = u0 if u0 is Dictionary else {}
 	var e0 = cf.get_value("extra", "endless_scores", [])
 	endless_scores = e0 if e0 is Array else []
+	var dp0 = cf.get_value("extra", "deck_presets", [[], [], []])
+	if dp0 is Array and dp0.size() == 3:
+		deck_presets = dp0
 	var d0 = cf.get_value("extra", "daily_best", {})
 	daily_best = d0 if d0 is Dictionary else {}
 	# v1.2 新字段：旧存档没有这些键，读到默认值就行（自然迁移）
@@ -512,6 +516,7 @@ func save_game() -> void:
 	cf.set_value("extra", "seeds", seeds)
 	cf.set_value("extra", "upg", upg)
 	cf.set_value("extra", "endless_scores", endless_scores)
+	cf.set_value("extra", "deck_presets", deck_presets)
 	cf.set_value("extra", "daily_best", daily_best)
 	cf.set_value("settings", "difficulty", difficulty)
 	cf.set_value("settings", "game_speed", game_speed)
@@ -1096,6 +1101,14 @@ func custom_load_all() -> Array:
 		res.append(v if v is Dictionary else null)
 	return res
 
+func custom_delete(slot: int) -> void:
+	var cf := ConfigFile.new()
+	cf.load(CUSTOM_PATH)
+	if cf.has_section_key("levels", "slot%d" % slot):
+		cf.erase_section_key("levels", "slot%d" % slot)
+	if not has_arg("--no-save"):
+		cf.save(CUSTOM_PATH)
+
 func custom_save(slot: int, data: Dictionary) -> void:
 	var cf := ConfigFile.new()
 	cf.load(CUSTOM_PATH)
@@ -1342,3 +1355,77 @@ func garden_claim() -> int:
 func garden_plant_cost(id: String) -> int:
 	return 3 if id in ["dew", "burr", "shell"] else (5 if id in ["mint", "frost", "vine"] else 8)
 
+
+
+const RARE_POTS := [
+	{"id": "star_pot", "name": "金星水晶盆", "desc": "夜晚会散发柔和星辉的稀有盆栽"},
+	{"id": "coral_pot", "name": "珊瑚贝壳钵", "desc": "带着海风气息的粉红珊瑚小盆栽"},
+	{"id": "moss_jar", "name": "月光青苔瓶", "desc": "玻璃瓶中常年微光闪烁的微型苔藓园"},
+	{"id": "cloud_bell", "name": "云端铃兰钵", "desc": "轻飘飘仿佛浮在云朵上的雪白铃兰"},
+	{"id": "jade_bamboo", "name": "翡翠竹影盆", "desc": "枝叶如玉雕般温润的迷你翠竹"},
+	{"id": "amber_sprout", "name": "琥珀星芽碗", "desc": "包裹着金色露珠的古老琥珀嫩芽"},
+]
+
+func garden_ensure_v23() -> void:
+	garden_init()
+	if not garden.has("harvests"):
+		garden["harvests"] = 0
+	if not garden.has("rare_pots"):
+		garden["rare_pots"] = []
+	for pl in garden["plots"]:
+		if not pl.has("watered"):
+			pl["watered"] = ""
+		if not pl.has("growth"):
+			pl["growth"] = 0
+
+func garden_water(i: int) -> Dictionary:
+	garden_ensure_v23()
+	var pl: Dictionary = garden["plots"][i]
+	if str(pl.get("plant", "")) == "":
+		return {"ok": false, "msg": "空花圃无法浇水"}
+	var td := Time.get_date_string_from_system()
+	if str(pl.get("watered", "")) == td:
+		return {"ok": false, "msg": "今天已经浇过水啦"}
+	pl["watered"] = td
+	pl["growth"] = mini(3, int(pl.get("growth", 0)) + 1)
+	var found := _try_discover_pot(0.35)
+	save_game()
+	return {"ok": true, "growth": int(pl["growth"]), "pot": found}
+
+func garden_harvest(i: int) -> Dictionary:
+	garden_ensure_v23()
+	var pl: Dictionary = garden["plots"][i]
+	if str(pl.get("plant", "")) == "" or int(pl.get("growth", 0)) < 2:
+		return {"ok": false, "msg": "还没成熟，先多浇浇水吧"}
+	var reward_seeds := 3 + int(pl.get("level", 0)) * 2
+	seeds += reward_seeds
+	pl["growth"] = 0
+	garden["harvests"] = int(garden.get("harvests", 0)) + 1
+	var hv: int = int(garden["harvests"])
+	var skin_unlocked := ""
+	if hv >= 3 and not owns_skin("dew", "starlight"):
+		_own_free_skin("starlight")
+		skin_unlocked = "星辉"
+	elif hv >= 6 and not owns_skin("dew", "coral"):
+		_own_free_skin("coral")
+		skin_unlocked = "珊瑚"
+	var found := _try_discover_pot(0.55)
+	save_game()
+	return {"ok": true, "seeds": reward_seeds, "skin": skin_unlocked, "pot": found}
+
+func _try_discover_pot(chance: float) -> String:
+	var owned_pots: Array = garden.get("rare_pots", [])
+	if owned_pots.size() >= RARE_POTS.size():
+		return ""
+	if randf() > chance:
+		return ""
+	var cands := []
+	for rp in RARE_POTS:
+		if not owned_pots.has(rp["id"]):
+			cands.append(rp)
+	if cands.is_empty():
+		return ""
+	var pick: Dictionary = cands[randi() % cands.size()]
+	owned_pots.append(pick["id"])
+	garden["rare_pots"] = owned_pots
+	return str(pick["name"])

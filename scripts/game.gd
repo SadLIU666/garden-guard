@@ -981,7 +981,7 @@ func lob2_land(b) -> void:
 				if c.dead or absi(c.row - b.row) > 1 or c.under or c.submerged:
 					continue
 				if absf(c.position.x - cx) < CW * 1.3:
-					var dm := b.dmg if c == e else 50.0
+					var dm: float = b.dmg if c == e else 50.0
 					var km: bool = c.take_damage(dm, false, "cone", 10.0)
 					record_dmg(b.src_plant, dm, km)
 					hit_fx("pome", c.hit_point(), dm, km)
@@ -2007,7 +2007,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ki := num_keys.find(event.keycode)
 			if ki >= 0 and ki < cards.size():
 				var cid: String = str(cards[ki])
-				if float(cds.get(cid, 0.0)) <= 0.0 and dew >= int(D.PLANTS[cid]["cost"]):
+				if float(cd.get(cid, 0.0)) <= 0.0 and dew >= int(D.PLANTS[cid]["cost"]):
 					selected = "" if (selected == cid and sel_idx == ki) else cid
 					sel_idx = -1 if selected == "" else ki
 					G.play("card", 0.05)
@@ -2130,8 +2130,8 @@ func _click_cell(cell: Vector2i) -> void:
 			else:
 				var cost := int(D.PLANTS[selected]["cost"])
 				dew -= cost
-	stat_dew_spent += cost
-	stat_planted += 1
+				stat_dew_spent += cost
+				stat_planted += 1
 				cd[selected] = float(D.PLANTS[selected]["cd"])
 				place_plant(selected, cell.y, cell.x)
 			G.play("plant_water" if is_water(cell.y) else "plant")

@@ -1,11 +1,12 @@
-; 花园守卫战 Windows 安装包（NSIS）
+﻿; 花园守卫战 Windows 安装包（NSIS）
 ; 用法：makensis -DSRC=<含 GardenGuard.exe 的目录> -DOUT=<输出 exe> -DICON=<icon.ico> tools/installer.nsi
 Unicode true
+SetFont "Noto Sans CJK SC" 9
 SetCompressor /SOLID lzma
 
 !define APPNAME "花园守卫战"
 !define APPID "GardenGuard"
-!define VERSION "2.2.0"
+!define VERSION "2.3.0"
 !define PUBLISHER "SadLIU666"
 !define URL "https://github.com/SadLIU666/garden-guard"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\GardenGuard"
@@ -19,7 +20,7 @@ InstallDirRegKey HKLM "Software\${APPID}" "InstallDir"
 RequestExecutionLevel admin
 BrandingText "${APPNAME} v${VERSION}"
 
-VIProductVersion "2.2.0.0"
+VIProductVersion "2.3.0.0"
 VIAddVersionKey /LANG=0 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=0 "CompanyName" "${PUBLISHER}"
 VIAddVersionKey /LANG=0 "FileDescription" "${APPNAME} 安装程序"

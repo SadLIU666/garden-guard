@@ -1,5 +1,5 @@
 extends Control
-# v2.2 花园养成：花种装饰小花园，已种植物每天领花种
+# v2.3 花园养成：种植、浇水互动、成熟收获、花园限定皮肤里程碑、稀有盆栽图鉴
 
 const UI = preload("res://scripts/ui.gd")
 const D = preload("res://scripts/data.gd")
@@ -11,10 +11,11 @@ var t := 0.0
 var sel := ""
 var msg := ""
 var msg_t := 0.0
+var drops: Array = []   # 浇水水滴粒子 [[pos, vel, life]]
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	G.garden_init()
+	G.garden_ensure_v23()
 	G.play_music("menu")
 	UI.header(self, "花园养成", func():
 		if on_close.is_valid():
@@ -22,6 +23,7 @@ func _ready() -> void:
 	_build()
 
 func _build() -> void:
+	G.garden_ensure_v23()
 	for c in get_children():
 		if c is PanelContainer or c.name == "GardenUI":
 			c.queue_free()
@@ -30,34 +32,47 @@ func _build() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	var tip := UI.label("用花种把植物种进花圃。每天可领取一次花种奖励（种得越多领得越多）。", 20, Color(1, 1, 0.9), true, 6)
-	tip.position = Vector2(40, 96)
-	tip.size = Vector2(1200, 36)
+	var hv: int = int(G.garden.get("harvests", 0))
+	var rp_n: int = (G.garden.get("rare_pots", []) as Array).size()
+	var tip := UI.label("种花、每日浇水加速成长，成熟收获花种，累计收获解锁限定皮肤（%d/3 星辉 · %d/6 珊瑚）！" % [mini(hv, 3), mini(hv, 6)], 19, Color(1, 1, 0.9), true, 6)
+	tip.position = Vector2(40, 92)
+	tip.size = Vector2(1200, 34)
 	root.add_child(tip)
 	var seeds_l := UI.label("花种 %d" % G.seeds, 26, Color(1, 0.92, 0.4), true, 8)
-	seeds_l.position = Vector2(40, 132)
-	seeds_l.size = Vector2(240, 40)
+	seeds_l.position = Vector2(40, 130)
+	seeds_l.size = Vector2(200, 40)
 	root.add_child(seeds_l)
-	var claim := UI.button("领取今日花种" if G.garden_daily_ready() else "今日已领取", Vector2(220, 48), 22)
-	claim.position = Vector2(280, 128)
+	var claim := UI.button("领取今日花种" if G.garden_daily_ready() else "今日已领取", Vector2(210, 46), 21)
+	claim.position = Vector2(250, 126)
 	claim.disabled = not G.garden_daily_ready()
 	claim.pressed.connect(_claim)
 	root.add_child(claim)
+	var pots_btn := UI.button("稀有盆栽图鉴 (%d/%d)" % [rp_n, G.RARE_POTS.size()], Vector2(260, 46), 20)
+	pots_btn.position = Vector2(480, 126)
+	pots_btn.pressed.connect(_show_rare_pots)
+	root.add_child(pots_btn)
+
 	# 12 plots 3x4
 	var plots: Array = G.garden["plots"]
+	var td := Time.get_date_string_from_system()
 	for i in plots.size():
 		var r := i / 4
 		var c := i % 4
+		var pl: Dictionary = plots[i]
+		var pid := str(pl.get("plant", ""))
+		var gr := int(pl.get("growth", 0))
 		var b := Button.new()
-		b.position = Vector2(80 + c * 220, 200 + r * 150)
-		b.size = Vector2(200, 130)
+		b.position = Vector2(80 + c * 235, 194 + r * 148)
+		b.size = Vector2(215, 132)
 		b.add_theme_stylebox_override("normal", UI.wood("wood_card"))
 		b.add_theme_stylebox_override("hover", UI.wood("wood_card_sel"))
 		b.add_theme_stylebox_override("pressed", UI.wood("wood_card_sel"))
-		var pid := str(plots[i].get("plant", ""))
-		b.text = ("空花圃\n点我种植" if pid == "" else A.name_of(pid) + "\nLv.%d" % int(plots[i].get("level", 0)))
-		b.add_theme_font_size_override("font_size", 22)
-		# v2.2：默认按钮字色偏浅，在羊皮纸底上看不清，改为深棕色
+		if pid == "":
+			b.text = "空花圃\n点我种植"
+		else:
+			var st_txt := "★可收获！" if gr >= 2 else ("已浇水 成长%d/2" % gr if str(pl.get("watered", "")) == td else "待浇水 成长%d/2" % gr)
+			b.text = "\n\n%s Lv.%d\n%s" % [A.name_of(pid), int(pl.get("level", 0)), st_txt]
+		b.add_theme_font_size_override("font_size", 17)
 		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(st, Color(0.36, 0.22, 0.08))
 		var ii := i
@@ -68,12 +83,12 @@ func _build() -> void:
 			ic.texture = G.spr_tex(pid, 0)
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.position = Vector2(b.position.x + 60, b.position.y + 8)
-			ic.size = Vector2(80, 70)
+			ic.position = Vector2(b.position.x + 68, b.position.y + 6)
+			ic.size = Vector2(78, 62)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			root.add_child(ic)
 	var back := UI.button("返回标题", Vector2(180, 50), 24)
-	back.position = Vector2(1040, 640)
+	back.position = Vector2(1040, 646)
 	back.pressed.connect(func():
 		if on_close.is_valid():
 			on_close.call())
@@ -93,14 +108,57 @@ func _tap_plot(i: int) -> void:
 	var pl: Dictionary = plots[i]
 	if str(pl.get("plant", "")) != "":
 		var cost := 4 + int(pl.get("level", 0)) * 3
-		var p := UI.panel(A.name_of(pl["plant"]), "升级花费 %d 花种，每日多领 1 颗。" % cost, [
-			["升级", func(): _upgrade(i, cost)],
-			["铲掉（不退花种）", func(): _clear(i)],
-			["取消", Callable()]
-		], null, true)
+		var gr := int(pl.get("growth", 0))
+		var btns: Array = []
+		if gr >= 2:
+			btns.append(["收获花种！", func(): _harvest(i)])
+		else:
+			btns.append(["浇水成长", func(): _water(i)])
+		btns.append(["升级（%d种）" % cost, func(): _upgrade(i, cost)])
+		btns.append(["铲掉", func(): _clear(i)])
+		btns.append(["取消", Callable()])
+		var p := UI.panel(A.name_of(pl["plant"]), "Lv.%d · 成长进度 %d/2（满 2 可收获花种与限定外观进度）" % [int(pl.get("level", 0)), gr], btns, null, true)
 		add_child(p)
 		return
 	_pick_plant(i)
+
+func _water(i: int) -> void:
+	var res := G.garden_water(i)
+	if res["ok"]:
+		G.play("hit_water")
+		var r := i / 4
+		var c := i % 4
+		var origin := Vector2(188 + c * 235, 224 + r * 148)
+		for k in 12:
+			drops.append([origin + Vector2(randf_range(-30, 30), randf_range(-20, 0)), Vector2(randf_range(-40, 40), randf_range(-90, -20)), 0.8])
+		var extra := ("，意外发现稀有盆栽「%s」！" % str(res["pot"])) if str(res["pot"]) != "" else ""
+		_toast("浇水成功！成长 %d/2%s" % [int(res["growth"]), extra])
+	else:
+		_toast(str(res["msg"]))
+	_build()
+
+func _harvest(i: int) -> void:
+	var res := G.garden_harvest(i)
+	if res["ok"]:
+		G.play("unlock")
+		var m := "收获成功！花种 +%d" % int(res["seeds"])
+		if str(res["skin"]) != "":
+			m += " · 解锁限定皮肤「%s」！" % str(res["skin"])
+		if str(res["pot"]) != "":
+			m += " · 发现稀有盆栽「%s」！" % str(res["pot"])
+		_toast(m)
+	else:
+		_toast(str(res["msg"]))
+	_build()
+
+func _show_rare_pots() -> void:
+	var owned_pots: Array = G.garden.get("rare_pots", [])
+	var lines: Array = []
+	for rp in G.RARE_POTS:
+		var got := owned_pots.has(rp["id"])
+		lines.append("%s %s —— %s" % ["★" if got else "☆", rp["name"], rp["desc"] if got else "（浇水或收获时有几率发现）"])
+	var p := UI.panel("稀有盆栽图鉴（%d / %d）" % [owned_pots.size(), G.RARE_POTS.size()], "\n".join(lines), [["知道了", Callable()]], null, true)
+	add_child(p)
 
 func _pick_plant(i: int) -> void:
 	var opts: Array = []
@@ -108,7 +166,7 @@ func _pick_plant(i: int) -> void:
 		var cost := G.garden_plant_cost(pid)
 		opts.append([A.name_of(pid) + "（%d 花种）" % cost, func(): _plant(i, pid, cost)])
 	opts.append(["取消", Callable()])
-	var p := UI.panel("选择植物", "把已解锁的植物种进花圃，每天领花种。", opts.slice(0, mini(8, opts.size())), null, true)
+	var p := UI.panel("选择植物", "把已解锁的植物种进花圃，浇水成熟可收获花种与稀有盆栽。", opts.slice(0, mini(8, opts.size())), null, true)
 	add_child(p)
 
 func _plant(i: int, pid: String, cost: int) -> void:
@@ -116,7 +174,7 @@ func _plant(i: int, pid: String, cost: int) -> void:
 		_toast("花种不够")
 		return
 	G.seeds -= cost
-	G.garden["plots"][i] = {"plant": pid, "planted": Time.get_date_string_from_system(), "level": 0}
+	G.garden["plots"][i] = {"plant": pid, "planted": Time.get_date_string_from_system(), "level": 0, "watered": "", "growth": 0}
 	G.save_game()
 	G.play("plant")
 	_toast("种下了 %s" % A.name_of(pid))
@@ -134,22 +192,30 @@ func _upgrade(i: int, cost: int) -> void:
 	_build()
 
 func _clear(i: int) -> void:
-	G.garden["plots"][i] = {"plant": "", "planted": "", "level": 0}
+	G.garden["plots"][i] = {"plant": "", "planted": "", "level": 0, "watered": "", "growth": 0}
 	G.save_game()
 	G.play("shovel")
 	_build()
 
 func _toast(m: String) -> void:
 	msg = m
-	msg_t = 2.0
+	msg_t = 2.6
 
 func _process(delta: float) -> void:
 	t += delta
 	msg_t = maxf(0.0, msg_t - delta)
+	for i in range(drops.size() - 1, -1, -1):
+		drops[i][0] += drops[i][1] * delta
+		drops[i][1].y += 280.0 * delta
+		drops[i][2] -= delta
+		if drops[i][2] <= 0.0:
+			drops.remove_at(i)
 	queue_redraw()
 
 func _draw() -> void:
 	UI.draw_bg(self, Vector2(1280, 720), t)
+	for d in drops:
+		draw_circle(d[0], 5.0, Color(0.45, 0.88, 1.0, clampf(d[2], 0.0, 1.0)))
 	if msg_t > 0.0:
 		var a := clampf(msg_t, 0.0, 1.0)
-		draw_string(ThemeDB.fallback_font, Vector2(40, 680), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(1, 1, 0.85, a))
+		draw_string(G.font_bold, Vector2(40, 680), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 0.85, a))
