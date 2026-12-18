@@ -13,6 +13,10 @@ if os.path.exists(os.path.join(SRC, "sprites_v2.json")):
     d.update(json.load(open(os.path.join(SRC, "sprites_v2.json"))))
 if os.path.exists(os.path.join(SRC, "emit_v2.json")):
     E.update(json.load(open(os.path.join(SRC, "emit_v2.json"))))
+if os.path.exists(os.path.join(SRC, "sprites_v3.json")):
+    d.update(json.load(open(os.path.join(SRC, "sprites_v3.json"))))
+if os.path.exists(os.path.join(SRC, "emit_v3.json")):
+    E.update(json.load(open(os.path.join(SRC, "emit_v3.json"))))
 for var, base in (("dung_noball", "dung"), ("tortoise_nodome", "tortoise"), ("longhorn_noarmor", "longhorn")):
     if var not in E and base in E:
         E[var] = E[base]
@@ -42,6 +46,6 @@ for k, v in d.items():
     lines.append('\t"%s": {"frames": [%s], "atk": [%s], "anchor": Vector2(%.1f, %.1f), "size": Vector2(%d, %d), "body_w": %d, "bbox": Rect2(%d, %d, %d, %d), "pts": %s},' % (
         k, fr, at, v["anchor"][0], v["anchor"][1], v["size"][0], v["size"][1], w, bb[0], bb[1], w, h, pts_of(k)))
 lines.append("}")
-lines.append('const BGS := ["level1_morning", "level2_afternoon", "level3_dusk", "level4_greenhouse", "level5_boss", "level6_pond", "level7_bamboo", "level8_roof", "level9_snow", "level10_lair"]')
+lines.append('const BGS := ["level1_morning", "level2_afternoon", "level3_dusk", "level4_greenhouse", "level5_boss", "level6_pond", "level7_bamboo", "level8_roof", "level9_snow", "level10_lair", "level11_starlight", "level12_coral", "level13_cloud"]')
 open(OUT, "w").write("\n".join(lines) + "\n")
 print("wrote", len(d), "sprites")
