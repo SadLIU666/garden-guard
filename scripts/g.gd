@@ -749,7 +749,7 @@ func play_music(n: String) -> void:
 func apply_display() -> void:
 	apply_fps()
 	apply_quality()
-	if OS.has_feature("web") or OS.has_feature("mobile"):
+	if OS.has_feature("web") or OS.has_feature("mobile") or has_arg("--keep-res"):
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	if fullscreen:

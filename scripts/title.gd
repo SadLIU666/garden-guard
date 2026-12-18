@@ -13,43 +13,60 @@ var title_lbl: Label
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	title_lbl = UI.label("花园守卫战", 112, Color(1.0, 0.92, 0.35), true, 18)
-	title_lbl.position = Vector2(0, 60)
-	title_lbl.size = Vector2(1280, 160)
-	title_lbl.pivot_offset = Vector2(640, 80)
+	var web_or_mobile := OS.has_feature("web") or OS.has_feature("mobile")
+
+	# 左上角紧凑次级工具栏（设置 / 制作人员 / 反馈 / 退出），避免与底部进度及右上角帧率重叠
+	var util := HBoxContainer.new()
+	util.add_theme_constant_override("separation", 8)
+	util.position = Vector2(18, 16)
+	add_child(util)
+	var util_defs: Array = [
+		["设置", 76.0, func(): main.show_settings()],
+		["制作人员", 98.0, func(): main.show_credits()],
+		["反馈", 76.0, G.open_feedback],
+	]
+	if not web_or_mobile:
+		util_defs.append(["退出", 76.0, func(): get_tree().quit()])
+	for ud in util_defs:
+		var ub := UI.button(ud[0], Vector2(ud[1], 38.0 if not G.is_touch() else 42.0), 18)
+		ub.pressed.connect(ud[2])
+		util.add_child(ub)
+
+	title_lbl = UI.label("花园守卫战", 98, Color(1.0, 0.92, 0.35), true, 16)
+	title_lbl.position = Vector2(0, 54)
+	title_lbl.size = Vector2(1280, 128)
+	title_lbl.pivot_offset = Vector2(640, 64)
 	add_child(title_lbl)
-	var sub := UI.label("害虫军团来袭！种下奇妙植物，守护你的花园", 30, Color(1, 1, 1), true, 8)
-	sub.position = Vector2(0, 205)
-	sub.size = Vector2(1280, 50)
+	var sub := UI.label("害虫军团来袭！种下奇妙植物，守护你的花园", 26, Color(1, 1, 1), true, 7)
+	sub.position = Vector2(0, 184)
+	sub.size = Vector2(1280, 40)
 	add_child(sub)
 
-	var web_or_mobile := OS.has_feature("web") or OS.has_feature("mobile")
+	# 中央主入口区：对称 3 列 × 最多 4 行（左 4 · 中 3 · 右 4），底部留出充足空间显示进度与花种
 	var cols := [[
 		["开始游戏", func(): main.start_level(G.next_level())],
 		["关卡选择", func(): main.show_select()],
 		["每日挑战", _daily],
 		["每周特别关", _weekly],
-		["关卡编辑器", func(): main.show_editor()],
 	], [
 		["趣味模式", func(): main.show_fun()],
 		["花园养成", func(): main.show_garden()],
+		["关卡编辑器", func(): main.show_editor()],
+	], [
 		["图鉴", func(): main.show_almanac("title")],
 		["植物升级", func(): main.show_upgrades()],
 		["植物皮肤", func(): main.show_skins()],
 		["成就", func(): main.show_achievements()],
-	], [
-		["设置", func(): main.show_settings()],
-		["制作人员", func(): main.show_credits()],
-		["反馈", G.open_feedback],
 	]]
-	if not web_or_mobile:
-		cols[2].append(["退出", func(): get_tree().quit()])
-	var bw := 250.0 if not G.is_touch() else 262.0
-	var bh := 54.0 if not G.is_touch() else 58.0
+	var bw := 262.0 if not G.is_touch() else 274.0
+	var bh := 56.0 if not G.is_touch() else 60.0
+	var gap := 32.0
+	var sep := 14 if not G.is_touch() else 12
 	for ci in cols.size():
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 10 if not G.is_touch() else 8)
-		vb.position = Vector2(640.0 - bw * 1.5 - 30.0 + float(ci) * (bw + 30.0), 262)
+		vb.add_theme_constant_override("separation", sep)
+		var top_y := 242.0 if cols[ci].size() == 4 else 242.0 + (bh + float(sep)) * 0.5
+		vb.position = Vector2(640.0 - bw * 1.5 - gap + float(ci) * (bw + gap), top_y)
 		add_child(vb)
 		for bd in cols[ci]:
 			var b := UI.button(bd[0], Vector2(bw, bh), 26)
@@ -65,10 +82,17 @@ func _ready() -> void:
 			if bd[0] == "趣味模式":
 				b.modulate = Color(1.0, 0.95, 0.6)
 			vb.add_child(b)
+
 	var prog := UI.label("已通关：%d / %d　·　★ %d / %d　·　植物 %d / %d" % [G.cleared.size(), D.LEVELS.size(), G.total_stars(), D.LEVELS.size() * 3, G.owned.size(), D.PLANT_ORDER.size()], 22, Color(1, 1, 0.9), true, 6)
-	prog.position = Vector2(0, 600)
-	prog.size = Vector2(1280, 40)
+	prog.position = Vector2(0, 582)
+	prog.size = Vector2(1280, 36)
 	add_child(prog)
+	if G.seeds > 0:
+		var sd := UI.label("花种 %d" % G.seeds, 22, Color(1, 0.95, 0.6), true, 6)
+		sd.position = Vector2(0, 622)
+		sd.size = Vector2(1280, 34)
+		add_child(sd)
+
 	var strip := ColorRect.new()
 	strip.color = Color(0.1, 0.2, 0.08, 0.55)
 	strip.position = Vector2(-G.off().x, 684)
@@ -84,18 +108,12 @@ func _ready() -> void:
 	ver.position = Vector2(1080, 686)
 	ver.size = Vector2(186, 30)
 	add_child(ver)
-	if G.seeds > 0:
-		var sd := UI.label("花种 %d" % G.seeds, 22, Color(1, 0.95, 0.6), true, 6)
-		sd.position = Vector2(0, 636)
-		sd.size = Vector2(1280, 34)
-		add_child(sd)
 	G.play_music("title")
 
 func _weekly() -> void:
 	if not G.weekly_open():
 		var p: Control
-		p = UI.panel("每周特别关未解锁", "通关第 2-5 关后开启。
-每周一换一关 12 波的特别关（本周特色 + 随机规则），每周首次通关奖励花种 +5！", [["知道了", Callable()]], null, true)
+		p = UI.panel("每周特别关未解锁", "通关第 2-5 关后开启。\n每周一换一关 12 波的特别关（本周特色 + 随机规则），每周首次通关奖励花种 +5！", [["知道了", Callable()]], null, true)
 		add_child(p)
 		return
 	main.start_weekly()
@@ -103,11 +121,24 @@ func _weekly() -> void:
 func _daily() -> void:
 	if not G.daily_open():
 		var p: Control
-		p = UI.panel("每日挑战未解锁", "通关第 1-5 关后开启。
-每天一关随机挑战（随机害虫和特殊规则），首次通关奖励花种 +3！", [["知道了", Callable()]], null, true)
+		p = UI.panel("每日挑战未解锁", "通关第 1-5 关后开启。\n每天一关随机挑战（随机害虫和特殊规则），首次通关奖励花种 +3！", [["知道了", Callable()]], null, true)
 		add_child(p)
 		return
-	main.start_daily()
+	var td := G.today()
+	var lv := G.daily_level()
+	var rules: Array = []
+	if float(lv.get("speed", 1.0)) > 1.01: rules.append("害虫加速")
+	if int(lv.get("fog", 0)) > 0: rules.append("迷雾笼罩")
+	if lv.has("rows"): rules.append("三行窄道")
+	if lv.get("no_sky", false): rules.append("无天降露珠")
+	if lv.has("slots"): rules.append("精简卡槽")
+	if lv.get("no_carts", false): rules.append("无割草车")
+	if lv.get("conveyor", false): rules.append("传送带阵容")
+	var rstr := "、".join(PackedStringArray(rules)) if not rules.is_empty() else "标准规则"
+	var st := "今日已通关（★ %d）" % int(G.daily_best[td]) if G.daily_best.has(td) else "今日未挑战（首通奖励花种 +3）"
+	var info := "日期：%s\n主题：%s（共 %d 波）\n特殊规则：%s\n状态：%s\n累计通关天数：%d 天" % [td, str(lv.get("name", "每日挑战")), int(lv.get("waves", 9)), rstr, st, G.daily_best.size()]
+	var p := UI.panel("每日挑战", info, [["开始挑战", func(): main.start_daily()], ["返回", Callable()]], null, true)
+	add_child(p)
 
 func _process(delta: float) -> void:
 	t += delta

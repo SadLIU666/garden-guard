@@ -19,6 +19,7 @@ const FUN_SCRIPTS := {"memory": "res://scripts/fun_memory.gd", "rhythm": "res://
 
 var current: Node = null
 var fps_hud: Label = null
+var fps_box: PanelContainer = null
 var fps_layer: CanvasLayer = null
 
 func _ready() -> void:
@@ -126,21 +127,50 @@ func _ensure_fps_hud() -> void:
 	fps_layer.layer = 100
 	fps_layer.name = "FpsLayer"
 	add_child(fps_layer)
+	fps_box = PanelContainer.new()
+	fps_box.name = "FpsBox"
+	fps_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.11, 0.08, 0.78)
+	sb.border_color = Color(0.75, 0.96, 0.68, 0.45)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	fps_box.add_theme_stylebox_override("panel", sb)
 	fps_hud = Label.new()
 	fps_hud.name = "FpsHud"
+	fps_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fps_hud.custom_minimum_size = Vector2(68, 22)
 	fps_hud.add_theme_font_size_override("font_size", 16)
-	fps_hud.add_theme_color_override("font_color", Color(1, 1, 0.85, 0.75))
-	fps_hud.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
-	fps_hud.add_theme_constant_override("outline_size", 4)
-	# v2.2：放在左下角，避开顶部卡片栏/露珠数和按钮
-	fps_hud.position = Vector2(10, 694)
+	fps_hud.add_theme_color_override("font_color", Color(0.96, 1.0, 0.78, 1.0))
+	fps_hud.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	fps_hud.add_theme_constant_override("outline_size", 3)
 	fps_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fps_layer.add_child(fps_hud)
+	fps_box.add_child(fps_hud)
+	fps_layer.add_child(fps_box)
+	_pos_fps_hud()
+
+func _pos_fps_hud() -> void:
+	if fps_box == null:
+		return
+	var vs := G.view_size()
+	var off := G.off()
+	var bw := 90.0
+	if off.x >= 100.0:
+		# 20:9 等宽屏：位于右上角「暂停」按钮右侧的留白区，远离圆角边缘
+		fps_box.position = Vector2(minf(off.x + 1280.0 + 12.0, vs.x - bw - 14.0), 20.0)
+	else:
+		# 16:9 桌面/标准屏：紧贴右上角「暂停」按钮右侧（暂停按钮已左移留位）
+		fps_box.position = Vector2(vs.x - bw - 8.0, 20.0)
 
 func refresh_fps_hud() -> void:
 	_ensure_fps_hud()
-	if fps_hud != null:
-		fps_hud.visible = G.show_fps
+	_pos_fps_hud()
+	if fps_box != null:
+		fps_box.visible = G.show_fps
 
 func _process(_delta: float) -> void:
 	if fps_hud != null and G.show_fps:
@@ -169,6 +199,7 @@ func _swap(n: Node) -> void:
 func _refit() -> void:
 	if current is Control:
 		G.fit(current)
+	_pos_fps_hud()
 
 func show_achievements() -> void:
 	var s = AchS.new()

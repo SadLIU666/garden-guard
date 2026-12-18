@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="花园守卫战"
-config/version="2.2.0"
+config/version="2.3.0"
 config/quit_on_go_back=false
 config/description="原创草坪塔防小游戏：守护花园，击退害虫军团！"
 run/main_scene="res://main.tscn"

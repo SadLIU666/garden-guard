@@ -2790,14 +2790,19 @@ func _build_ui() -> void:
 	ui.size = G.BASE
 	ui.position = G.off()
 	ui_layer.add_child(ui)
-	pause_btn = UI.button("暂停", Vector2(104, 48) if not G.is_touch() else Vector2(116, 60), 24)
-	pause_btn.position = Vector2(1164, 20) if not G.is_touch() else Vector2(1154, 14)
+	var tb := G.is_touch()
+	var wide := G.off().x >= 100.0
+	var pb_sz := (Vector2(116, 60) if tb else Vector2(104, 48)) if wide else (Vector2(96, 56) if tb else Vector2(88, 46))
+	var pb_pos := (Vector2(1154, 14) if tb else Vector2(1164, 20)) if wide else (Vector2(1076, 14) if tb else Vector2(1084, 20))
+	pause_btn = UI.button("暂停", pb_sz, 22 if not wide else 24)
+	pause_btn.position = pb_pos
 	pause_btn.pressed.connect(toggle_pause)
 	ui.add_child(pause_btn)
 	# v1.2.1：倍速按钮，放在暂停按钮下面的木条里
-	var tb := G.is_touch()
-	speed_btn = UI.button(G.speed_text(), Vector2(116, 56) if tb else Vector2(104, 46), 24)
-	speed_btn.position = Vector2(1154, 78) if tb else Vector2(1164, 74)
+	var sb_sz := (Vector2(116, 56) if tb else Vector2(104, 46)) if wide else (Vector2(96, 52) if tb else Vector2(88, 44))
+	var sb_pos := (Vector2(1154, 78) if tb else Vector2(1164, 74)) if wide else (Vector2(1076, 76) if tb else Vector2(1084, 74))
+	speed_btn = UI.button(G.speed_text(), sb_sz, 22 if not wide else 24)
+	speed_btn.position = sb_pos
 	for stn in ["normal", "hover", "pressed", "disabled"]:
 		var sb: StyleBoxTexture = UI.wood("wood_card_sel" if stn == "pressed" else "wood_card", 6.0).duplicate()
 		if stn == "hover":
@@ -3586,13 +3591,13 @@ func _draw_hud(ci: CanvasItem) -> void:
 	# 关卡名和进度条
 	var sre := shovel_rect().end.x if not conveyor else card_rect(8).position.x + 80.0
 	var px := maxf(820.0, sre + 16.0)
-	var bw := minf(320.0, 1150.0 - px)
+	var bw := minf(320.0, (pause_btn.position.x - 14.0 if pause_btn != null else 1150.0) - px)
 	var title_s := ("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]])
 	if endless and not season_mod.is_empty():
 		var ma: Dictionary = season_mod.get("a", {})
 		var mb: Dictionary = season_mod.get("b", {})
 		title_s += "　本周：" + str(ma.get("name", "")) + " / " + str(mb.get("name", ""))
-	ci.draw_string(f, Vector2(px, 40), title_s, HORIZONTAL_ALIGNMENT_LEFT, 1160.0 - px, 22 if bw >= 300.0 else 17, Color(1, 0.95, 0.8))
+	ci.draw_string(f, Vector2(px, 40), title_s, HORIZONTAL_ALIGNMENT_LEFT, maxf(80.0, bw), 22 if bw >= 300.0 else (17 if bw >= 165.0 else 14), Color(1, 0.95, 0.8))
 	var bar := Rect2(px, 58, bw, 22)
 	ci.draw_rect(bar.grow(3), Color(0.25, 0.15, 0.06))
 	ci.draw_rect(bar, Color(0.35, 0.3, 0.25))
