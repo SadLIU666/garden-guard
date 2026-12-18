@@ -67,7 +67,7 @@ func _scenario_names() -> Array:
 		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
 		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
 		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
-		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag"]
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag", "v23_ch11", "v23_ch12", "v23_ch13"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -84,6 +84,8 @@ func _game(idx: int, play: bool) -> void:
 	await _frames(4)
 	var g = main.current
 	if play and g.state == "choose":
+		if is_instance_valid(g.choose_panel):
+			g.choose_panel.free()
 		g.choose_done(g.cards)
 	if play:
 		g.intro_t = 0.02
@@ -229,6 +231,34 @@ func _setup(sc: String) -> void:
 			await _game(5, true)
 			main.current._lose()
 			await _frames(110)
+		"v23_ch11":
+			await _game(83, true) # 11-10 boss_mantis
+			var g11 = main.current
+			var p11 := ["sunbell", "crossbow", "ricochet", "starflower", "gluepod", "healbell", "glowcap"]
+			for i in p11.size():
+				g11.place_plant(p11[i], i % 5, i / 5)
+			for ek in ["armadillo", "charger", "flea", "wasp", "tunnelworm", "broodfly", "shadowmoth", "boss_mantis"]:
+				g11.spawn_enemy(ek, 2)
+			await _frames(20)
+		"v23_ch12":
+			await _game(88, true) # 12-5 boss_crab
+			var g12 = main.current
+			var p12 := ["lotusbank", "piercer", "voltivy", "gustreed", "charmorchid", "shieldmoss"]
+			for i in p12.size():
+				g12.place_plant(p12[i], 0 if i < 3 else 3, i % 3)
+			g12.place_plant("coralspike", 1, 1)
+			for ek in ["drummer", "aegisbug", "dewthief", "mudspitter", "crystalcrab", "leechslug", "boss_crab", "boss_moth"]:
+				g12.spawn_enemy(ek, 1 if ek == "crystalcrab" else 0)
+			await _frames(20)
+		"v23_ch13":
+			await _game(103, true) # 13-10 boss_centipede
+			var g13 = main.current
+			var p13 := ["mortar", "frostbell", "ironbark", "warhorn", "snaptrap", "popcorn"]
+			for i in p13.size():
+				g13.place_plant(p13[i], i % 5, i / 5)
+			for ek in ["frostbeetle", "pyrobug", "sporesplit", "bombbeetle", "vinecutter", "mirrorbug", "goliath", "boss_beetle", "boss_centipede"]:
+				g13.spawn_enemy(ek, 2)
+			await _frames(20)
 		"daily": await _game(D.LEVELS.size() + 1, true)
 		"weekly": await _game(D.WEEKLY_IDX, true)
 		"endless": await _game(D.LEVELS.size(), true)
