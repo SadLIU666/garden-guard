@@ -46,7 +46,7 @@ func _step(delta: float) -> void:
 	t += delta
 	queue_redraw()
 	trail.push_front(position)
-	var max_trail := 12 if kind in ["bee", "gold_bee", "star", "star_meteor", "boomerang", "mega_ricochet"] else 8
+	var max_trail := 14 if kind in ["bee", "gold_bee", "star", "star_meteor", "boomerang", "mega_ricochet", "dragon_spear", "bamboo_qi"] else 8
 	if trail.size() > max_trail:
 		trail.pop_back()
 	match kind:
@@ -68,8 +68,14 @@ func _step(delta: float) -> void:
 		"mega_bubble":
 			_mega_bubble(delta)
 			return
-		"fan_arrow", "pear_needle":
+		"fan_arrow", "pear_needle", "bamboo_qi":
 			_fan_arrow(delta)
+			return
+		"dragon_spear":
+			_dragon_spear(delta)
+			return
+		"puff_chute":
+			_puff_chute(delta)
 			return
 		"coral_twin":
 			_coral_twin(delta)
@@ -251,6 +257,8 @@ func _tidal_wave(delta: float) -> void:
 			var k: bool = e.take_damage(dmg, true, "water", 130.0)
 			game.record_dmg(src_plant, dmg, k)
 			game.spawn_fx("splash", e.hit_point(), Color(0.28, 0.82, 1.0))
+	if int(t * 5.0) != int((t - delta) * 5.0):
+		game.spawn_lingering_fx("lingering_water", Vector2(position.x, game.row_y(row)), Color(0.32, 0.88, 1.0), 0.9)
 	if position.x > 1300.0:
 		queue_free()
 
@@ -265,6 +273,8 @@ func _fire_tornado(delta: float) -> void:
 			var k: bool = e.take_damage(dmg, false, "ember", 50.0)
 			game.record_dmg(src_plant, dmg, k)
 			game.spawn_fx("boom", e.hit_point(), Color(1.0, 0.45, 0.1))
+	if int(t * 4.0) != int((t - delta) * 4.0):
+		game.spawn_lingering_fx("lingering_scorch", Vector2(position.x, game.row_y(row)), Color(1.0, 0.45, 0.12), 0.85)
 	if position.x > 1300.0:
 		queue_free()
 
@@ -367,12 +377,60 @@ func _mega_ricochet(delta: float) -> void:
 	if life <= 0.0 or position.x > 1340.0 or position.x < -40.0:
 		queue_free()
 
+func _dragon_spear(delta: float) -> void:
+	position.x += 980.0 * delta
+	if int(t * 24.0) != int((t - delta) * 24.0):
+		game.spawn_fx("sparkle", position + Vector2(-24, randf_range(-10, 10)), Color(1.0, 0.95, 0.62))
+	for e in game.enemies.duplicate():
+		if not e.dead and e.row == row and not hit_list.has(e) and absf(e.position.x - position.x) < 58.0:
+			hit_list.append(e)
+			if e.shield > 0.0:
+				e.shield = 0.0
+				game.spawn_fx("shards", e.hit_point(), Color(0.88, 0.96, 1.0))
+				G.play("shield_break", 0.05)
+			var kr: bool = e.take_damage(dmg, false, "needle", 65.0)
+			game.record_dmg(src_plant, dmg, kr)
+			game.spawn_fx("spark", e.hit_point(), Color(1.0, 0.94, 0.58))
+	if position.x > 1340.0:
+		queue_free()
+
+func _puff_chute(delta: float) -> void:
+	var k := clampf(t / maxf(0.2, flight), 0.0, 1.0)
+	if target != null and is_instance_valid(target) and not target.dead:
+		target_pos = target.hit_point()
+	if k < 0.35:
+		# 前段急升到高空
+		var u := k / 0.35
+		var apex := Vector2(lerpf(start.x, target_pos.x, 0.45), minf(start.y, target_pos.y) - 210.0)
+		position = start.lerp(apex, sin(u * PI * 0.5))
+	else:
+		# 后段打开降落伞左右飘摇缓降
+		var d := (k - 0.35) / 0.65
+		var apex := Vector2(lerpf(start.x, target_pos.x, 0.45), minf(start.y, target_pos.y) - 210.0)
+		var base := apex.lerp(target_pos, d)
+		position = base + Vector2(sin(d * TAU * 1.6 + origin_x * 0.05) * 20.0 * (1.0 - d), 0.0)
+	if k >= 1.0:
+		game.spawn_fx("pop", position, Color(1.0, 0.98, 0.85))
+		game.spawn_fx("sparkle", position, Color(1.0, 0.96, 0.78))
+		game.spawn_lingering_fx("lingering_petals", position, Color(1.0, 0.97, 0.84), 0.7)
+		for e in game.enemies.duplicate():
+			if not e.dead and position.distance_to(e.hit_point()) < 95.0:
+				var kp: bool = e.take_damage(dmg, false, "puff", 22.0)
+				game.record_dmg(src_plant, dmg, kp)
+		queue_free()
+
 func _ult_lob(delta: float) -> void:
 	var k := clampf(t / maxf(0.15, flight), 0.0, 1.0)
-	if target != null and is_instance_valid(target) and not target.dead and kind != "star_meteor":
+	if target != null and is_instance_valid(target) and not target.dead and kind != "star_meteor" and not (kind == "popcorn_ult" and phase_cnt > 0):
 		target_pos = target.hit_point()
 	if kind == "star_meteor" or kind == "ice_hail":
 		position = start.lerp(target_pos, k)
+	elif kind == "mega_mortar":
+		position = start.lerp(target_pos, k) - Vector2(0, sin(k * PI) * 255.0)
+		if int(t * 14.0) != int((t - delta) * 14.0):
+			game.spawn_fx("dust", position, Color(0.55, 0.45, 0.35))
+	elif kind == "popcorn_ult" and phase_cnt > 0:
+		position = start.lerp(target_pos, k) - Vector2(0, sin(k * PI) * 95.0)
 	else:
 		position = start.lerp(target_pos, k) - Vector2(0, sin(k * PI) * 190.0)
 	if k >= 1.0:
@@ -380,6 +438,7 @@ func _ult_lob(delta: float) -> void:
 			"cluster_pome":
 				game.spawn_fx("blast", position, Color(1.0, 0.22, 0.35))
 				game.spawn_fx("blast_glow", position, Color(1.0, 0.3, 0.4))
+				game.spawn_lingering_fx("lingering_scorch", position, Color(1.0, 0.25, 0.35), 1.1)
 				game.add_shake(0.22, 5.5)
 				for e in game.enemies.duplicate():
 					if not e.dead and position.distance_to(e.hit_point()) < 165.0:
@@ -387,30 +446,47 @@ func _ult_lob(delta: float) -> void:
 						game.record_dmg(src_plant, dmg, kc)
 				for i in 5:
 					var a := float(i) * TAU / 5.0 + randf() * 0.4
-					game.spawn_fx("boom", position + Vector2(cos(a) * 85.0, sin(a) * 52.0), Color(1.0, 0.25, 0.38))
+					var sp = load("res://scripts/projectile.gd").new()
+					sp.kind = "fan_arrow"; sp.game = game; sp.row = row; sp.dmg = 58.0; sp.src_plant = src_plant
+					sp.position = position; sp.vel = Vector2(cos(a), sin(a)) * 420.0; sp.life = 0.55
+					sp.col_tint = Color(1.0, 0.24, 0.36); sp.z_index = z_index
+					game.world.add_child(sp)
 			"mega_mortar":
 				game.spawn_fx("boom", position, Color(1.0, 0.55, 0.15))
 				game.spawn_fx("blast_glow", position, Color(1.0, 0.62, 0.2))
 				game.spawn_fx("dust", position, Color(0.85, 0.55, 0.25))
+				game.spawn_lingering_fx("lingering_scorch", position, Color(1.0, 0.48, 0.12), 1.25)
 				game.add_shake(0.28, 6.5)
 				for e in game.enemies.duplicate():
 					if not e.dead and position.distance_to(e.hit_point()) < 175.0:
-						e.burn_t = maxf(e.burn_t, 3.0)
+						e.burn_t = maxf(e.burn_t, 3.5)
 						var km: bool = e.take_damage(dmg, false, "blast", 70.0)
 						game.record_dmg(src_plant, dmg, km)
 				for i in 4:
 					var a := float(i) * TAU / 4.0 + 0.4
 					game.spawn_fx("fire", position + Vector2(cos(a) * 70.0, sin(a) * 40.0), Color(1.0, 0.5, 0.12))
 			"popcorn_ult":
-				game.spawn_fx("boom", position, Color(1.0, 0.85, 0.25))
+				game.spawn_fx("pop", position, Color(1.0, 0.9, 0.32))
 				game.spawn_fx("sparkle", position, Color(1.0, 0.95, 0.55))
+				G.play("pop", 0.04, randf_range(0.95, 1.35))
 				for e in game.enemies.duplicate():
-					if not e.dead and position.distance_to(e.hit_point()) < 115.0:
-						var kp: bool = e.take_damage(dmg, false, "blast", 40.0)
+					if not e.dead and position.distance_to(e.hit_point()) < (115.0 if phase_cnt == 0 else 85.0):
+						var kp: bool = e.take_damage(dmg if phase_cnt == 0 else dmg * 0.55, false, "blast", 35.0)
 						game.record_dmg(src_plant, dmg, kp)
+				if phase_cnt == 0:
+					phase_cnt = 1
+					start = position
+					target = null
+					target_pos = position + Vector2(randf_range(-85.0, 95.0), randf_range(-42.0, 42.0))
+					flight = 0.28
+					t = 0.0
+					return
+				else:
+					game.spawn_lingering_fx("lingering_scorch", position, Color(1.0, 0.82, 0.22), 0.7)
 			"amber_bomb":
 				game.spawn_fx("ring", position, Color(1.0, 0.78, 0.14))
 				game.spawn_fx("splash", position, Color(1.0, 0.82, 0.22))
+				game.spawn_lingering_fx("lingering_petals", position, Color(1.0, 0.78, 0.14), 1.15)
 				for e in game.enemies.duplicate():
 					if not e.dead and position.distance_to(e.hit_point()) < 155.0:
 						e.hold(4.0, "ice")
@@ -419,7 +495,9 @@ func _ult_lob(delta: float) -> void:
 						game.record_dmg(src_plant, dmg, ka)
 			"ice_hail":
 				game.spawn_fx("ice", position, Color(0.55, 0.92, 1.0))
-				game.spawn_fx("ring", position, Color(0.65, 0.95, 1.0))
+				game.spawn_fx("bell_chime", position, Color(0.55, 0.94, 1.0))
+				game.spawn_lingering_fx("lingering_ice", position, Color(0.55, 0.94, 1.0), 1.15)
+				G.play("shoot_ice", 0.04, 1.25)
 				for e in game.enemies.duplicate():
 					if not e.dead and position.distance_to(e.hit_point()) < 145.0:
 						e.hold(3.0, "ice")
@@ -427,10 +505,12 @@ func _ult_lob(delta: float) -> void:
 						var ki: bool = e.take_damage(dmg, true, "ice", 25.0)
 						game.record_dmg(src_plant, dmg, ki)
 			"star_meteor":
-				game.spawn_fx("sparkle", position, Color(1.0, 0.92, 0.35))
-				game.spawn_fx("boom", position, Color(0.85, 0.65, 1.0))
+				game.spawn_fx("sparkle", position, Color(1.0, 0.94, 0.42))
+				game.spawn_fx("ring", position, Color(0.95, 0.85, 0.35))
+				game.spawn_lingering_fx("lingering_stardust", position, Color(1.0, 0.9, 0.38), 0.95)
+				G.play("fun_star", 0.04, randf_range(0.95, 1.25))
 				for e in game.enemies.duplicate():
-					if not e.dead and position.distance_to(e.hit_point()) < 110.0:
+					if not e.dead and position.distance_to(e.hit_point()) < 115.0:
 						var ks: bool = e.take_damage(dmg, false, "magic", 35.0)
 						game.record_dmg(src_plant, dmg, ks)
 		queue_free()
@@ -518,6 +598,9 @@ func _draw() -> void:
 			"spine": draw_circle(p, 4.5 * k, Color(0.92, 0.58, 1.0, 0.52 * kk))
 			"needle": draw_line(p, p + Vector2(12, 0), Color(0.9, 1.0, 0.82, 0.55 * k), 3.2 * k)
 			"fan_arrow": draw_line(p, p - vel.normalized() * 14.0, Color(col_tint.r, col_tint.g, col_tint.b, 0.65 * k), 4.0 * k)
+			"dragon_spear": draw_line(p, p - Vector2(28.0, 0.0), Color(1.0, 0.94, 0.58, 0.72 * k), 9.0 * k)
+			"bamboo_qi": draw_circle(p, 8.0 * k, Color(0.35, 1.0, 0.52, 0.42 * k))
+			"puff_chute": draw_circle(p, 5.5 * k, Color(1.0, 0.98, 0.88, 0.36 * k))
 			"spore": draw_circle(p, 7.0 * k, Color(0.45, 0.88, 1.0, 0.42 * kk))
 			"cone", "rolling_cone": draw_circle(p, (10.0 if kind == "rolling_cone" else 4.0) * k, Color(0.95, 0.68, 0.25, 0.42 * kk))
 			"water", "coral_twin": draw_circle(p, 7.0 * k, Color(0.35, 0.86, 1.0, 0.45 * kk))
@@ -584,6 +667,27 @@ func _draw() -> void:
 			draw_line(Vector2(-18, 0), Vector2(16, 0), col_tint, 4.0, true)
 			draw_colored_polygon(PackedVector2Array([Vector2(10, -7), Vector2(26, 0), Vector2(10, 7)]), Color(1.0, 0.98, 0.88))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"dragon_spear":
+			# 芦苇长枪：实体金白龙枪突进
+			draw_line(Vector2(-54, 0), Vector2(36, 0), Color(1.0, 0.9, 0.35, 0.42), 18.0, true)
+			draw_line(Vector2(-48, 0), Vector2(32, 0), Color(1.0, 0.96, 0.7), 6.5, true)
+			draw_colored_polygon(PackedVector2Array([Vector2(18, -11), Vector2(46, 0), Vector2(18, 11), Vector2(24, 0)]), Color(1.0, 1.0, 0.92))
+			draw_arc(Vector2(12, 0), 18.0, -1.1, 1.1, 12, Color(1.0, 0.95, 0.65, 0.9), 3.5)
+		"bamboo_qi":
+			# 高墙竹：青竹月牙剑气
+			var ang := vel.angle()
+			draw_set_transform(Vector2.ZERO, ang, Vector2.ONE)
+			draw_arc(Vector2(-6, 0), 22.0, -1.05, 1.05, 16, Color(0.35, 1.0, 0.5, 0.5), 11.0)
+			draw_arc(Vector2(-4, 0), 20.0, -0.95, 0.95, 14, Color(0.88, 1.0, 0.88, 0.96), 4.5)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"puff_chute":
+			# 蒲公英炮手：降落伞绒球伞兵
+			draw_arc(Vector2(0, -18), 18.0, PI, TAU, 16, Color(1.0, 0.98, 0.86, 0.92), 4.5)
+			draw_colored_polygon(PackedVector2Array([Vector2(-18, -18), Vector2(-10, -32), Vector2(0, -36), Vector2(10, -32), Vector2(18, -18)]), Color(1.0, 0.97, 0.82, 0.78))
+			draw_line(Vector2(-15, -18), Vector2(-3, 2), Color(1.0, 0.95, 0.78, 0.85), 1.6)
+			draw_line(Vector2(15, -18), Vector2(3, 2), Color(1.0, 0.95, 0.78, 0.85), 1.6)
+			draw_circle(Vector2(0, 4), 10.0, Color(1.0, 0.99, 0.9, 0.95))
+			draw_circle(Vector2(-3, 2), 4.0, Color(1.0, 1.0, 1.0))
 		"coral_twin":
 			_gloss_orb(Vector2(0, -6), 8.5, Color(1.0, 0.45, 0.65), Color(1.0, 0.38, 0.58))
 			_gloss_orb(Vector2(0, 6), 8.5, Color(0.3, 0.92, 1.0), Color(0.28, 0.85, 0.98))

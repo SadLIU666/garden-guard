@@ -48,6 +48,20 @@ var regen_t := 0.0        # 铁木桩自回护甲
 var chew_t := 0.0         # 夹子草咀嚼冷却
 var nectar_glow := 0.0    # v2.4 黄金花蜜爆发光效
 var nectar_buff := 0.0    # v2.4 花蜜爆发强化光环（攻速+45%）
+var nectar_cast_t := -1.0 # v2.5.3 黄金花蜜施法三段动效（蓄力0.25s -> 释放0.30s -> 余韵0.60s）
+var nectar_pose := "bloom"
+var nectar_cast_col := Color(1.0, 0.88, 0.3)
+const NECTAR_WINDUP := 0.25
+const NECTAR_RELEASE := 0.30
+const NECTAR_SETTLE := 0.60
+const NECTAR_CAST_TOTAL := 1.15
+
+func start_nectar_cast(pose: String, col: Color = Color(1.0, 0.88, 0.3)) -> void:
+	nectar_pose = pose
+	nectar_cast_t = 0.0
+	nectar_cast_col = col
+	nectar_glow = maxf(nectar_glow, 1.8)
+	pulse = maxf(pulse, 0.65)
 
 func setup(k: String) -> void:
 	kind = k
@@ -156,6 +170,10 @@ func _process(delta: float) -> void:
 	flash = maxf(0.0, flash - delta)
 	nectar_glow = maxf(0.0, nectar_glow - delta)
 	nectar_buff = maxf(0.0, nectar_buff - delta)
+	if nectar_cast_t >= 0.0:
+		nectar_cast_t += delta
+		if nectar_cast_t >= NECTAR_CAST_TOTAL:
+			nectar_cast_t = -1.0
 	hurt_cd = maxf(0.0, hurt_cd - delta)
 	sq = maxf(0.0, sq - delta * 5.0)
 	if recoil >= 1.0:
@@ -188,9 +206,10 @@ func _process(delta: float) -> void:
 		iced = maxf(0.0, iced - delta)
 		dazed = maxf(0.0, dazed - delta)
 		return
+	var ebuff := buff * (1.45 if nectar_buff > 0.0 else 1.0)
 	match kind:
 		"dew":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			glow = clampf(1.0 - timer / 2.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = D.DEW_RATE
@@ -198,13 +217,13 @@ func _process(delta: float) -> void:
 				game.spawn_dew(muzzle() + Vector2(randf_range(-6, 6), -4), D.DEW_VALUE, false)
 				G.play("dew_make", 0.3)
 		"burr", "frost":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = D.SEED_RATE if kind == "burr" else D.ICE_RATE
 				recoil = 1.0
 				game.shoot(self, "seed" if kind == "burr" else "ice")
 		"puff":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				var tgt = game.lob_target(row, position.x)
 				if tgt != null:
@@ -216,13 +235,13 @@ func _process(delta: float) -> void:
 			if fuse <= 0.0:
 				game.explode(self)
 		"vine":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.enemy_in_reach(row, position.x, game.CW * D.VINE_RANGE + 30.0):
 				timer = D.VINE_RATE
 				lash_t = 0.0
 				game.vine_lash(self)
 		"bell":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			charge = clampf(1.0 - timer / 0.8, 0.0, 1.0)
 			if timer <= 0.0:
 				var tgt = game.first_enemy_ahead(row, position.x)
@@ -233,7 +252,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"bubble":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			charge = clampf(1.0 - timer / 1.2, 0.0, 1.0)
 			if timer <= 0.0:
 				if game.first_enemy_ahead(row, position.x, true) != null:
@@ -253,7 +272,7 @@ func _process(delta: float) -> void:
 			elif game.berry_check(self):
 				game.berry_pop(self)
 		"thistle":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				var air = game.air_target(row, position.x)
 				if air != null:
@@ -267,7 +286,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"mint":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				timer = 0.5
 				if game.mint_aura(self):
@@ -275,14 +294,14 @@ func _process(delta: float) -> void:
 						G.play("mint", 1.5)
 					pulse = maxf(pulse, 0.25)
 		"aloe":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				timer = D.ALOE_RATE
 				if game.aloe_heal(self):
 					recoil = 1.0
 					pulse = 0.6
 		"reed":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = D.REED_RATE
 				recoil = 1.0
@@ -290,13 +309,13 @@ func _process(delta: float) -> void:
 		"glow":
 			if not game.is_night():
 				return
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.enemy_in_reach(row, position.x, game.CW * D.GLOW_RANGE):
 				timer = D.GLOW_RATE
 				recoil = 1.0
 				game.shoot(self, "spore", D.GLOW_DMG)
 		"twin":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			glow = clampf(1.0 - timer / 2.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = D.TWIN_RATE
@@ -305,7 +324,7 @@ func _process(delta: float) -> void:
 					game.spawn_dew(muzzle() + Vector2(-16.0 + 32.0 * float(i), -4), D.DEW_VALUE, false)
 				G.play("dew_make", 0.3)
 		"cone":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				var tgt = game.lob_target(row, position.x)
 				if tgt != null:
@@ -315,7 +334,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"thump":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				if game.thump_check(self):
 					timer = D.THUMP_RATE
@@ -325,7 +344,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.2
 		"honey":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			glow = clampf(1.0 - timer / 3.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = D.HONEY_RATE
@@ -338,7 +357,7 @@ func _process(delta: float) -> void:
 			if is_night_sleeper():
 				return
 			grow_t += delta
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			glow = clampf(1.0 - timer / 2.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = D.MOSS_RATE
@@ -353,7 +372,7 @@ func _process(delta: float) -> void:
 				else:
 					game.blow(self)
 		"pome", "acorn":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				var tgt = game.lob_target(row, position.x)
 				if tgt != null:
@@ -363,7 +382,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"prism":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			charge = clampf(1.0 - timer / 0.8, 0.0, 1.0)
 			if timer <= 0.0:
 				if game.enemy_ahead(row, position.x):
@@ -375,7 +394,7 @@ func _process(delta: float) -> void:
 		"puffball":
 			if is_night_sleeper():
 				return
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				if game.puff_cloud_check(self):
 					timer = D.PUFFBALL_RATE
@@ -384,7 +403,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.2
 		"hyacinth":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.first_enemy_ahead(row, position.x, false, true) != null:
 				timer = D.HYACINTH_RATE
 				recoil = 1.0
@@ -393,7 +412,7 @@ func _process(delta: float) -> void:
 			if game.caltrop_check(self):
 				game.caltrop_drag(self)
 		"netfern":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				var air = game.air_target(row, position.x)
 				if air != null:
@@ -418,13 +437,13 @@ func _process(delta: float) -> void:
 				if game.nettle_tick(self):
 					pulse = 0.3
 		"ember":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = D.EMBER_RATE
 				recoil = 1.0
 				game.shoot(self, "ember", D.EMBER_DMG)
 		"snare":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				var tgt = game.snare_target(self)
 				if tgt != null:
@@ -434,7 +453,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.2
 		"corona":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			charge = clampf(1.0 - timer / D.CORONA_CHARGE, 0.0, 1.0)
 			if timer <= 0.0:
 				var tgt = game.lob_target(row, position.x)
@@ -445,13 +464,13 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.1
 		"burrking":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0 and game.burrking_has_target(self):
 				timer = D.SEED_RATE
 				recoil = 1.0
 				game.burrking_fire(self)
 		"sunbell":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			glow = clampf(1.0 - timer / 2.5, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = 18.0
@@ -460,7 +479,7 @@ func _process(delta: float) -> void:
 				game.spawn_dew(muzzle() + Vector2(0, -6), 25, false)
 				G.play("dew_make", 0.3)
 		"lotusbank":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			glow = clampf(1.0 - timer / 4.0, 0.0, 1.0)
 			if timer <= 0.0:
 				timer = 26.0
@@ -469,7 +488,7 @@ func _process(delta: float) -> void:
 					game.spawn_dew(muzzle() + Vector2(-22.0 + 22.0 * float(i), -6), 25, false)
 				G.play("dew_make", 0.3)
 		"crossbow":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0:
 				if game.crossbow_has_target(self):
 					timer = 1.55
@@ -478,19 +497,19 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"piercer":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = 2.0
 				recoil = 1.0
 				game.shoot(self, "needle", 38.0)
 		"ricochet":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = 1.5
 				recoil = 1.0
 				game.shoot(self, "ricochet", 28.0)
 		"mortar":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0:
 				var tgt = game.farthest_enemy(row, position.x)
 				if tgt != null:
@@ -500,7 +519,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.2
 		"starflower":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0:
 				if game.bee_target(position) != null:
 					timer = 1.9
@@ -509,7 +528,7 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.2
 		"voltivy":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			charge = clampf(1.0 - timer / 0.9, 0.0, 1.0)
 			if timer <= 0.0:
 				var tgt = game.first_enemy_ahead(row, position.x)
@@ -520,13 +539,13 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.15
 		"gluepod":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = 2.2
 				recoil = 1.0
 				game.shoot(self, "glue", 18.0)
 		"gustreed":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0:
 				if game.gust_check(self):
 					timer = 3.6
@@ -536,14 +555,14 @@ func _process(delta: float) -> void:
 				else:
 					timer = 0.2
 		"charmorchid":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0 and game.enemy_in_reach(row, position.x, game.CW * 3.8):
 				timer = 3.8
 				recoil = 1.0
 				pulse = 0.5
 				game.charm_mist(self)
 		"frostbell":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0:
 				var tgt = game.lob_target(row, position.x)
 				if tgt != null:
@@ -561,14 +580,14 @@ func _process(delta: float) -> void:
 					armor_hp = 400.0
 					pulse = 0.5
 		"shieldmoss":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				timer = 8.0
 				recoil = 1.0
 				pulse = 0.6
 				game.shieldmoss_cast(self)
 		"healbell":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				timer = 3.4
 				if game.healbell_pulse(self):
@@ -581,7 +600,7 @@ func _process(delta: float) -> void:
 				pulse = 0.45
 		"snaptrap":
 			if chew_t <= 0.0:
-				timer -= delta * rate * buff
+				timer -= delta * rate * ebuff
 				if timer <= 0.0:
 					if game.snaptrap_bite(self):
 						chew_t = 12.0
@@ -594,20 +613,20 @@ func _process(delta: float) -> void:
 			if fuse <= 0.0:
 				game.popcorn_burst(self)
 		"coralspike":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0 and game.first_enemy_ahead(row, position.x, false, true) != null:
 				timer = 1.25
 				recoil = 1.0
 				game.shoot(self, "water", 18.0)
 				game.shoot(self, "water", 18.0)
 		"glowcap":
-			timer -= delta * rate * buff * (0.55 if mud_t > 0.0 else 1.0)
+			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
 			if timer <= 0.0 and game.enemy_ahead(row, position.x):
 				timer = 1.85
 				recoil = 1.0
 				game.shoot(self, "needle", 24.0)
 		"hive":
-			timer -= delta * rate * buff
+			timer -= delta * rate * ebuff
 			if timer <= 0.0:
 				if game.bee_target(position) != null:
 					timer = D.HIVE_RATE
@@ -754,8 +773,118 @@ func _draw() -> void:
 		sy *= swell
 		if int(t * 12.0) % 2 == 0:
 			mod = Color(1.6, 1.0, 0.55)
-	var xf := Transform2D(0.0, Vector2(sx, sy), 0.0, Vector2.ZERO)
-	xf.origin = FEET - xf.basis_xform(FEET)
+	var c_rot := 0.0
+	var c_off := Vector2.ZERO
+	if nectar_cast_t >= 0.0 and not icon:
+		var ct := nectar_cast_t
+		var wu := clampf(ct / NECTAR_WINDUP, 0.0, 1.0)
+		var r := clampf((ct - NECTAR_WINDUP) / NECTAR_RELEASE, 0.0, 1.0)
+		var s := clampf((ct - NECTAR_WINDUP - NECTAR_RELEASE) / NECTAR_SETTLE, 0.0, 1.0)
+		var in_w := ct < NECTAR_WINDUP
+		var in_r := ct >= NECTAR_WINDUP and ct < NECTAR_WINDUP + NECTAR_RELEASE
+		var s_env := (1.0 - s) * (1.0 - s)
+		var c_sx := 1.0
+		var c_sy := 1.0
+		match nectar_pose:
+			"bloom":
+				if in_w:
+					c_sx = lerpf(1.0, 0.88, wu); c_sy = lerpf(1.0, 0.90, wu); c_off.y = 4.0 * wu
+				elif in_r:
+					var pk := sin(r * PI)
+					c_sx = 1.0 + 0.30 * pk; c_sy = 1.0 + 0.18 * pk; c_off.y = -10.0 * pk
+				else:
+					var wb := sin(s * TAU * 1.5) * 0.08 * s_env
+					c_sx = 1.0 + wb; c_sy = 1.0 - wb * 0.6
+			"recoil":
+				if in_w:
+					c_off.x = -6.0 * wu; c_rot = -0.10 * wu; c_sx = 1.0 - 0.10 * wu; c_sy = 1.0 + 0.08 * wu
+				elif in_r:
+					if r < 0.35:
+						var f := r / 0.35
+						c_off.x = lerpf(-6.0, 11.0, f); c_rot = lerpf(-0.10, 0.12, f); c_sx = 1.0 + 0.22 * f; c_sy = 1.0 - 0.12 * f
+					else:
+						var b := (r - 0.35) / 0.65
+						var kb := sin(b * PI)
+						c_off.x = lerpf(11.0, -14.0, b); c_rot = -0.22 * kb; c_sx = 1.0 - 0.16 * kb; c_sy = 1.0 + 0.16 * kb
+				else:
+					c_off.x = -14.0 * s_env * cos(s * PI * 1.5); c_rot = -0.12 * s_env
+			"spin":
+				if in_w:
+					c_rot = -0.35 * wu; c_sy = 1.0 - 0.12 * wu; c_sx = 1.0 + 0.10 * wu
+				elif in_r:
+					c_rot = -0.35 + (TAU + 0.35) * r; c_off.y = -14.0 * sin(r * PI)
+					c_sx = 1.0 + 0.14 * sin(r * PI); c_sy = 1.0 + 0.14 * sin(r * PI)
+				else:
+					c_rot = sin(s * PI * 2.0) * 0.18 * s_env
+			"stomp":
+				if in_w:
+					c_sy = lerpf(1.0, 0.76, wu); c_sx = lerpf(1.0, 1.20, wu); c_off.y = 4.0 * wu
+				elif in_r:
+					if r < 0.55:
+						var j := sin((r / 0.55) * PI)
+						c_off.y = -34.0 * j; c_sy = 1.0 + 0.22 * j; c_sx = 1.0 - 0.12 * j
+					else:
+						var sm := sin(((r - 0.55) / 0.45) * PI)
+						c_off.y = 5.0 * sm; c_sy = 1.0 - 0.28 * sm; c_sx = 1.0 + 0.30 * sm
+				else:
+					var bnc := sin(s * TAU * 1.5) * 0.12 * s_env
+					c_sy = 1.0 - bnc; c_sx = 1.0 + bnc
+			"sway":
+				if in_w:
+					c_rot = -0.24 * wu; c_off.y = -3.0 * wu
+				elif in_r:
+					c_rot = sin(r * TAU * 2.2) * 0.34; c_off.y = -8.0 * sin(r * PI); c_sx = 1.0 + 0.10 * sin(r * PI)
+				else:
+					c_rot = sin(s * TAU * 1.8) * 0.20 * s_env
+			"swell":
+				if in_w:
+					var tr := sin(ct * 48.0) * 0.035 * wu
+					c_sx = 1.0 + 0.26 * wu + tr; c_sy = 1.0 + 0.24 * wu - tr
+				elif in_r:
+					var pk := sin(r * PI)
+					c_sx = 1.0 + 0.36 * pk - 0.12 * (1.0 - pk); c_sy = 1.0 + 0.32 * pk - 0.10 * (1.0 - pk)
+				else:
+					var jly := sin(s * TAU * 2.0) * 0.14 * s_env
+					c_sx = 1.0 + jly; c_sy = 1.0 - jly * 0.85
+			"crouch":
+				if in_w:
+					c_sy = lerpf(1.0, 0.72, wu); c_sx = lerpf(1.0, 1.24, wu); c_off.y = 5.0 * wu
+				elif in_r:
+					var pk := sin(r * PI)
+					c_sy = 1.0 + 0.34 * pk; c_sx = 1.0 - 0.16 * pk; c_off.y = -20.0 * pk
+				else:
+					var sp := sin(s * TAU * 1.5) * 0.10 * s_env
+					c_sy = 1.0 + sp; c_sx = 1.0 - sp
+			"lunge":
+				if in_w:
+					c_off.x = -12.0 * wu; c_rot = -0.16 * wu; c_sx = 1.0 - 0.10 * wu
+				elif in_r:
+					var pk := sin(r * PI)
+					c_off.x = 22.0 * pk; c_rot = 0.24 * pk; c_sx = 1.0 + 0.22 * pk; c_sy = 1.0 - 0.10 * pk
+				else:
+					c_off.x = 8.0 * s_env * cos(s * PI); c_rot = 0.08 * s_env
+			"float":
+				if in_w:
+					c_off.y = -10.0 * wu; c_sy = 1.0 + 0.08 * wu
+				elif in_r:
+					c_off.y = -24.0 - 4.0 * sin(r * TAU); c_rot = sin(r * TAU) * 0.14; c_sx = 1.0 + 0.10 * sin(r * PI)
+				else:
+					c_off.y = -24.0 * s_env; c_rot = sin(s * PI) * 0.06 * s_env
+			"root":
+				if in_w:
+					c_off.y = 6.0 * wu; c_sy = lerpf(1.0, 0.84, wu); c_sx = lerpf(1.0, 1.16, wu)
+				elif in_r:
+					var pk := sin(r * PI)
+					c_off.x = sin(ct * 55.0) * 3.0 * pk; c_sx = 1.0 + 0.26 * pk; c_sy = 1.0 + 0.08 * pk
+				else:
+					c_sx = 1.0 + 0.10 * s_env; c_off.y = 2.0 * s_env
+		sx *= c_sx
+		sy *= c_sy
+		# 蓄力与爆发期的植物本色充能光晕
+		var cast_a := (wu * 0.55 if in_w else (0.75 * sin(r * PI) + 0.2 if in_r else 0.35 * s_env))
+		draw_circle(Vector2(0, -18) + c_off, 28.0 + 18.0 * cast_a, Color(nectar_cast_col.r, nectar_cast_col.g, nectar_cast_col.b, 0.28 * cast_a))
+	var xf := Transform2D(c_rot, Vector2(sx, sy), 0.0, Vector2.ZERO)
+	xf.origin = FEET - xf.basis_xform(FEET) + c_off
 	draw_set_transform_matrix(xf)
 	var h: Vector2 = HEAD.get(kind, Vector2(0, -10))
 	# 身后的光晕
@@ -786,22 +915,17 @@ func _draw() -> void:
 		draw_circle(muzzle() - position, 8.0 + charge * 8.0, Color(1, 1, 1, 0.3 * charge))
 	if kind == "bell" and charge > 0.2:
 		draw_circle(h, 30.0 + charge * 8.0, Color(0.6, 0.8, 1.0, 0.2 * charge))
-	# 石壳瓜的护栏：后半圈先画，压在石壳瓜身后
-	if kind == "shell" and armor_hp > 0.0 and not icon:
-		_draw_shell_fence(true)
+	# 藤编甲的护栏：后半圈先画，压在植物身后
+	if armor_hp > 0.0 and not icon:
+		_draw_armor_fence(true)
 	if af >= 0:
 		G.draw_spr(self, kind, 0, FEET, 1.0, mod, af)
 	else:
 		# Blender 待机动画（摇摆 + 叶片/花瓣摆动），12 帧/秒逐帧循环
 		G.draw_spr_loop(self, kind, t * G.ANIM_FPS, FEET, 1.0, mod)
-	# 藤编甲套在外面
+	# 藤编甲套在外面：放大的藤编护栏前半圈，围在植物身前（不遮住植物的脸）
 	if armor_hp > 0.0 and not icon:
-		if kind == "shell":
-			# 石壳瓜：放大的藤编护栏前半圈，围在石壳瓜身前
-			_draw_shell_fence(false)
-		else:
-			var am := Color(1, 1, 1, 1) if armor_hp > armor_max * 0.4 else Color(0.85, 0.75, 0.65, 1)
-			G.draw_spr(self, "armor", 0, FEET + Vector2(0, 6), 1.0, am)
+		_draw_armor_fence(false)
 	# 冻住 / 吵晕 的提示
 	if iced > 0.0 and not icon:
 		var ib := FEET + Vector2(0, -36)
@@ -866,27 +990,33 @@ func _draw() -> void:
 			draw_arc(FEET + Vector2(0, -6), 34.0, 0, TAU, 32, Color(1.0, 0.25, 0.2, 0.35 + 0.4 * bl), 3.0)
 			draw_string(G.font_bold, Vector2(18, -44), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.3, 0.25, 0.6 + 0.4 * bl))
 
-# 石壳瓜套上护甲（黄金花蜜“黄金玄武圣甲”或藤编甲）时的围栏：
-# 原来直接套用藤编甲精灵（按普通植物尺寸），比石壳瓜窄、矮，而且整圈都画在身前，
-# 看起来只是系在石壳瓜下半身的一条腰带。这里把同一张藤编甲按石壳瓜的轮廓放大，
-# 以围栏左右两侧最宽处（贴图 y≈138）为界拆成后半圈 / 前半圈：
-# 后半圈画在石壳瓜身后，前半圈画在身前，左右两侧自然闭合。
+# 植物套上护甲（藤编甲，或石壳瓜的黄金花蜜“黄金玄武圣甲”）时的围栏：
+# 原来直接把藤编甲精灵整张画在植物身前，会遮住植物的样子，也没有“包围”的层次感。
+# 这里把同一张藤编甲放大，以围栏左右两侧最宽处（贴图 y≈138）为界拆成后半圈 / 前半圈：
+# 后半圈画在植物身后，前半圈画在身前，左右两侧自然闭合，底部着地。
+# 石壳瓜沿用 v2.5.1 已确认的参数；其他植物体型略小，围栏稍窄、稍矮一些。
 const SHELL_FENCE_SX := 1.6
 const SHELL_FENCE_SY := 1.8
 const SHELL_FENCE_OFS := Vector2(0, -16)
-const SHELL_FENCE_SPLIT := 138.0
+const ARMOR_FENCE_SX := 1.45
+const ARMOR_FENCE_SY := 1.6
+const ARMOR_FENCE_OFS := Vector2(0, -14)
+const ARMOR_FENCE_SPLIT := 138.0
 
-func _draw_shell_fence(back: bool) -> void:
+func _draw_armor_fence(back: bool) -> void:
 	var tex: Texture2D = G.spr_tex("armor", 0)
 	if tex == null:
 		return
 	var am := Color(1, 1, 1, 1) if armor_hp > armor_max * 0.4 else Color(0.85, 0.75, 0.65, 1)
-	var kx := G.SPR_SCALE * SHELL_FENCE_SX
-	var ky := G.SPR_SCALE * SHELL_FENCE_SY
+	var fsx := SHELL_FENCE_SX if kind == "shell" else ARMOR_FENCE_SX
+	var fsy := SHELL_FENCE_SY if kind == "shell" else ARMOR_FENCE_SY
+	var fofs := SHELL_FENCE_OFS if kind == "shell" else ARMOR_FENCE_OFS
+	var kx := G.SPR_SCALE * fsx
+	var ky := G.SPR_SCALE * fsy
 	var anchor := Vector2(155.0, 166.4)
 	var tsize := tex.get_size()
-	var origin := FEET + SHELL_FENCE_OFS - anchor * Vector2(kx, ky)
-	var split := minf(SHELL_FENCE_SPLIT, tsize.y)
+	var origin := FEET + fofs - anchor * Vector2(kx, ky)
+	var split := minf(ARMOR_FENCE_SPLIT, tsize.y)
 	if back:
 		draw_texture_rect_region(tex, Rect2(origin, Vector2(tsize.x * kx, split * ky)), Rect2(0, 0, tsize.x, split), am)
 	else:
