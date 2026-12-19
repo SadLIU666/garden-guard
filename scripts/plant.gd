@@ -786,6 +786,9 @@ func _draw() -> void:
 		draw_circle(muzzle() - position, 8.0 + charge * 8.0, Color(1, 1, 1, 0.3 * charge))
 	if kind == "bell" and charge > 0.2:
 		draw_circle(h, 30.0 + charge * 8.0, Color(0.6, 0.8, 1.0, 0.2 * charge))
+	# 石壳瓜的护栏：后半圈先画，压在石壳瓜身后
+	if kind == "shell" and armor_hp > 0.0 and not icon:
+		_draw_shell_fence(true)
 	if af >= 0:
 		G.draw_spr(self, kind, 0, FEET, 1.0, mod, af)
 	else:
@@ -793,8 +796,12 @@ func _draw() -> void:
 		G.draw_spr_loop(self, kind, t * G.ANIM_FPS, FEET, 1.0, mod)
 	# 藤编甲套在外面
 	if armor_hp > 0.0 and not icon:
-		var am := Color(1, 1, 1, 1) if armor_hp > armor_max * 0.4 else Color(0.85, 0.75, 0.65, 1)
-		G.draw_spr(self, "armor", 0, FEET + Vector2(0, 6), 1.0, am)
+		if kind == "shell":
+			# 石壳瓜：放大的藤编护栏前半圈，围在石壳瓜身前
+			_draw_shell_fence(false)
+		else:
+			var am := Color(1, 1, 1, 1) if armor_hp > armor_max * 0.4 else Color(0.85, 0.75, 0.65, 1)
+			G.draw_spr(self, "armor", 0, FEET + Vector2(0, 6), 1.0, am)
 	# 冻住 / 吵晕 的提示
 	if iced > 0.0 and not icon:
 		var ib := FEET + Vector2(0, -36)
@@ -858,6 +865,33 @@ func _draw() -> void:
 			var bl := 0.5 + 0.5 * sin(t * 9.0)
 			draw_arc(FEET + Vector2(0, -6), 34.0, 0, TAU, 32, Color(1.0, 0.25, 0.2, 0.35 + 0.4 * bl), 3.0)
 			draw_string(G.font_bold, Vector2(18, -44), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.3, 0.25, 0.6 + 0.4 * bl))
+
+# 石壳瓜套上护甲（黄金花蜜“黄金玄武圣甲”或藤编甲）时的围栏：
+# 原来直接套用藤编甲精灵（按普通植物尺寸），比石壳瓜窄、矮，而且整圈都画在身前，
+# 看起来只是系在石壳瓜下半身的一条腰带。这里把同一张藤编甲按石壳瓜的轮廓放大，
+# 以围栏左右两侧最宽处（贴图 y≈138）为界拆成后半圈 / 前半圈：
+# 后半圈画在石壳瓜身后，前半圈画在身前，左右两侧自然闭合。
+const SHELL_FENCE_SX := 1.6
+const SHELL_FENCE_SY := 1.8
+const SHELL_FENCE_OFS := Vector2(0, -16)
+const SHELL_FENCE_SPLIT := 138.0
+
+func _draw_shell_fence(back: bool) -> void:
+	var tex: Texture2D = G.spr_tex("armor", 0)
+	if tex == null:
+		return
+	var am := Color(1, 1, 1, 1) if armor_hp > armor_max * 0.4 else Color(0.85, 0.75, 0.65, 1)
+	var kx := G.SPR_SCALE * SHELL_FENCE_SX
+	var ky := G.SPR_SCALE * SHELL_FENCE_SY
+	var anchor := Vector2(155.0, 166.4)
+	var tsize := tex.get_size()
+	var origin := FEET + SHELL_FENCE_OFS - anchor * Vector2(kx, ky)
+	var split := minf(SHELL_FENCE_SPLIT, tsize.y)
+	if back:
+		draw_texture_rect_region(tex, Rect2(origin, Vector2(tsize.x * kx, split * ky)), Rect2(0, 0, tsize.x, split), am)
+	else:
+		var dst := Rect2(origin + Vector2(0, split * ky), Vector2(tsize.x * kx, (tsize.y - split) * ky))
+		draw_texture_rect_region(tex, dst, Rect2(0, split, tsize.x, tsize.y - split), am)
 
 func _draw_cracks(h: Vector2) -> void:
 	var ratio := hp / max_hp
