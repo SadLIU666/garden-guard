@@ -30,14 +30,15 @@ func _ready() -> void:
 			if t >= 0.35:
 				get_tree().quit()])
 	for ud in util_defs:
-		var ub := UI.button(ud[0], Vector2(ud[1], 38.0 if not G.is_touch() else 42.0), 18)
+		var uk := "back" if ud[0] == "退出" else "ghost"
+		var ub := UI.button_variant(ud[0], Vector2(ud[1], 38.0 if not G.is_touch() else 42.0), 17, uk)
 		ub.pressed.connect(ud[2])
 		util.add_child(ub)
 
 	# 右上角独立「设置」按钮：位于 FPS 帧率显示左侧，大尺寸易点，16:9 与 20:9 均不重叠不贴边
 	var sw := 118.0 if not G.is_touch() else 128.0
 	var sh := 48.0 if not G.is_touch() else 52.0
-	set_btn = UI.button("设置", Vector2(sw, sh), 22)
+	set_btn = UI.button_variant("设置", Vector2(sw, sh), 22, "secondary")
 	set_btn.pressed.connect(func(): main.show_settings())
 	add_child(set_btn)
 	_pos_set_btn()
@@ -81,18 +82,27 @@ func _ready() -> void:
 		vb.position = Vector2(640.0 - bw * 1.5 - gap + float(ci) * (bw + gap), top_y)
 		add_child(vb)
 		for bd in cols[ci]:
-			var b := UI.button(bd[0], Vector2(bw, bh), 26)
+			var nm: String = bd[0]
+			var kind := "ghost"
+			var fs := 24
+			if nm == "开始游戏":
+				kind = "primary"
+				fs = 28
+			elif nm in ["关卡选择", "每日挑战", "每周特别关", "趣味模式"]:
+				kind = "secondary"
+				fs = 25
+			var b := UI.button_variant(nm, Vector2(bw, bh), fs, kind)
 			b.pressed.connect(bd[1])
-			if bd[0] == "每日挑战" and not G.daily_open():
+			if nm == "每日挑战" and not G.daily_open():
 				b.text = "每日挑战（未解锁）"
-				b.add_theme_font_size_override("font_size", 20)
-				b.modulate = Color(0.78, 0.78, 0.78)
-			if bd[0] == "每周特别关" and not G.weekly_open():
-				b.text = "每周特别关（未解锁）"
 				b.add_theme_font_size_override("font_size", 19)
-				b.modulate = Color(0.78, 0.78, 0.78)
-			if bd[0] == "趣味模式":
-				b.modulate = Color(1.0, 0.95, 0.6)
+				UI.apply_button_variant(b, "ghost", false)
+				b.modulate = Color(0.84, 0.82, 0.78)
+			if nm == "每周特别关" and not G.weekly_open():
+				b.text = "每周特别关（未解锁）"
+				b.add_theme_font_size_override("font_size", 18)
+				UI.apply_button_variant(b, "ghost", false)
+				b.modulate = Color(0.84, 0.82, 0.78)
 			vb.add_child(b)
 
 	var prog := UI.label("已通关：%d / %d　·　★ %d / %d　·　植物 %d / %d" % [G.cleared.size(), D.LEVELS.size(), G.total_stars(), D.LEVELS.size() * 3, G.owned.size(), D.PLANT_ORDER.size()], 22, Color(1, 1, 0.9), true, 6)

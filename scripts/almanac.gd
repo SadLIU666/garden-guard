@@ -90,7 +90,7 @@ func _ready() -> void:
 	count_lbl.size = Vector2(200, 36)
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(count_lbl)
-	var back := UI.button("返回", Vector2(130, 50), 26)
+	var back := UI.button_variant("← 返回", Vector2(134, 50), 22, "back")
 	back.position = Vector2(1122, 24)
 	back.size = Vector2(130, 50)
 	back.pressed.connect(close)
@@ -144,14 +144,19 @@ func _build_left() -> void:
 	search.add_theme_font_size_override("font_size", 17)
 	search.custom_minimum_size = Vector2(300, 40)
 	var ssb := StyleBoxFlat.new()
-	ssb.bg_color = Color(0.2, 0.15, 0.1, 0.55)
-	ssb.set_corner_radius_all(8)
+	ssb.bg_color = Color(0.96, 0.92, 0.80, 0.95)
+	ssb.border_color = Color(0.56, 0.40, 0.22)
+	ssb.set_border_width_all(2)
+	ssb.set_corner_radius_all(10)
 	ssb.content_margin_left = 12
 	ssb.content_margin_right = 8
-	ssb.content_margin_top = 4
-	ssb.content_margin_bottom = 4
+	ssb.content_margin_top = 5
+	ssb.content_margin_bottom = 5
 	for sn in ["normal", "focus", "read_only"]:
 		search.add_theme_stylebox_override(sn, ssb)
+	search.add_theme_color_override("font_color", Color(0.26, 0.15, 0.04))
+	search.add_theme_color_override("font_placeholder_color", Color(0.46, 0.34, 0.20, 0.92))
+	search.add_theme_color_override("caret_color", Color(0.26, 0.15, 0.04))
 	search.text_changed.connect(func(_tx: String): _set_tab(tab, sel))
 	lvb.add_child(search)
 	var sc := ScrollContainer.new()

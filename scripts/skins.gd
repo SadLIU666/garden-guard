@@ -51,10 +51,12 @@ func _ready() -> void:
 	var side := PanelContainer.new()
 	side.position = Vector2(748, 136)
 	side.size = Vector2(504, 566)
-	side.add_theme_stylebox_override("panel", UI.wood("wood_panel"))
+	side.custom_minimum_size = Vector2(504, 566)
+	side.clip_contents = true
+	side.add_theme_stylebox_override("panel", UI.wood("wood_panel", 20.0))
 	add_child(side)
 	detail = VBoxContainer.new()
-	detail.add_theme_constant_override("separation", 8)
+	detail.add_theme_constant_override("separation", 6)
 	side.add_child(detail)
 	sel = G.arg_value("--skin-sel", "")
 	if sel == "" or not D.PLANTS.has(sel):
@@ -78,25 +80,31 @@ func _rebuild() -> void:
 	if sel == "":
 		detail.add_child(UI.label("还没有植物", 24, INK2))
 		return
-	detail.add_child(UI.label(A.name_of(sel), 34, Color(0.45, 0.25, 0.08), true))
+	detail.add_child(UI.label(A.name_of(sel), 30, Color(0.45, 0.25, 0.08), true))
 	var pv := SkinPreview.new()
 	pv.id = sel
 	pv.skin = G.skin_of(sel)
 	pv.big = true
-	pv.custom_minimum_size = Vector2(440, 170)
+	pv.custom_minimum_size = Vector2(440, 134)
 	detail.add_child(pv)
 	var cur := G.skin_of(sel)
+	var ssc := ScrollContainer.new()
+	ssc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ssc.custom_minimum_size = Vector2(448, 250)
+	ssc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(ssc)
+	detail.add_child(ssc)
 	var gr := GridContainer.new()
 	gr.columns = 5
 	gr.add_theme_constant_override("h_separation", 6)
-	gr.add_theme_constant_override("v_separation", 4)
-	detail.add_child(gr)
+	gr.add_theme_constant_override("v_separation", 6)
+	ssc.add_child(gr)
 	for sd in D.SKINS:
 		var sid: String = sd["id"]
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 2)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(84, 96)
+		b.custom_minimum_size = Vector2(80, 82)
 		b.focus_mode = Control.FOCUS_NONE
 		var st := UI.wood("wood_card_sel" if sid == cur else "wood_card")
 		for k in ["normal", "hover", "pressed", "disabled"]:

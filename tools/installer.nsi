@@ -6,7 +6,7 @@ SetCompressor /SOLID lzma
 
 !define APPNAME "花园守卫战"
 !define APPID "GardenGuard"
-!define VERSION "2.5.3"
+!define VERSION "2.5.4"
 !define PUBLISHER "SadLIU666"
 !define URL "https://github.com/SadLIU666/garden-guard"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\GardenGuard"
@@ -20,7 +20,7 @@ InstallDirRegKey HKLM "Software\${APPID}" "InstallDir"
 RequestExecutionLevel admin
 BrandingText "${APPNAME} v${VERSION}"
 
-VIProductVersion "2.5.3.0"
+VIProductVersion "2.5.4.0"
 VIAddVersionKey /LANG=0 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=0 "CompanyName" "${PUBLISHER}"
 VIAddVersionKey /LANG=0 "FileDescription" "${APPNAME} 安装程序"

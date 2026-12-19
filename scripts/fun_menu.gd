@@ -109,30 +109,34 @@ func _ready() -> void:
 	for i in MODES.size():
 		var m: Dictionary = MODES[i]
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UI.wood("wood_card"))
-		card.position = Vector2(40.0 + float(i % 4) * 310.0, 140.0 + float(i / 4) * 290.0)
-		card.custom_minimum_size = Vector2(290, 280)
-		card.size = Vector2(290, 280)
+		card.add_theme_stylebox_override("panel", UI.wood("wood_card", 10.0))
+		card.position = Vector2(40.0 + float(i % 4) * 310.0, 142.0 + float(i / 4) * 274.0)
+		card.custom_minimum_size = Vector2(290, 260)
+		card.size = Vector2(290, 260)
+		card.clip_contents = true
 		add_child(card)
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 3)
 		card.add_child(vb)
 		var pv := Preview.new()
 		pv.id = m["id"]
-		pv.custom_minimum_size = Vector2(250, 64)
+		pv.custom_minimum_size = Vector2(250, 58)
 		vb.add_child(pv)
-		var nl := UI.label(m["name"], 27, Color(0.45, 0.25, 0.08), true)
+		var nl := UI.label(m["name"], 24, Color(0.42, 0.22, 0.06), true)
 		vb.add_child(nl)
-		var dl := UI.label(m["desc"], 17, Color(0.35, 0.28, 0.18))
+		var dl := UI.label(m["desc"], 15, Color(0.35, 0.28, 0.18))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(240, 40)
+		dl.custom_minimum_size = Vector2(246, 38)
 		vb.add_child(dl)
 		var st := G.fun_stars(m["id"])
-		var sl := UI.label("★".repeat(st) + "☆".repeat(3 - st), 22, Color(0.85, 0.55, 0.05), true)
+		var sl := UI.label("★".repeat(st) + "☆".repeat(3 - st), 20, Color(0.85, 0.55, 0.05), true)
 		vb.add_child(sl)
-		var bl := UI.label(("最高分 %d" % G.fun_score(m["id"])) if G.fun_score(m["id"]) > 0 else "还没玩过", 18, Color(0.45, 0.35, 0.22))
+		var bl := UI.label(("最高分 %d" % G.fun_score(m["id"])) if G.fun_score(m["id"]) > 0 else "还没玩过", 16, Color(0.45, 0.35, 0.22))
 		vb.add_child(bl)
-		var b := UI.button("开始", Vector2(190, 38), 22)
+		var sp := Control.new()
+		sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vb.add_child(sp)
+		var b := UI.button_variant("开始", Vector2(184, 36), 20, "primary")
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.name = "Play_" + str(m["id"])
 		var mid: String = m["id"]

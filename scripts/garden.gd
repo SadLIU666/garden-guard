@@ -87,12 +87,7 @@ func _build() -> void:
 			ic.size = Vector2(78, 62)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			root.add_child(ic)
-	var back := UI.button("返回标题", Vector2(180, 50), 24)
-	back.position = Vector2(1040, 646)
-	back.pressed.connect(func():
-		if on_close.is_valid():
-			on_close.call())
-	root.add_child(back)
+
 
 func _claim() -> void:
 	var n := G.garden_claim()
@@ -162,12 +157,26 @@ func _show_rare_pots() -> void:
 	add_child(p)
 
 func _pick_plant(i: int) -> void:
-	var opts: Array = []
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560, 290)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.touch_scroll(sc)
+	var gr := GridContainer.new()
+	gr.columns = 3
+	gr.add_theme_constant_override("h_separation", 8)
+	gr.add_theme_constant_override("v_separation", 8)
+	sc.add_child(gr)
+	var p := UI.panel("选择植物", "把已解锁的植物种进花圃，浇水成熟可收获花种与稀有盆栽（当前花种 %d）。" % G.seeds, [["取消", Callable(), "back"]], sc, true)
 	for pid in G.owned:
-		var cost := G.garden_plant_cost(pid)
-		opts.append([A.name_of(pid) + "（%d 花种）" % cost, func(): _plant(i, pid, cost)])
-	opts.append(["取消", Callable()])
-	var p := UI.panel("选择植物", "把已解锁的植物种进花圃，浇水成熟可收获花种与稀有盆栽。", opts.slice(0, mini(8, opts.size())), null, true)
+		var pid_s: String = pid
+		var cost := G.garden_plant_cost(pid_s)
+		var afford := G.seeds >= cost
+		var b := UI.button_variant("%s\n%d 花种" % [A.name_of(pid_s), cost], Vector2(174, 58), 16, "primary" if afford else "ghost")
+		b.pressed.connect(func():
+			if UI.alive(p):
+				UI.close(p)
+			_plant(i, pid_s, cost))
+		gr.add_child(b)
 	add_child(p)
 
 func _plant(i: int, pid: String, cost: int) -> void:

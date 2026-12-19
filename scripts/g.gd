@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.5.3"
+const VERSION := "v2.5.4"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -971,7 +971,12 @@ func _show_toast(a: Dictionary) -> void:
 	pc.reset_size()
 	var x := off().x + (BASE.x - pc.size.x) * 0.5
 	var y0 := -pc.size.y - 10.0
-	var y1 := 14.0 + 74.0 * float(_toasts.size())
+	var in_game := false
+	if get_tree().root.has_node("Main"):
+		var m = get_tree().root.get_node("Main")
+		if m.get("current") != null and m.current.has_method("toggle_pause"):
+			in_game = true
+	var y1 := (136.0 if in_game else 14.0) + 74.0 * float(_toasts.size())
 	if reward_screen_open:
 		# 奖励画面顶部是“获得新植物！”标题，成就提示改到右下角，不再挡住标题
 		y1 = view_size().y - pc.size.y - 16.0 - 80.0 * float(_toasts.size())

@@ -69,11 +69,9 @@ func _rebuild() -> void:
 	content_root.add_child(info)
 
 	# 顶部醒目「一键领取全部奖励」按钮
-	var claim_btn := UI.button("一键领取全部奖励（%d）" % pending if pending > 0 else "已全部领取", Vector2(260, 40), 19)
+	var claim_btn := UI.button_variant("一键领取全部奖励（%d）" % pending if pending > 0 else "已全部领取", Vector2(260, 40), 18, "primary" if pending > 0 else "ghost")
 	claim_btn.position = Vector2(580, 88)
 	claim_btn.disabled = (pending == 0)
-	if pending > 0:
-		claim_btn.modulate = Color(1.08, 1.0, 0.72)
 	claim_btn.pressed.connect(func():
 		var res := G.claim_all_ach()
 		if int(res["count"]) > 0:
@@ -131,7 +129,7 @@ func _rebuild() -> void:
 			rw_txt = "可领取 " + rw_txt
 		elif claimed:
 			rw_txt = "已领 " + rw_txt
-		var rl := UI.label(rw_txt, 14, Color(0.78, 0.32, 0.05) if can_claim else (Color(0.25, 0.48, 0.18) if claimed else INK2), true)
+		var rl := UI.label(rw_txt, 16, Color(0.78, 0.26, 0.04) if can_claim else (Color(0.16, 0.46, 0.14) if claimed else Color(0.56, 0.32, 0.06)), true)
 		top_row.add_child(rl)
 		vb.add_child(top_row)
 		var desc := str(a["desc"])

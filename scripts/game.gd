@@ -398,6 +398,10 @@ func _ready() -> void:
 	state = "choose"
 	cards = pre
 	_setup_cards()
+	if pause_btn != null:
+		pause_btn.visible = false
+	if speed_btn != null:
+		speed_btn.visible = false
 	choose_panel = ChooseS.new()
 	choose_panel.game = self
 	choose_panel.pool = pool
@@ -423,6 +427,10 @@ func choose_done(sel: Array) -> void:
 	G.loadout = sel.duplicate()
 	G.save_game()
 	state = "intro"
+	if pause_btn != null:
+		pause_btn.visible = true
+	if speed_btn != null:
+		speed_btn.visible = true
 	_setup_cards()
 	choose_panel = null
 	_begin_intro()
@@ -2090,7 +2098,13 @@ func add_dew(v: int) -> void:
 # ---------------- 输入 ----------------
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.keycode == KEY_SPACE:
+		if event.keycode == KEY_ESCAPE:
+			if state == "choose":
+				_back()
+			else:
+				toggle_pause()
+			return
+		if event.keycode == KEY_SPACE:
 			toggle_pause()
 			return
 		if event.keycode in [KEY_F, KEY_TAB, KEY_X] or event.physical_keycode in [KEY_F, KEY_TAB, KEY_X]:
@@ -3748,20 +3762,21 @@ func _draw_hud(ci: CanvasItem) -> void:
 		var mb: Dictionary = season_mod.get("b", {})
 		title_s += "　本周：" + str(ma.get("name", "")) + " / " + str(mb.get("name", ""))
 	ci.draw_string(f, Vector2(px, 40), title_s, HORIZONTAL_ALIGNMENT_LEFT, maxf(80.0, bw), 22 if bw >= 300.0 else (17 if bw >= 165.0 else 14), Color(1, 0.95, 0.8))
-	var bar := Rect2(px, 58, bw, 22)
-	ci.draw_rect(bar.grow(3), Color(0.25, 0.15, 0.06))
-	ci.draw_rect(bar, Color(0.35, 0.3, 0.25))
-	var prog := float(wave_idx) / float(maxi(1, waves.size()))
-	if endless:
-		prog = float(wave_idx % 10) / 10.0
-	ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color(0.55, 0.85, 0.3))
-	for i in waves.size():
-		if waves[i]["big"]:
-			var fx := bar.position.x + bar.size.x * float(i + 1) / float(waves.size()) - 6.0
-			ci.draw_line(Vector2(fx, 52), Vector2(fx, 84), Color(0.3, 0.2, 0.1), 2.0)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(fx, 52), Vector2(fx - 14, 57), Vector2(fx, 62)]), Color(0.9, 0.2, 0.2) if wave_idx > i else Color(0.85, 0.8, 0.7))
-	DU.ellipse(ci, Vector2(bar.position.x + bar.size.x * prog, 69), 10, 8, Color(0.8, 0.2, 0.15))
-	ci.draw_circle(Vector2(bar.position.x + bar.size.x * prog - 8, 66), 5, Color(0.8, 0.2, 0.15))
+	if not sandbox:
+		var bar := Rect2(px, 58, bw, 22)
+		ci.draw_rect(bar.grow(3), Color(0.25, 0.15, 0.06))
+		ci.draw_rect(bar, Color(0.35, 0.3, 0.25))
+		var prog := float(wave_idx) / float(maxi(1, waves.size()))
+		if endless:
+			prog = float(wave_idx % 10) / 10.0
+		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color(0.55, 0.85, 0.3))
+		for i in waves.size():
+			if waves[i]["big"]:
+				var fx := bar.position.x + bar.size.x * float(i + 1) / float(waves.size()) - 6.0
+				ci.draw_line(Vector2(fx, 52), Vector2(fx, 84), Color(0.3, 0.2, 0.1), 2.0)
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(fx, 52), Vector2(fx - 14, 57), Vector2(fx, 62)]), Color(0.9, 0.2, 0.2) if wave_idx > i else Color(0.85, 0.8, 0.7))
+		DU.ellipse(ci, Vector2(bar.position.x + bar.size.x * prog, 69), 10, 8, Color(0.8, 0.2, 0.15))
+		ci.draw_circle(Vector2(bar.position.x + bar.size.x * prog - 8, 66), 5, Color(0.8, 0.2, 0.15))
 	if boss != null and is_instance_valid(boss):
 		# 蝗虫大王血条放在顶部栏里，不再压在草地上
 		var bb := Rect2(px + 70, 94, bw - 70, 16)
@@ -3774,7 +3789,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 		ci.draw_rect(bb, Color(0.35, 0.18, 0.12))
 		ci.draw_rect(Rect2(bb.position, Vector2(bb.size.x * maxf(0.0, boss.hp) / boss.max_hp, bb.size.y)), Color(0.95, 0.68, 0.15))
 		ci.draw_rect(Rect2(bb.position, Vector2(bb.size.x * maxf(0.0, boss.hp) / boss.max_hp, 5)), Color(1, 0.88, 0.45))
-	else:
+	elif not sandbox:
 		var wt := ("关卡进度  第 %d / %d 波" if bw >= 300.0 else "第 %d / %d 波") % [wave_idx, waves.size()]
 		if endless:
 			wt = "第 %d 波 · 最佳 %d" % [wave_idx, G.endless_best]
@@ -5004,7 +5019,7 @@ func _build_sandbox_ui() -> void:
 	add_child(ui_layer)
 	# 植物卡片翻页按钮（放在铲子右侧、顶栏下半区，不挡进度条）
 	var pbox := HBoxContainer.new()
-	pbox.position = Vector2(G.off().x + 812, 84)
+	pbox.position = Vector2(G.off().x + 820, 56)
 	pbox.add_theme_constant_override("separation", 4)
 	ui_layer.add_child(pbox)
 	var prev_p := UI.button("◀植物", Vector2(72, 34), 14)

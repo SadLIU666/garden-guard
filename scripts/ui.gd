@@ -3,19 +3,19 @@ extends RefCounted
 
 const DU = preload("res://scripts/draw_util.gd")
 
-static func _box(col: Color, border: Color) -> StyleBoxFlat:
+static func _box(col: Color, border: Color, compact: bool = false) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col
 	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(14)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(0, 3)
+	sb.set_border_width_all(2 if compact else 3)
+	sb.set_corner_radius_all(10 if compact else 14)
+	sb.content_margin_left = 10 if compact else 16
+	sb.content_margin_right = 10 if compact else 16
+	sb.content_margin_top = 3 if compact else 7
+	sb.content_margin_bottom = 3 if compact else 7
+	sb.shadow_color = Color(0, 0, 0, 0.24 if compact else 0.34)
+	sb.shadow_size = 2 if compact else 4
+	sb.shadow_offset = Vector2(0, 2 if compact else 3)
 	return sb
 
 # ---------------- v1.2：木纹 + 叶子 风格 ----------------
@@ -87,7 +87,7 @@ static func header(root: Control, title: String, on_back: Callable) -> void:
 	tl.position = Vector2(0, 16)
 	tl.size = Vector2(1280, 70)
 	root.add_child(tl)
-	var back := button("返回", Vector2(140, 56), 24)
+	var back := button_variant("← 返回", Vector2(142, 54), 22, "back")
 	back.position = Vector2(30, 24)
 	back.pressed.connect(func():
 		# v2.0.1：连点 / 触摸+鼠标重复事件只认第一次
@@ -97,25 +97,76 @@ static func header(root: Control, title: String, on_back: Callable) -> void:
 		call_safe(on_back))
 	root.add_child(back)
 
-static func button(text: String, min_size: Vector2 = Vector2(240, 60), font_size: int = 28) -> Button:
+static func apply_button_variant(b: Button, kind: String = "primary", compact: bool = false) -> void:
+	var n_bg := Color(0.28, 0.64, 0.22)
+	var n_bd := Color(0.14, 0.36, 0.09)
+	var h_bg := Color(0.36, 0.75, 0.28)
+	var h_bd := Color(0.18, 0.44, 0.12)
+	var p_bg := Color(0.21, 0.50, 0.16)
+	var p_bd := Color(0.12, 0.30, 0.08)
+	var d_bg := Color(0.46, 0.47, 0.43)
+	var d_bd := Color(0.31, 0.32, 0.29)
+	var fc := Color(1.0, 0.99, 0.90)
+	var fhc := Color(1.0, 1.0, 0.84)
+	var fpc := Color(0.95, 0.95, 0.84)
+	var fdc := Color(0.80, 0.80, 0.76)
+	var foc := Color(0.10, 0.24, 0.06)
+	var osz := 3 if compact else 4
+	match kind:
+		"secondary":
+			n_bg = Color(0.76, 0.52, 0.18); n_bd = Color(0.46, 0.28, 0.07)
+			h_bg = Color(0.86, 0.62, 0.24); h_bd = Color(0.54, 0.34, 0.09)
+			p_bg = Color(0.62, 0.40, 0.12); p_bd = Color(0.38, 0.22, 0.05)
+			d_bg = Color(0.54, 0.50, 0.43); d_bd = Color(0.36, 0.33, 0.28)
+			fc = Color(1.0, 0.98, 0.88); fhc = Color(1.0, 1.0, 0.86); fpc = Color(0.96, 0.93, 0.82)
+			foc = Color(0.28, 0.16, 0.04); osz = 3 if compact else 4
+		"ghost":
+			n_bg = Color(0.93, 0.87, 0.73); n_bd = Color(0.58, 0.43, 0.24)
+			h_bg = Color(0.98, 0.93, 0.80); h_bd = Color(0.66, 0.48, 0.26)
+			p_bg = Color(0.83, 0.75, 0.59); p_bd = Color(0.48, 0.34, 0.18)
+			d_bg = Color(0.76, 0.72, 0.65); d_bd = Color(0.52, 0.49, 0.44)
+			fc = Color(0.34, 0.20, 0.07); fhc = Color(0.24, 0.13, 0.03); fpc = Color(0.28, 0.16, 0.05)
+			fdc = Color(0.52, 0.48, 0.42); foc = Color(0, 0, 0, 0); osz = 0
+		"back":
+			n_bg = Color(0.50, 0.35, 0.22); n_bd = Color(0.30, 0.19, 0.10)
+			h_bg = Color(0.60, 0.43, 0.28); h_bd = Color(0.36, 0.24, 0.13)
+			p_bg = Color(0.40, 0.27, 0.16); p_bd = Color(0.24, 0.15, 0.08)
+			d_bg = Color(0.47, 0.43, 0.40); d_bd = Color(0.31, 0.28, 0.26)
+			fc = Color(0.98, 0.94, 0.84); fhc = Color(1.0, 0.98, 0.90); fpc = Color(0.92, 0.88, 0.78)
+			foc = Color(0.20, 0.12, 0.05); osz = 2 if compact else 3
+		"danger":
+			n_bg = Color(0.76, 0.30, 0.22); n_bd = Color(0.46, 0.15, 0.10)
+			h_bg = Color(0.86, 0.38, 0.28); h_bd = Color(0.54, 0.18, 0.12)
+			p_bg = Color(0.62, 0.22, 0.16); p_bd = Color(0.38, 0.12, 0.08)
+			d_bg = Color(0.55, 0.44, 0.42); d_bd = Color(0.36, 0.28, 0.27)
+			fc = Color(1.0, 0.96, 0.90); fhc = Color(1.0, 0.98, 0.92); fpc = Color(0.95, 0.90, 0.85)
+			foc = Color(0.30, 0.08, 0.05); osz = 3 if compact else 4
+	b.add_theme_stylebox_override("normal", _box(n_bg, n_bd, compact))
+	b.add_theme_stylebox_override("hover", _box(h_bg, h_bd, compact))
+	b.add_theme_stylebox_override("pressed", _box(p_bg, p_bd, compact))
+	b.add_theme_stylebox_override("disabled", _box(d_bg, d_bd, compact))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", fc)
+	b.add_theme_color_override("font_hover_color", fhc)
+	b.add_theme_color_override("font_pressed_color", fpc)
+	b.add_theme_color_override("font_disabled_color", fdc)
+	b.add_theme_color_override("font_outline_color", foc)
+	b.add_theme_constant_override("outline_size", osz)
+
+static func button_variant(text: String, min_size: Vector2 = Vector2(240, 60), font_size: int = 28, kind: String = "primary") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.add_theme_font_size_override("font_size", font_size)
 	b.add_theme_font_override("font", G.font_bold)
-	b.add_theme_stylebox_override("normal", _box(Color(0.36, 0.62, 0.25), Color(0.2, 0.38, 0.12)))
-	b.add_theme_stylebox_override("hover", _box(Color(0.45, 0.74, 0.3), Color(0.25, 0.45, 0.15)))
-	b.add_theme_stylebox_override("pressed", _box(Color(0.28, 0.5, 0.18), Color(0.18, 0.32, 0.1)))
-	b.add_theme_stylebox_override("disabled", _box(Color(0.4, 0.4, 0.38), Color(0.28, 0.28, 0.26)))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_color_override("font_color", Color(1, 0.98, 0.88))
-	b.add_theme_color_override("font_hover_color", Color(1, 1, 0.8))
-	b.add_theme_color_override("font_disabled_color", Color(0.8, 0.8, 0.78))
-	b.add_theme_color_override("font_outline_color", Color(0.15, 0.25, 0.08))
-	b.add_theme_constant_override("outline_size", 4)
+	var compact := (min_size.y > 0.0 and min_size.y <= 40.0) or font_size <= 17
+	apply_button_variant(b, kind, compact)
 	b.pressed.connect(func(): G.play("click"))
 	_juice(b)
 	return b
+
+static func button(text: String, min_size: Vector2 = Vector2(240, 60), font_size: int = 28) -> Button:
+	return button_variant(text, min_size, font_size, "primary")
 
 # 按钮手感：悬停轻轻放大，按下压扁回弹
 static func _juice(b: Control) -> void:
@@ -202,8 +253,24 @@ static func panel(title: String, sub: String, buttons: Array, extra: Control = n
 	if extra != null:
 		extra.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		vb.add_child(extra)
-	for bd in buttons:
-		var b := button(bd[0])
+	for bi in buttons.size():
+		var bd = buttons[bi]
+		var btxt := str(bd[0])
+		var kind := ""
+		if bd.size() > 2 and bd[2] is String:
+			kind = str(bd[2])
+		else:
+			if btxt.contains("重置") or btxt.contains("删除") or btxt.contains("铲掉"):
+				kind = "danger"
+			elif btxt.contains("返回") or btxt.contains("取消") or btxt.contains("关闭") or btxt.contains("再想想") or btxt == "关卡选择" or btxt == "趣味模式":
+				kind = "back"
+			elif btxt.contains("重新开始") or btxt.contains("再玩一次") or btxt.contains("再来一次") or btxt.contains("图鉴") or btxt.contains("设置") or btxt.contains("免费推荐"):
+				kind = "secondary"
+			elif bi == 0:
+				kind = "primary"
+			else:
+				kind = "secondary"
+		var b := button_variant(btxt, Vector2(250, 54), 26, kind)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var cb: Callable = bd[1] if bd.size() > 1 and bd[1] is Callable else Callable()
 		if auto_close:

@@ -146,15 +146,14 @@ func _ready() -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 14)
 	outer.add_child(hb)
-	var fb := UI.button("反馈问题", Vector2(160, 48), 22)
+	var fb := UI.button_variant("反馈问题", Vector2(156, 48), 21, "ghost")
 	fb.pressed.connect(G.open_feedback)
 	hb.add_child(fb)
 	if not in_game:
-		var rs := UI.button("重置进度", Vector2(160, 48), 22)
-		rs.add_theme_stylebox_override("normal", UI._box(Color(0.75, 0.35, 0.25), Color(0.45, 0.18, 0.1)))
+		var rs := UI.button_variant("重置进度", Vector2(156, 48), 21, "danger")
 		rs.pressed.connect(_ask_reset)
 		hb.add_child(rs)
-	var cl := UI.button("完成", Vector2(160, 48), 22)
+	var cl := UI.button_variant("完成", Vector2(160, 48), 22, "primary")
 	cl.pressed.connect(_close)
 	hb.add_child(cl)
 	diff_lbl = UI.label("难度：" + str(G.D.DIFFS[G.difficulty]["desc"]) + "　·　花园守卫战 %s" % G.VERSION, 16, INK2)
@@ -202,19 +201,16 @@ func _slider(grid: GridContainer, text: String, v: float, cb: Callable) -> void:
 
 func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> void:
 	_label(grid, text)
-	var b := UI.button("开" if on else "关", Vector2(120, 36), 20)
-	if not on:
-		b.add_theme_stylebox_override("normal", UI._box(Color(0.55, 0.52, 0.45), Color(0.35, 0.32, 0.28)))
+	var wrap := HBoxContainer.new()
+	var b := UI.button_variant("开" if on else "关", Vector2(120, 36), 19, "primary" if on else "ghost")
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(func():
 		var now := b.text != "开"
 		b.text = "开" if now else "关"
-		if now:
-			b.remove_theme_stylebox_override("normal")
-			b.add_theme_stylebox_override("normal", UI._box(Color(0.36, 0.62, 0.25), Color(0.2, 0.38, 0.12)))
-		else:
-			b.add_theme_stylebox_override("normal", UI._box(Color(0.55, 0.52, 0.45), Color(0.35, 0.32, 0.28)))
+		UI.apply_button_variant(b, "primary" if now else "ghost", true)
 		cb.call(now))
-	grid.add_child(b)
+	wrap.add_child(b)
+	grid.add_child(wrap)
 
 func _choice(grid: GridContainer, text: String, opts: Array, cur: int, cb: Callable) -> void:
 	_label(grid, text)
@@ -222,12 +218,12 @@ func _choice(grid: GridContainer, text: String, opts: Array, cur: int, cb: Calla
 	hb.add_theme_constant_override("separation", 6)
 	var btns := []
 	for i in opts.size():
-		var b := UI.button(str(opts[i]), Vector2(0, 36), 17)
+		var b := UI.button_variant(str(opts[i]), Vector2(0, 36), 16, "ghost")
 		btns.append(b)
 		hb.add_child(b)
 	var paint := func(sel: int):
 		for j in btns.size():
-			btns[j].modulate = Color(1.15, 1.1, 0.8) if j == sel else Color(0.75, 0.75, 0.75)
+			UI.apply_button_variant(btns[j], "primary" if j == sel else "ghost", true)
 	paint.call(clampi(cur, 0, opts.size() - 1))
 	for i in btns.size():
 		var ii := i
@@ -276,3 +272,11 @@ func _check_update() -> void:
 func _ready_update_auto() -> void:
 	if G.has_arg("--update-auto"):
 		_check_update()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+		if confirm != null and UI.alive(confirm):
+			UI.close(confirm)
+		else:
+			_close()
+		get_viewport().set_input_as_handled()

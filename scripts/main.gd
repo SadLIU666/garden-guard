@@ -110,12 +110,35 @@ func _ready() -> void:
 	else:
 		show_title()
 
-# 安卓返回键 / 浏览器后退：游戏中暂停，其他界面回到标题
+# 安卓返回键 / 浏览器后退：先关弹窗，再按场景返回或暂停
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if current != null:
+			# 先关闭挂在当前页面或战斗 ui 上的弹窗（设置 / 图鉴 / 确认框）
+			var hosts: Array = [current]
+			if current.get("ui") != null:
+				hosts.insert(0, current.ui)
+			for h in hosts:
+				for i in range(h.get_child_count() - 1, -1, -1):
+					var ch: Node = h.get_child(i)
+					if not ch.visible:
+						continue
+					if ch.get_script() == SettingsS and ch.has_method("_close"):
+						ch._close()
+						return
+					if ch.get_script() == AlmanacS and ch.has_method("close"):
+						ch.close()
+						return
+					if ch.has_meta("popup") and ch != current.get("pause_panel") and ch != current.get("end_panel"):
+						ch.queue_free()
+						return
 		if current != null and current.has_method("toggle_pause"):
-			if current.state == "play":
+			if current.state == "choose":
+				current._back()
+			elif current.state == "play" or current.state == "intro":
 				current.toggle_pause()
+			elif current.state == "won" or current.state == "lost":
+				current._back()
 		elif current != null and current.get_script() != TitleS:
 			show_title()
 		else:

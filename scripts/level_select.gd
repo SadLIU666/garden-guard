@@ -41,9 +41,9 @@ func _ready() -> void:
 	chap_lbl.position = Vector2(28, 10)
 	chap_lbl.size = Vector2(560, 60)
 	add_child(chap_lbl)
-	tab_prev_btn = UI.button("◀", Vector2(40, 40), 18)
+	tab_prev_btn = UI.button_variant("◀", Vector2(40, 40), 18, "secondary")
 	tab_prev_btn.position = Vector2(16, 82)
-	tab_prev_btn.pressed.connect(func(): _scroll_tabs(-348))
+	tab_prev_btn.pressed.connect(func(): _scroll_tabs(-390))
 	add_child(tab_prev_btn)
 	tab_sc = ScrollContainer.new()
 	tab_sc.position = Vector2(62, 80)
@@ -56,21 +56,21 @@ func _ready() -> void:
 	hb.add_theme_constant_override("separation", 6)
 	tab_sc.add_child(hb)
 	for c in D.CHAPTERS.size():
-		var b := UI.button("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(110, 40), 14)
+		var b := UI.button_variant("%d %s" % [c + 1, D.CHAPTERS[c]["name"]], Vector2(124, 40), 16, "back")
 		var cc := c
 		b.pressed.connect(func(): _goto(cc))
 		hb.add_child(b)
 		tabs.append(b)
-	tab_next_btn = UI.button("▶", Vector2(40, 40), 18)
+	tab_next_btn = UI.button_variant("▶", Vector2(40, 40), 18, "secondary")
 	tab_next_btn.position = Vector2(1224, 82)
-	tab_next_btn.pressed.connect(func(): _scroll_tabs(348))
+	tab_next_btn.pressed.connect(func(): _scroll_tabs(390))
 	add_child(tab_next_btn)
-	var alm := UI.button("图鉴", Vector2(110, 50), 22)
-	alm.position = Vector2(936, 16)
+	var alm := UI.button_variant("图鉴", Vector2(112, 48), 21, "secondary")
+	alm.position = Vector2(928, 16)
 	alm.pressed.connect(func(): main.show_almanac("select"))
 	add_child(alm)
-	var back := UI.button("返回", Vector2(110, 50), 22)
-	back.position = Vector2(1056, 16)
+	var back := UI.button_variant("← 返回", Vector2(122, 48), 21, "back")
+	back.position = Vector2(1050, 16)
 	back.pressed.connect(func(): main.show_title())
 	add_child(back)
 	_refresh()
@@ -109,21 +109,35 @@ func _scroll_tabs(dx: int) -> void:
 	if tab_sc == null:
 		return
 	G.play("click")
-	var max_x := maxi(0, D.CHAPTERS.size() * 116 - int(tab_sc.size.x))
+	var max_x := maxi(0, D.CHAPTERS.size() * 130 - int(tab_sc.size.x))
 	tab_sc.scroll_horizontal = clampi(tab_sc.scroll_horizontal + dx, 0, max_x)
 
 func _scroll_tab_into_view(c: int) -> void:
 	if tab_sc == null:
 		return
-	var target := c * 116 - int(tab_sc.size.x * 0.5) + 55
-	var max_x := maxi(0, D.CHAPTERS.size() * 116 - int(tab_sc.size.x))
+	var target := c * 130 - int(tab_sc.size.x * 0.5) + 62
+	var max_x := maxi(0, D.CHAPTERS.size() * 130 - int(tab_sc.size.x))
 	tab_sc.scroll_horizontal = clampi(target, 0, max_x)
 
 func _refresh() -> void:
 	chap_lbl.text = "%s · %s" % [CH_NUM[chapter], D.CHAPTERS[chapter]["name"]]
 	for c in tabs.size():
-		tabs[c].disabled = not _chapter_open(c)
-		tabs[c].modulate = Color(1.15, 1.1, 0.8) if c == chapter else Color.WHITE
+		var open_c := _chapter_open(c)
+		tabs[c].disabled = not open_c
+		if c == chapter:
+			var sel_st := UI._box(Color(0.99, 0.82, 0.30), Color(0.58, 0.34, 0.05), true)
+			var sel_hv := UI._box(Color(1.0, 0.88, 0.42), Color(0.64, 0.38, 0.06), true)
+			tabs[c].add_theme_stylebox_override("normal", sel_st)
+			tabs[c].add_theme_stylebox_override("hover", sel_hv)
+			tabs[c].add_theme_stylebox_override("pressed", sel_st)
+			tabs[c].add_theme_stylebox_override("disabled", sel_st)
+			tabs[c].add_theme_color_override("font_color", Color(0.28, 0.14, 0.02))
+			tabs[c].add_theme_color_override("font_hover_color", Color(0.22, 0.10, 0.01))
+			tabs[c].add_theme_color_override("font_pressed_color", Color(0.25, 0.12, 0.01))
+			tabs[c].add_theme_constant_override("outline_size", 0)
+		else:
+			UI.apply_button_variant(tabs[c], "back" if open_c else "ghost", true)
+		tabs[c].modulate = Color.WHITE if open_c else Color(0.75, 0.75, 0.75)
 	call_deferred("_scroll_tab_into_view", chapter)
 	_build_info()
 

@@ -106,11 +106,7 @@ func _title(vb: VBoxContainer, s: String) -> void:
 	vb.add_child(l)
 
 func _small(text: String, on: bool, w: float = 0.0, h: float = 48.0) -> Button:
-	var b := UI.button(text, Vector2(w, h), 18)
-	if not on:
-		b.add_theme_stylebox_override("normal", UI._box(Color(0.62, 0.56, 0.45), Color(0.4, 0.34, 0.26)))
-		b.add_theme_stylebox_override("hover", UI._box(Color(0.7, 0.64, 0.5), Color(0.4, 0.34, 0.26)))
-	return b
+	return UI.button_variant(text, Vector2(w, h), 17, "primary" if on else "ghost")
 
 # ---------------- 左：关卡设置 ----------------
 func _build_left() -> void:
@@ -210,8 +206,7 @@ func _build_mid() -> void:
 			_build_mid())
 		wf.add_child(ab)
 	if wl.size() > 1:
-		var rb := _small("删波", true, 70, 46)
-		rb.add_theme_stylebox_override("normal", UI._box(Color(0.75, 0.35, 0.25), Color(0.45, 0.18, 0.1)))
+		var rb := UI.button_variant("删波", Vector2(70, 46), 17, "danger")
 		rb.pressed.connect(func():
 			wl.remove_at(cur)
 			cur = maxi(0, cur - 1)
@@ -318,8 +313,12 @@ func _build_right() -> void:
 				fx.append(pid)
 			_build_right())
 		g.add_child(b)
-	right_vb.add_child(_scroll(g, right_vb))
-	var tip := UI.label("全部植物可选；挂锁表示尚未在主线获得", 15, INK2)
+	var rsc := _scroll(g, right_vb)
+	rsc.custom_minimum_size = Vector2(0, 355)
+	right_vb.add_child(rsc)
+	var tip := UI.label("全部植物可选；挂锁表示尚未在主线获得", 14, INK2)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.custom_minimum_size = Vector2(296, 0)
 	right_vb.add_child(tip)
 
 # ---------------- 下：存档位 / 试玩 ----------------
@@ -331,19 +330,18 @@ func _build_bottom() -> void:
 		var nm := "空" if all[i] == null else str((all[i] as Dictionary).get("name", "关"))
 		if nm.length() > 2:
 			nm = nm.substr(0, 2)
-		var b := _small("%d·%s" % [i + 1, nm], i == slot, 76, 54)
-		b.add_theme_font_size_override("font_size", 14)
+		var b := UI.button_variant("%d·%s" % [i + 1, nm], Vector2(72, 52), 14, "secondary" if i == slot else "ghost")
 		b.pressed.connect(func():
 			slot = ii
 			_build_bottom())
 		bottom.add_child(b)
-	var sv := UI.button("保存", Vector2(72, 54), 18)
+	var sv := UI.button_variant("保存", Vector2(68, 52), 17, "secondary")
 	sv.pressed.connect(func():
 		G.custom_save(slot, data.duplicate(true))
 		_say("已保存到槽位 %d" % (slot + 1))
 		_build_bottom())
 	bottom.add_child(sv)
-	var ld := UI.button("读取", Vector2(72, 54), 18)
+	var ld := UI.button_variant("读取", Vector2(68, 52), 17, "secondary")
 	ld.pressed.connect(func():
 		var a2 := G.custom_load_all()
 		if a2[slot] == null:
@@ -354,25 +352,43 @@ func _build_bottom() -> void:
 		_say("已读取槽位 %d" % (slot + 1))
 		_rebuild())
 	bottom.add_child(ld)
-	var dl := UI.button("删", Vector2(48, 54), 18)
+	var dl := UI.button_variant("删除", Vector2(64, 52), 17, "danger")
 	dl.pressed.connect(func():
-		G.custom_delete(slot)
-		_say("已清空槽位 %d" % (slot + 1))
-		_build_bottom())
+		var a3 := G.custom_load_all()
+		if a3[slot] == null:
+			_say("槽位 %d 已经是空的" % (slot + 1))
+			return
+		var p := UI.panel("确认删除槽位？", "将清空槽位 %d 中保存的自制关卡，无法恢复。" % (slot + 1), [["确认删除", func():
+			G.custom_delete(slot)
+			_say("已清空槽位 %d" % (slot + 1))
+			_build_bottom(), "danger"], ["取消", Callable(), "back"]], null, true)
+		add_child(p))
 	bottom.add_child(dl)
-	var ex := UI.button("分享码", Vector2(88, 54), 17)
+	var ex := UI.button_variant("分享码", Vector2(82, 52), 16, "ghost")
 	ex.pressed.connect(_export_code)
 	bottom.add_child(ex)
-	var im := UI.button("导入码", Vector2(88, 54), 17)
+	var im := UI.button_variant("导入码", Vector2(82, 52), 16, "ghost")
 	im.pressed.connect(_import_code)
 	bottom.add_child(im)
-	var nw := UI.button("新建", Vector2(70, 54), 18)
+	var nw := UI.button_variant("新建", Vector2(68, 52), 17, "ghost")
 	nw.pressed.connect(func():
-		data = D.empty_custom()
-		cur = 0
-		_rebuild())
+		var has_pests := false
+		for w in _waves():
+			if not (w as Array).is_empty():
+				has_pests = true
+				break
+		if has_pests:
+			var p := UI.panel("新建空白关卡？", "当前编辑区的波次和配置将被重置为默认空白关卡。", [["确认新建", func():
+				data = D.empty_custom()
+				cur = 0
+				_rebuild(), "danger"], ["取消", Callable(), "back"]], null, true)
+			add_child(p)
+		else:
+			data = D.empty_custom()
+			cur = 0
+			_rebuild())
 	bottom.add_child(nw)
-	var go := UI.button("试玩！", Vector2(104, 54), 22)
+	var go := UI.button_variant("试玩！", Vector2(102, 52), 21, "primary")
 	go.pressed.connect(_play)
 	bottom.add_child(go)
 
