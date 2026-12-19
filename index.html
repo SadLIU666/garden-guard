@@ -109,13 +109,12 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
-		
-		<!-- v2.5.0: index.pck (117.63 MB) exceeds GitHub's 100 MB per-file limit, so it is stored as
+		<!-- v2.5.1: index.pck (117.63 MB) exceeds GitHub's 100 MB per-file limit, so it is stored as
 		     index.pck.part0 + index.pck.part1 and reassembled byte-for-byte in the browser. -->
 		<script>
 		(function () {
 			const PCK_PARTS = ["index.pck.part0", "index.pck.part1"];
-			const PCK_SIZE = 123345316;
+			const PCK_SIZE = 123346484;
 			const nativeFetch = window.fetch.bind(window);
 			window.fetch = function (input, init) {
 				const url = typeof input === 'string' ? input : (input && input.url) || '';
@@ -147,7 +146,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":123345316,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":123346484,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
