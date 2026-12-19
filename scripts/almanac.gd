@@ -397,6 +397,12 @@ func _show_detail(id: String) -> void:
 	ab.add_theme_stylebox_override("panel", sb(Color(0.88, 0.95, 0.78), Color(0.45, 0.65, 0.28), 12, 3))
 	ab.add_child(lbl("能力：" + A.desc_of(id), 20, Color(0.2, 0.4, 0.1), true, 440))
 	info.add_child(ab)
+	if kind == "plant" and D.NECTAR_SKILLS.has(id):
+		var ns: Dictionary = D.NECTAR_SKILLS[id]
+		var nb := PanelContainer.new()
+		nb.add_theme_stylebox_override("panel", sb(Color(1.0, 0.95, 0.78), Color(0.92, 0.68, 0.16), 12, 3))
+		nb.add_child(lbl("黄金花蜜大招【%s】：%s" % [ns["name"], ns["desc"]], 18, Color(0.45, 0.24, 0.02), true, 440))
+		info.add_child(nb)
 	_section("数值")
 	for rw in A.stats(id):
 		detail_vb.add_child(_stat_row(rw))
@@ -660,7 +666,7 @@ class Stage extends Control:
 			return "ice"
 		if pid in ["chili", "ember", "berry", "popcorn", "mortar"]:
 			return "fire"
-		if pid in ["volt", "prism", "corona", "stargrass"]:
+		if pid in ["volt", "prism", "corona", "starflower"]:
 			return "elec"
 		if pid in ["shell", "tall", "armor", "ironbark", "shieldmoss", "aloe", "marigold", "healherb", "bugle", "umbrella", "parasol"]:
 			return "aura"

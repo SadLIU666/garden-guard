@@ -275,7 +275,7 @@ func _ready() -> void:
 		_show_banner("自由沙盒演武场", Color(1.0, 0.92, 0.4), 1.4, "无限露珠 · 无限花蜜 · 自由试阵")
 		if G.has_arg("--sandbox-demo"):
 			place_plant("dew", 0, 0); place_plant("twin", 4, 0)
-			place_plant("frost", 1, 1); place_plant("burr", 2, 1); place_plant("stargrass", 3, 1)
+			place_plant("frost", 1, 1); place_plant("burr", 2, 1); place_plant("starflower", 3, 1)
 			place_plant("shell", 1, 3); place_plant("shell", 2, 3); place_plant("shell", 3, 3)
 			spawn_enemy("boss_mantis", 2, 980.0)
 			spawn_enemy("beetle", 1, 880.0)
@@ -3964,83 +3964,690 @@ func _tick_nectar(delta: float) -> void:
 			if float(nd["life"]) <= 0.0:
 				nectar_drops.remove_at(i)
 
+func _nectar_skill_tag(pos: Vector2, sname: String, col: Color = Color(1.0, 0.88, 0.25)) -> void:
+	var fx = spawn_fx("skill_tag", pos + Vector2(0, -34), col)
+	fx.text = "【%s】" % sname
+	fx.z_index = 95
+
+func _nectar_spawn_proj(k: String, r: int, pos: Vector2, dmg: float, src: String):
+	var b = ProjS.new()
+	b.kind = k
+	b.game = self
+	b.row = r
+	b.dmg = dmg
+	b.src_plant = src
+	b.position = pos
+	b.origin_x = pos.x
+	b.z_index = clampi(r, 0, ROWS - 1) * 10 + 7
+	world.add_child(b)
+	return b
+
+func _nectar_pick_enemies(max_n: int, prefer_air: bool = false) -> Array:
+	var alive: Array = []
+	for e in enemies:
+		if not e.dead:
+			alive.append(e)
+	if prefer_air:
+		alive.sort_custom(func(a, b):
+			if a.is_air() != b.is_air():
+				return a.is_air()
+			return a.position.x < b.position.x)
+	else:
+		alive.sort_custom(func(a, b): return a.position.x < b.position.x)
+	return alive.slice(0, mini(max_n, alive.size()))
+
 func _trigger_nectar_burst(p) -> void:
 	G.play("nectar_burst", 0.05)
 	if not demo and not autoplay and not sandbox:
 		G.stat_add("nectar_used", 1)
-	p.nectar_glow = 1.6
-	p.nectar_buff = 8.0
+	p.nectar_glow = 1.8
+	p.nectar_buff = maxf(p.nectar_buff, 8.0)
 	p.hp = p.max_hp
-	nectar_burst_flash = 0.7
-	add_shake(0.26, 6.0)
-	spawn_fx("burst", p.position, Color(1.0, 0.88, 0.3))
+	nectar_burst_flash = 0.65
+	add_shake(0.24, 5.5)
+	spawn_fx("blast", p.position, Color(1.0, 0.88, 0.3))
 	spawn_fx("sparkle", p.position + Vector2(0, -18), Color(1.0, 0.95, 0.5))
 	var k: String = p.kind
 	var pnm := str(D.PLANTS[k]["name"])
-	# 1. 经济产露珠类：爆发 6 颗大露珠 (+200 露珠)
-	if k in ["dew", "twin", "glow", "honey", "moss", "sunbell", "lotusbank"]:
-		for i in 6:
-			spawn_dew(p.position + Vector2(randf_range(-42, 42), randf_range(-24, 20)), 35, false)
-		_say("%s 花蜜爆发！喷涌 +210 露珠！" % pnm)
-	# 2. 防御 / 护盾 / 护甲类：回满血 + 金色强化护甲 + 冲击波
-	elif k in ["shell", "tall", "armor", "ironbark", "shieldmoss", "umbrella", "parasol"]:
-		p.armor_max = maxf(p.armor_max, p.max_hp * 0.85)
-		p.armor_hp = p.armor_max
-		for e in enemies.duplicate():
-			if not e.dead and absi(e.row - p.row) <= 1 and e.position.x >= p.position.x - 40.0 and e.position.x <= p.position.x + CW * 2.5:
-				var killed: bool = e.take_damage(180.0, false, "blunt", 95.0)
-				record_dmg(k, 180.0, killed)
-		_say("%s 花蜜爆发！金色护甲护体并击退群虫！" % pnm)
-	# 3. 辅助 / 治疗 / 光环类：3x3 全体友方回血净化 + 范围冰冻/击退
-	elif k in ["aloe", "mint", "marigold", "ember", "lantern", "healherb", "bugle", "perfume", "snowbell"]:
-		for r in range(maxi(0, p.row - 1), mini(ROWS, p.row + 2)):
-			for c in range(maxi(0, p.col - 1), mini(COLS, p.col + 2)):
-				var fp = grid[r][c]
+	var sinfo: Dictionary = D.NECTAR_SKILLS.get(k, {"name": "黄金花蜜爆发", "desc": ""})
+	var sname := str(sinfo["name"])
+	var mz: Vector2 = p.muzzle()
+
+	match k:
+		# ==================== A. 经济产露 / 辅助经济类 (7 种) ====================
+		"dew":
+			_nectar_skill_tag(p.position, sname, Color(0.45, 0.9, 1.0))
+			for i in 6:
+				spawn_dew(p.position + Vector2(randf_range(-52, 52), randf_range(-28, 22)), 35, false)
+			for ck in cd.keys():
+				cd[ck] = maxf(0.0, float(cd[ck]) * 0.7)
+			spawn_fx("ring", p.position, Color(0.45, 0.92, 1.0))
+		"twin":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.92, 0.35))
+			add_dew(260)
+			var bm = spawn_fx("ultra_beam", p.position + Vector2(0, -12), Color(1.0, 0.92, 0.35))
+			bm.amount = 1000.0
+			for c in COLS:
+				var fp = grid[p.row][c]
 				if fp != null and is_instance_valid(fp):
-					fp.hp = minf(fp.max_hp, fp.hp + fp.max_hp * 0.55)
-					fp.iced = 0.0
-					fp.dazed = 0.0
-					fp.mud_t = 0.0
-					fp.nectar_buff = maxf(fp.nectar_buff, 8.0)
-					spawn_fx("sparkle", fp.position, Color(0.55, 1.0, 0.7))
-		for e in enemies.duplicate():
-			if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 2.6:
-				var killed: bool = e.take_damage(140.0, k in ["snowbell", "mint"], "ice" if k in ["snowbell", "mint"] else "magic", 70.0)
-				if k in ["snowbell", "mint"]:
-					e.hold(3.0, "ice")
-				record_dmg(k, 140.0, killed)
-		_say("%s 花蜜爆发！全队治愈提速并震慑周围害虫！" % pnm)
-	# 4. 陷阱 / 爆发 / 近战控制类：超级范围轰炸且保留植物
-	elif k in ["chili", "berry", "thump", "crystal", "fan", "caltrop", "snare", "nettle", "snaptrap", "popcorn", "coralspike", "vine", "whip", "bamboo"]:
-		p.armed = true
-		p.arm_t = 0.0
-		p.chew_t = 0.0
-		for e in enemies.duplicate():
-			if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 3.2:
-				var dmg := 360.0 if not e.is_boss() else 260.0
-				var killed: bool = e.take_damage(dmg, k == "crystal", "blast", 80.0)
-				spawn_fx("boom", e.position, Color(1.0, 0.7, 0.25))
-				record_dmg(k, dmg, killed)
-		_say("%s 花蜜爆发！超级冲击波清场！" % pnm)
-	# 5. 全部远程射手 / 炮台 / 弹幕类：8 连发强化齐射 + 贯穿金色重炮
-	else:
-		var bkind := "ice" if k in ["frost", "snowbell"] else ("ember" if k in ["ember", "mortar"] else "seed")
-		for i in 8:
-			var b = ProjS.new()
-			b.kind = bkind
-			b.game = self
-			b.row = p.row
-			b.dmg = 42.0
-			b.src_plant = k
-			b.position = p.muzzle() + Vector2(float(i) * 26.0, sin(float(i) * 0.9) * 10.0)
-			b.z_index = p.row * 10 + 7
-			world.add_child(b)
-		# 额外对同行所有害虫造成一次金色贯穿冲击
-		for e in enemies.duplicate():
-			if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
-				var killed: bool = e.take_damage(120.0, bkind == "ice", "fire" if bkind == "ember" else "pierce", 45.0)
-				record_dmg(k, 120.0, killed)
-		_say("%s 花蜜爆发！金色强化弹幕齐射！" % pnm)
+					fp.nectar_buff = maxf(fp.nectar_buff, 10.0)
+					spawn_fx("sparkle", fp.position, Color(1.0, 0.95, 0.4))
+		"honey":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.78, 0.14))
+			for i in 3:
+				spawn_dew(p.position + Vector2(randf_range(-40, 40), randf_range(-22, 18)), 80, false)
+			for i in 5:
+				var b = _nectar_spawn_proj("gold_bee", p.row, mz + Vector2(randf_range(-12, 12), randf_range(-16, 16)), 75.0, k)
+				b.vel = Vector2(randf_range(120, 240), randf_range(-220, 120))
+				b.life = 8.0
+		"moss":
+			_nectar_skill_tag(p.position, sname, Color(0.45, 1.0, 0.65))
+			p.grow_t = 999.0
+			for i in 4:
+				spawn_dew(p.position + Vector2(randf_range(-44, 44), randf_range(-24, 18)), 45, false)
+			fog_clear_t = maxf(fog_clear_t, 15.0)
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.nectar_buff = maxf(fp.nectar_buff, 15.0)
+						fp.iced = 0.0
+						if fp.kind in D.NIGHT_ONLY:
+							spawn_fx("sparkle", fp.position, Color(0.45, 1.0, 0.68))
+			spawn_fx("emp_wave", p.position, Color(0.45, 1.0, 0.68))
+		"sunbell":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.88, 0.22))
+			add_dew(150)
+			spawn_fx("emp_wave", p.position, Color(1.0, 0.9, 0.3))
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.nectar_buff = maxf(fp.nectar_buff, 10.0)
+						fp.timer = minf(fp.timer, 0.05)
+						spawn_fx("sparkle", fp.position, Color(1.0, 0.92, 0.4))
+		"lotusbank":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.78, 0.88))
+			var bonus: int = 0
+			for d in dews.duplicate():
+				if is_instance_valid(d):
+					bonus += int(d.value) * 2
+					spawn_fx("sparkle", d.position, Color(1.0, 0.92, 0.35))
+					d.queue_free()
+			dews.clear()
+			if bonus > 0:
+				add_dew(bonus)
+			for i in 4:
+				spawn_dew(p.position + Vector2(randf_range(-44, 44), randf_range(-20, 20)), 40, false)
+			p.armor_max = maxf(p.armor_max, 1800.0)
+			p.armor_hp = p.armor_max
+			spawn_fx("ring", p.position, Color(1.0, 0.75, 0.88))
+		"glow":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 0.88, 1.0))
+			add_dew(50)
+			for dr in [-1, 0, 1]:
+				var rr: int = clampi(p.row + dr, 0, ROWS - 1)
+				for i in 4:
+					var b = _nectar_spawn_proj("spore", rr, cell_center(rr, p.col) + Vector2(22.0 + float(i) * 26.0, -18.0), 52.0, k)
+					b.range_left = 1100.0
+			spawn_fx("ring", p.position, Color(0.55, 0.88, 1.0))
+
+		# ==================== B. 射手 / 弹幕 / 穿透 / 炮击类 (22 种) ====================
+		"burr":
+			_nectar_skill_tag(p.position, sname, Color(0.82, 0.45, 1.0))
+			_nectar_spawn_proj("mega_burr", p.row, mz, 240.0, k)
+			spawn_fx("muzzle", mz, Color(0.85, 0.45, 1.0))
+		"burrking":
+			_nectar_skill_tag(p.position, sname, Color(0.92, 0.38, 1.0))
+			for dr in [-1, 0, 1]:
+				var rr: int = p.row + dr
+				if rr >= 0 and rr < ROWS:
+					_nectar_spawn_proj("mega_burr", rr, cell_center(rr, p.col) + Vector2(28, -22), 200.0, k)
+			spawn_fx("ring", p.position, Color(0.9, 0.4, 1.0))
+		"frost":
+			_nectar_skill_tag(p.position, sname, Color(0.45, 0.92, 1.0))
+			spawn_fx("ice_pillars", p.position, Color(0.45, 0.92, 1.0))
+			G.play("frost_wave", 0.05)
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+					e.hold(4.5, "ice")
+					e.slow_t = maxf(e.slow_t, 8.0)
+					var kf: bool = e.take_damage(220.0, true, "ice", 30.0)
+					record_dmg(k, 220.0, kf)
+		"puff":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.96, 0.78))
+			var tgts := _nectar_pick_enemies(10)
+			for i in 10:
+				var dst: Vector2 = Vector2(randf_range(LAWN_X + 260.0, LAWN_X + CW * COLS - 30.0), LAWN_Y + CH * (float(i % ROWS) + 0.5))
+				var t_e = tgts[i % tgts.size()] if tgts.size() > 0 else null
+				if t_e != null:
+					dst = t_e.hit_point()
+				var b = _nectar_spawn_proj("puff", t_e.row if t_e != null else (i % ROWS), mz, 85.0, k)
+				b.start = mz; b.target = t_e; b.target_x = dst.x; b.end_y = dst.y; b.flight = 0.42 + float(i) * 0.06
+		"thistle":
+			_nectar_skill_tag(p.position, sname, Color(0.88, 0.55, 1.0))
+			var tgts := _nectar_pick_enemies(14, true)
+			for i in 14:
+				var b = _nectar_spawn_proj("spine", p.row, mz + Vector2(randf_range(-10, 10), -10), 90.0, k)
+				b.target = tgts[i % tgts.size()] if tgts.size() > 0 else null
+				var ang: float = -PI * 0.42 + float(i - 7) * 0.08
+				b.vel = Vector2(cos(ang), sin(ang)) * 520.0; b.life = 2.6
+		"reed":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.95, 0.65))
+			var bm = spawn_fx("ultra_beam", mz, Color(1.0, 0.95, 0.6))
+			bm.amount = 1050.0
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+					if e.shield > 0.0:
+						e.shield = 0.0
+						spawn_fx("shards", e.hit_point(), Color(0.85, 0.95, 1.0))
+					var kr: bool = e.take_damage(290.0, false, "needle", 55.0)
+					record_dmg(k, 290.0, kr)
+		"cone":
+			_nectar_skill_tag(p.position, sname, Color(0.95, 0.68, 0.25))
+			var b = _nectar_spawn_proj("rolling_cone", p.row, mz, 165.0, k)
+			b.start = mz; b.target_x = minf(1160.0, p.position.x + 250.0); b.end_y = p.position.y; b.flight = 0.42
+		"pome":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.28, 0.38))
+			var tgts := _nectar_pick_enemies(1)
+			var dst: Vector2 = tgts[0].hit_point() if tgts.size() > 0 else Vector2(minf(1100.0, p.position.x + 360.0), p.position.y)
+			var b = _nectar_spawn_proj("cluster_pome", p.row, mz, 320.0, k)
+			b.start = mz; b.target = tgts[0] if tgts.size() > 0 else null; b.target_pos = dst; b.flight = 0.55
+		"prism":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.55, 0.92))
+			G.play("prism_beam", 0.04)
+			var bm = spawn_fx("ultra_beam", mz, Color(1.0, 0.45, 0.85))
+			bm.amount = 1100.0
+			var bm2 = spawn_fx("beam", mz, Color(1, 1, 1))
+			bm2.amount = 1100.0
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+					e.shield = 0.0
+					var kp: bool = e.take_damage(340.0, false, "prism", 40.0)
+					record_dmg(k, 340.0, kp)
+					spawn_fx("sparkle", e.hit_point(), Color(1.0, 0.85, 0.95))
+		"acorn":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.78, 0.24))
+			for i in 2:
+				var b = _nectar_spawn_proj("boomerang", p.row, mz + Vector2(float(i) * 48.0, float(i) * -10.0), 150.0, k)
+				b.origin_x = p.position.x
+		"puffball":
+			_nectar_skill_tag(p.position, sname, Color(0.75, 0.42, 1.0))
+			var cl = spawn_fx("cloud", p.position + Vector2(30, -10), Color(0.7, 0.35, 0.95))
+			cl.amount = 520.0
+			for e in enemies.duplicate():
+				if not e.dead and absi(e.row - p.row) <= 1 and e.position.x >= p.position.x - 30.0 and e.position.x <= p.position.x + CW * 5.2:
+					e.cloaked = false
+					e.slow_t = maxf(e.slow_t, 8.0)
+					e.burn_t = maxf(e.burn_t, 6.0)
+					var kpb: bool = e.take_damage(210.0, true, "spore", 20.0)
+					record_dmg(k, 210.0, kpb)
+		"hyacinth":
+			_nectar_skill_tag(p.position, sname, Color(0.28, 0.85, 1.0))
+			_nectar_spawn_proj("tidal_wave", p.row, p.position + Vector2(20, -10), 230.0, k)
+			spawn_fx("splash", p.position + Vector2(24, 0), Color(0.35, 0.88, 1.0))
+		"netfern":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 1.0, 0.48))
+			var tgts := _nectar_pick_enemies(6, true)
+			for e in tgts:
+				if e.is_air():
+					e.ground_it()
+				e.hold(4.0, "snare")
+				spawn_fx("web", e.hit_point(), Color(0.65, 1.0, 0.58))
+				var knf: bool = e.take_damage(130.0, true, "net", 10.0)
+				record_dmg(k, 130.0, knf)
+			if tgts.is_empty():
+				spawn_fx("web", p.position + Vector2(120, -10), Color(0.65, 1.0, 0.58))
+		"ember":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.48, 0.12))
+			_nectar_spawn_proj("fire_tornado", p.row, p.position + Vector2(24, -10), 260.0, k)
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.iced = 0.0
+		"corona":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.72, 0.14))
+			G.play("corona_blast", 0.04)
+			var tgts := _nectar_pick_enemies(1)
+			var dst: Vector2 = tgts[0].hit_point() if tgts.size() > 0 else Vector2(LAWN_X + CW * 5.5, LAWN_Y + CH * 2.5)
+			spawn_fx("blast", dst, Color(1.0, 0.65, 0.12))
+			spawn_fx("blast_glow", dst, Color(1.0, 0.85, 0.25))
+			add_shake(0.35, 8.0)
+			for e in enemies.duplicate():
+				if not e.dead and e.hit_point().distance_to(dst) < 230.0:
+					e.burn_t = maxf(e.burn_t, 7.0)
+					var kc: bool = e.take_damage(420.0 if not e.is_boss() else 300.0, false, "blast", 85.0)
+					record_dmg(k, 380.0, kc)
+		"crossbow":
+			_nectar_skill_tag(p.position, sname, Color(0.45, 0.96, 0.45))
+			for wave in 2:
+				for i in 5:
+					var ang: float = (float(i) - 2.0) * 0.22
+					var b = _nectar_spawn_proj("fan_arrow", p.row, mz + Vector2(float(wave) * 28.0, 0), 95.0, k)
+					b.vel = Vector2(cos(ang), sin(ang)) * 660.0
+					b.life = 1.6
+					b.col_tint = Color(0.42, 0.98, 0.48)
+		"piercer":
+			_nectar_skill_tag(p.position, sname, Color(0.35, 1.0, 0.62))
+			var bm = spawn_fx("ultra_beam", mz, Color(0.3, 1.0, 0.58))
+			bm.amount = 1100.0
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+					e.shield = 0.0
+					var dm := 420.0 if e.is_boss() else 310.0
+					var kpi: bool = e.take_damage(dm, false, "needle", 60.0)
+					record_dmg(k, dm, kpi)
+		"ricochet":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.72, 0.16))
+			for i in 3:
+				var b = _nectar_spawn_proj("mega_ricochet", p.row, mz + Vector2(float(i) * 18.0, (float(i) - 1.0) * 16.0), 85.0, k)
+				b.bounces = 10
+				b.vel = Vector2(560.0, (float(i) - 1.0) * 110.0)
+				b.life = 4.0
+		"mortar":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.52, 0.14))
+			var tgts := _nectar_pick_enemies(5)
+			for i in 5:
+				var dst: Vector2 = tgts[i % tgts.size()].hit_point() if tgts.size() > 0 else Vector2(LAWN_X + CW * (3.5 + float(i)), LAWN_Y + CH * (float(i % ROWS) + 0.5))
+				var b = _nectar_spawn_proj("mega_mortar", p.row, mz, 190.0, k)
+				b.start = mz; b.target = tgts[i % tgts.size()] if tgts.size() > 0 else null; b.target_pos = dst; b.flight = 0.48 + float(i) * 0.1
+				b.col_tint = Color(1.0, 0.55, 0.12)
+			spawn_fx("muzzle", mz, Color(1.0, 0.55, 0.18))
+		"starflower":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.92, 0.35))
+			var tgts := _nectar_pick_enemies(12)
+			for i in 12:
+				var dst: Vector2 = tgts[i % tgts.size()].hit_point() if tgts.size() > 0 else Vector2(randf_range(LAWN_X + 200.0, LAWN_X + CW * COLS - 30.0), LAWN_Y + CH * (float(i % ROWS) + 0.5))
+				var st: Vector2 = dst + Vector2(-180.0, -340.0)
+				var b = _nectar_spawn_proj("star_meteor", i % ROWS, st, 125.0, k)
+				b.start = st; b.target_pos = dst; b.flight = 0.32 + float(i) * 0.05
+		"coralspike":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.45, 0.68))
+			spawn_fx("whirlpool", p.position + Vector2(140, 0), Color(0.28, 0.88, 1.0))
+			for i in 8:
+				var b = _nectar_spawn_proj("coral_twin", p.row, mz + Vector2(float(i) * 22.0, sin(float(i) * 1.2) * 16.0), 75.0, k)
+				b.z_index = p.row * 10 + 7
+		"glowcap":
+			_nectar_skill_tag(p.position, sname, Color(0.68, 0.55, 1.0))
+			fog_clear_t = maxf(fog_clear_t, 16.0)
+			for dr in [-1, 0, 1]:
+				var rr: int = p.row + dr
+				if rr >= 0 and rr < ROWS:
+					var bm = spawn_fx("ultra_beam", cell_center(rr, p.col) + Vector2(20, -18), Color(0.68, 0.55, 1.0))
+					bm.amount = 1000.0
+			for e in enemies.duplicate():
+				if not e.dead:
+					e.cloaked = false
+					if absi(e.row - p.row) <= 1 and e.position.x >= p.position.x - 20.0:
+						var kgc: bool = e.take_damage(210.0, false, "magic", 30.0)
+						record_dmg(k, 210.0, kgc)
+
+		# ==================== C. 控场 / 元素 / 召唤类 (13 种) ====================
+		"bell":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 0.82, 1.0))
+			G.play("zap", 0.04)
+			var tgts := _nectar_pick_enemies(8)
+			for e in tgts:
+				var bolt = spawn_fx("bolt", Vector2.ZERO)
+				bolt.pts = PackedVector2Array([Vector2(e.position.x + randf_range(-20, 20), 60.0), e.hit_point()])
+				bolt._jag()
+				e.stun_t = maxf(e.stun_t, 2.2)
+				var kbl: bool = e.take_damage(210.0, false, "lightning", 20.0)
+				record_dmg(k, 210.0, kbl)
+			if tgts.is_empty():
+				var bolt = spawn_fx("bolt", Vector2.ZERO)
+				bolt.pts = PackedVector2Array([p.position + Vector2(180, -240), p.position + Vector2(180, 0)])
+				bolt._jag()
+		"voltivy":
+			_nectar_skill_tag(p.position, sname, Color(0.35, 0.88, 1.0))
+			G.play("zap", 0.04)
+			spawn_fx("emp_wave", p.position, Color(0.35, 0.88, 1.0))
+			for e in enemies.duplicate():
+				if not e.dead:
+					if e.shield > 0.0:
+						e.shield = 0.0
+						spawn_fx("shards", e.hit_point(), Color(0.5, 0.92, 1.0))
+					e.stun_t = maxf(e.stun_t, 2.5)
+					var kv: bool = e.take_damage(155.0, false, "lightning", 15.0)
+					record_dmg(k, 155.0, kv)
+		"bubble":
+			_nectar_skill_tag(p.position, sname, Color(0.75, 0.92, 1.0))
+			for i in 5:
+				var rr: int = clampi(p.row + (i % 3 - 1), 0, ROWS - 1)
+				_nectar_spawn_proj("mega_bubble", rr, cell_center(rr, p.col) + Vector2(20.0 + float(i) * 28.0, -16.0), 115.0, k)
+		"hive":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.85, 0.2))
+			G.play("bees", 0.04)
+			for i in 10:
+				var b = _nectar_spawn_proj("gold_bee", p.row, mz + Vector2(randf_range(-16, 16), randf_range(-20, 14)), 72.0, k)
+				b.vel = Vector2(randf_range(100, 260), randf_range(-260, 180))
+				b.life = 8.5
+		"mint":
+			_nectar_skill_tag(p.position, sname, Color(0.45, 0.96, 0.88))
+			spawn_fx("emp_wave", p.position, Color(0.45, 0.96, 0.88))
+			for e in enemies.duplicate():
+				if not e.dead and absi(e.row - p.row) <= 2 and absf(e.position.x - p.position.x) < CW * 3.4:
+					e.slow_t = maxf(e.slow_t, 8.0)
+					e.hold(2.2, "ice")
+					var kmt: bool = e.take_damage(145.0, true, "ice", 35.0)
+					record_dmg(k, 145.0, kmt)
+		"crystal":
+			_nectar_skill_tag(p.position, sname, Color(0.48, 0.92, 1.0))
+			G.play("frost_wave", 0.04)
+			spawn_fx("emp_wave", p.position, Color(0.55, 0.95, 1.0))
+			for e in enemies.duplicate():
+				if not e.dead:
+					var bonus: int = 140.0 if (e.slow_t > 0.0 or e.hold_t > 0.0) else 0.0
+					e.hold(5.0, "ice")
+					e.slow_t = maxf(e.slow_t, 9.0)
+					var kcr: bool = e.take_damage(160.0 + bonus, true, "ice", 10.0)
+					record_dmg(k, 160.0 + bonus, kcr)
+					spawn_fx("ice", e.hit_point(), Color(0.6, 0.95, 1.0))
+		"fan":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 1.0, 0.72))
+			G.play("fan_gust", 0.04)
+			fog_clear_t = maxf(fog_clear_t, 18.0)
+			spawn_fx("wind_gust", Vector2(LAWN_X, LAWN_Y + CH * 2.5), Color(0.55, 1.0, 0.75))
+			for e in enemies.duplicate():
+				if not e.dead:
+					if e.is_air() and not e.is_boss():
+						var kf2: bool = e.take_damage(9999.0, false, "wind", 200.0)
+						record_dmg(k, 300.0, kf2)
+					else:
+						var kf3: bool = e.take_damage(120.0, false, "wind", 260.0)
+						record_dmg(k, 120.0, kf3)
+		"lantern":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.85, 0.35))
+			fog_clear_t = maxf(fog_clear_t, 20.0)
+			spawn_fx("emp_wave", p.position, Color(1.0, 0.88, 0.4))
+			for e in enemies.duplicate():
+				if not e.dead:
+					e.cloaked = false
+					e.stun_t = maxf(e.stun_t, 3.0)
+					var kla: bool = e.take_damage(110.0, false, "magic", 20.0)
+					record_dmg(k, 110.0, kla)
+			for r in range(maxi(0, p.row - 1), mini(ROWS, p.row + 2)):
+				for c in range(maxi(0, p.col - 1), mini(COLS, p.col + 2)):
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.hp = minf(fp.max_hp, fp.hp + fp.max_hp * 0.5)
+						spawn_fx("sparkle", fp.position, Color(1.0, 0.9, 0.45))
+		"snare":
+			_nectar_skill_tag(p.position, sname, Color(0.38, 0.92, 0.35))
+			spawn_fx("web", p.position + Vector2(CW * 1.2, 0), Color(0.45, 1.0, 0.55))
+			spawn_fx("leaves", p.position, Color(0.35, 0.9, 0.4))
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+					e.hold(4.5, "snare")
+					var ksn: bool = e.take_damage(215.0, true, "whip", 0.0)
+					record_dmg(k, 215.0, ksn)
+					spawn_fx("web", e.hit_point(), Color(0.4, 0.95, 0.5))
+		"gluepod":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.78, 0.14))
+			var tgts := _nectar_pick_enemies(1)
+			var dst: Vector2 = tgts[0].hit_point() if tgts.size() > 0 else Vector2(minf(1120.0, p.position.x + 320.0), p.position.y)
+			var b = _nectar_spawn_proj("amber_bomb", p.row, mz, 195.0, k)
+			b.start = mz; b.target = tgts[0] if tgts.size() > 0 else null; b.target_pos = dst; b.flight = 0.5
+		"gustreed":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 0.96, 0.88))
+			spawn_fx("wind_gust", p.position, Color(0.5, 0.96, 0.9))
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0:
+					var dm := 280.0 if e.is_air() else 145.0
+					var kgr: bool = e.take_damage(dm, false, "wind", 320.0)
+					record_dmg(k, dm, kgr)
+		"charmorchid":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.52, 0.88))
+			var cl = spawn_fx("cloud", p.position + Vector2(20, -10), Color(1.0, 0.5, 0.88))
+			cl.amount = 420.0
+			for e in enemies.duplicate():
+				if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 3.8:
+					e.confuse_t = maxf(e.confuse_t, 5.0)
+					var kch: bool = e.take_damage(165.0, false, "magic", 35.0)
+					record_dmg(k, 165.0, kch)
+					spawn_fx("sparkle", e.hit_point(), Color(1.0, 0.58, 0.9))
+		"frostbell":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 0.92, 1.0))
+			var tgts := _nectar_pick_enemies(5)
+			for i in 5:
+				var dst: Vector2 = tgts[i % tgts.size()].hit_point() if tgts.size() > 0 else Vector2(LAWN_X + CW * (3.0 + float(i)), LAWN_Y + CH * (float(i % ROWS) + 0.5))
+				var st: Vector2 = dst + Vector2(-100.0, -320.0)
+				var b = _nectar_spawn_proj("ice_hail", i % ROWS, st, 155.0, k)
+				b.start = st; b.target_pos = dst; b.flight = 0.36 + float(i) * 0.08
+
+		# ==================== D. 治疗 / 光环 / 辅助类 (4 种) ====================
+		"aloe":
+			_nectar_skill_tag(p.position, sname, Color(0.38, 1.0, 0.62))
+			G.play("heal", 0.04)
+			spawn_fx("emp_wave", p.position, Color(0.38, 1.0, 0.62))
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.hp = minf(fp.max_hp, fp.hp + fp.max_hp * 0.6)
+						fp.iced = 0.0; fp.dazed = 0.0; fp.mud_t = 0.0; fp.webbed = 0.0
+						spawn_fx("sparkle", fp.position, Color(0.45, 1.0, 0.65))
+		"marigold":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.85, 0.2))
+			spawn_fx("emp_wave", p.position, Color(1.0, 0.85, 0.22))
+			for r in range(maxi(0, p.row - 2), mini(ROWS, p.row + 3)):
+				for c in range(maxi(0, p.col - 2), mini(COLS, p.col + 3)):
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.nectar_buff = maxf(fp.nectar_buff, 12.0)
+						fp.nectar_glow = maxf(fp.nectar_glow, 1.2)
+						spawn_fx("sparkle", fp.position, Color(1.0, 0.9, 0.3))
+		"healbell":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 1.0, 0.78))
+			G.play("heal", 0.04)
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.hp = minf(fp.max_hp, fp.hp + fp.max_hp * 0.8)
+						fp.iced = 0.0; fp.dazed = 0.0; fp.mud_t = 0.0; fp.webbed = 0.0
+						spawn_fx("leaves", fp.position, Color(0.55, 1.0, 0.78))
+			for e in enemies.duplicate():
+				if not e.dead and e.position.x < LAWN_X + CW * 5.0:
+					var khb: bool = e.take_damage(95.0, false, "magic", 95.0)
+					record_dmg(k, 95.0, khb)
+		"warhorn":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.65, 0.2))
+			G.play("banner_big", 0.04)
+			spawn_fx("ring", p.position, Color(1.0, 0.7, 0.2))
+			spawn_fx("blast_glow", p.position, Color(1.0, 0.78, 0.25))
+			add_shake(0.18, 4.0)
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.nectar_buff = maxf(fp.nectar_buff, 10.0)
+						if absi(r - p.row) <= 1 and absi(c - p.col) <= 1:
+							fp.timer = 0.0
+							spawn_fx("muzzle", fp.position + Vector2(18, -16), Color(1.0, 0.8, 0.3))
+
+		# ==================== E. 防御 / 坦克 / 护盾类 (6 种) ====================
+		"shell":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.86, 0.28))
+			p.armor_max = maxf(p.armor_max, 3000.0)
+			p.armor_hp = p.armor_max
+			spawn_fx("ring", p.position, Color(1.0, 0.86, 0.3))
+			for e in enemies.duplicate():
+				if not e.dead and absi(e.row - p.row) <= 1 and e.position.x >= p.position.x - 40.0 and e.position.x <= p.position.x + CW * 2.8:
+					var ksh: bool = e.take_damage(195.0, false, "blunt", 145.0)
+					record_dmg(k, 195.0, ksh)
+		"bamboo":
+			_nectar_skill_tag(p.position, sname, Color(0.42, 0.96, 0.45))
+			p.armor_max = maxf(p.armor_max, 2500.0)
+			p.armor_hp = p.armor_max
+			for i in 8:
+				var ang: float = -0.75 + float(i) * 0.2
+				var b = _nectar_spawn_proj("fan_arrow", p.row, p.position + Vector2(18, -24), 105.0, k)
+				b.vel = Vector2(cos(ang), sin(ang)) * 640.0
+				b.life = 1.5
+				b.col_tint = Color(0.38, 0.98, 0.48)
+		"pear":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.82, 0.25))
+			p.armor_max = maxf(p.armor_max, 2200.0)
+			p.armor_hp = p.armor_max
+			spawn_fx("ring", p.position, Color(1.0, 0.85, 0.3))
+			for i in 16:
+				var ang: float = float(i) * TAU / 16.0
+				var b = _nectar_spawn_proj("pear_needle", p.row, p.position + Vector2(0, -16), 90.0, k)
+				b.vel = Vector2(cos(ang), sin(ang)) * 580.0
+				b.life = 0.85
+				b.col_tint = Color(1.0, 0.88, 0.3)
+		"armor":
+			_nectar_skill_tag(p.position, sname, Color(0.85, 0.72, 0.35))
+			spawn_fx("ring", p.position, Color(0.95, 0.82, 0.35))
+			for r in range(maxi(0, p.row - 1), mini(ROWS, p.row + 2)):
+				for c in range(maxi(0, p.col - 1), mini(COLS, p.col + 2)):
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						fp.armor_max = maxf(fp.armor_max, 2000.0)
+						fp.armor_hp = fp.armor_max
+						spawn_fx("sparkle", fp.position, Color(1.0, 0.86, 0.35))
+		"ironbark":
+			_nectar_skill_tag(p.position, sname, Color(0.95, 0.72, 0.3))
+			p.armor_max = maxf(p.armor_max, 4000.0)
+			p.armor_hp = p.armor_max
+			add_shake(0.35, 8.5)
+			G.play("stomp", 0.04)
+			spawn_fx("boom", p.position, Color(0.85, 0.55, 0.25))
+			spawn_fx("dust", p.position, Color(0.7, 0.55, 0.3))
+			for e in enemies.duplicate():
+				if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 2.8:
+					e.stun_t = maxf(e.stun_t, 2.5)
+					var kib: bool = e.take_damage(240.0, false, "blunt", 110.0)
+					record_dmg(k, 240.0, kib)
+					spawn_fx("shards", e.hit_point(), Color(0.9, 0.7, 0.35))
+		"shieldmoss":
+			_nectar_skill_tag(p.position, sname, Color(0.38, 0.98, 0.68))
+			spawn_fx("emp_wave", p.position, Color(0.38, 0.98, 0.68))
+			for r in ROWS:
+				for c in COLS:
+					var fp = grid[r][c]
+					if fp != null and is_instance_valid(fp):
+						if r == p.row or (absi(r - p.row) <= 1 and absi(c - p.col) <= 1):
+							fp.armor_max = maxf(fp.armor_max, 1600.0)
+							fp.armor_hp = fp.armor_max
+							spawn_fx("sparkle", fp.position, Color(0.45, 1.0, 0.72))
+
+		# ==================== F. 近战 / 陷阱 / 爆发类 (8 种) ====================
+		"vine":
+			_nectar_skill_tag(p.position, sname, Color(0.55, 1.0, 0.35))
+			for i in 5:
+				spawn_fx("lash", p.position + Vector2(55.0 + float(i) * 44.0, (float(i % 2) - 0.5) * 18.0), Color(0.6, 1.0, 0.35))
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0 and e.position.x <= p.position.x + CW * 3.4:
+					var kvi: bool = e.take_damage(310.0, false, "whip", 140.0)
+					record_dmg(k, 310.0, kvi)
+		"chili":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.32, 0.12))
+			G.play("boom", 0.04)
+			spawn_fx("cross_fire", p.position, Color(1.0, 0.35, 0.1))
+			add_shake(0.38, 9.0)
+			for e in enemies.duplicate():
+				if not e.dead and (e.row == p.row or absf(e.position.x - p.position.x) < CW * 0.9):
+					e.burn_t = maxf(e.burn_t, 5.0)
+					var kcl: bool = e.take_damage(420.0 if not e.is_boss() else 300.0, false, "blast", 65.0)
+					record_dmg(k, 380.0, kcl)
+					spawn_fx("boom", e.hit_point(), Color(1.0, 0.45, 0.12))
+		"berry":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.35, 0.65))
+			p.armed = true; p.arm_t = 0.0
+			spawn_fx("blast", p.position, Color(1.0, 0.35, 0.65))
+			for e in enemies.duplicate():
+				if not e.dead and absi(e.row - p.row) <= 1 and absf(e.position.x - p.position.x) < CW * 2.2:
+					if e.under:
+						e.surface()
+					var kbe: bool = e.take_damage(360.0 if not e.is_boss() else 250.0, false, "blast", 70.0)
+					record_dmg(k, 320.0, kbe)
+			# 在随机空地额外布下 3 颗已就绪爆浆莓
+			var empties: Array = []
+			for r in ROWS:
+				if is_water(r):
+					continue
+				for c in range(2, COLS):
+					if grid[r][c] == null:
+						empties.append(Vector2i(r, c))
+			empties.shuffle()
+			for cell in empties.slice(0, mini(3, empties.size())):
+				var mp = PlantS.new()
+				mp.setup("berry")
+				mp.game = self
+				mp.row = cell.x; mp.col = cell.y
+				mp.position = cell_center(cell.x, cell.y)
+				mp.z_index = cell.x * 10 + 2
+				mp.armed = true; mp.arm_t = 0.0
+				world.add_child(mp)
+				grid[cell.x][cell.y] = mp
+				spawn_fx("sparkle", mp.position, Color(1.0, 0.45, 0.72))
+		"thump":
+			_nectar_skill_tag(p.position, sname, Color(0.95, 0.68, 0.32))
+			G.play("stomp", 0.04)
+			add_shake(0.35, 8.5)
+			for i in 3:
+				spawn_fx("ring", p.position + Vector2(float(i) * 140.0, 0), Color(1.0, 0.78, 0.35))
+			for e in enemies.duplicate():
+				if not e.dead:
+					if e.under:
+						e.surface()
+					if e.row == p.row and e.position.x >= p.position.x - 20.0:
+						e.stun_t = maxf(e.stun_t, 2.0)
+						var kth: bool = e.take_damage(290.0, false, "blunt", 115.0)
+						record_dmg(k, 290.0, kth)
+		"caltrop":
+			_nectar_skill_tag(p.position, sname, Color(0.25, 0.85, 0.95))
+			spawn_fx("whirlpool", p.position + Vector2(120, 0), Color(0.2, 0.78, 1.0))
+			var dragged := 0
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0 and e.position.x <= p.position.x + CW * 3.5:
+					if not e.is_boss() and dragged < 3:
+						dragged += 1
+						spawn_fx("splash", e.hit_point(), Color(0.3, 0.88, 1.0))
+						var kct: bool = e.take_damage(9999.0, false, "water", 0.0)
+						record_dmg(k, 350.0, kct)
+					elif e.is_boss():
+						var kcb: bool = e.take_damage(320.0, true, "water", 60.0)
+						record_dmg(k, 320.0, kcb)
+		"nettle":
+			_nectar_skill_tag(p.position, sname, Color(0.95, 0.82, 0.25))
+			spawn_fx("spike_wave", p.position, Color(1.0, 0.84, 0.25))
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and not e.is_air() and e.position.x >= p.position.x - 20.0:
+					e.shield = 0.0
+					e.slow_t = maxf(e.slow_t, 4.0)
+					var knt: bool = e.take_damage(260.0, true, "pierce", 25.0)
+					record_dmg(k, 260.0, knt)
+		"snaptrap":
+			_nectar_skill_tag(p.position, sname, Color(0.92, 0.35, 0.68))
+			p.chew_t = 0.0
+			spawn_fx("whirlpool", p.position + Vector2(90, -10), Color(0.95, 0.4, 0.72))
+			var eaten := 0
+			for e in enemies.duplicate():
+				if not e.dead and e.row == p.row and e.position.x >= p.position.x - 20.0 and e.position.x <= p.position.x + CW * 2.8:
+					if not e.is_boss() and eaten < 3:
+						eaten += 1
+						var kst: bool = e.take_damage(9999.0, false, "blunt", 0.0)
+						record_dmg(k, 320.0, kst)
+						spawn_fx("chew", e.hit_point(), Color(0.95, 0.4, 0.72))
+					elif e.is_boss():
+						var ksb: bool = e.take_damage(340.0, false, "blunt", 45.0)
+						record_dmg(k, 340.0, ksb)
+			spawn_dew(p.position + Vector2(0, -16), 75, false)
+		"popcorn":
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.85, 0.22))
+			var tgts := _nectar_pick_enemies(14)
+			for i in 14:
+				var dst: Vector2 = tgts[i % tgts.size()].hit_point() if tgts.size() > 0 else Vector2(randf_range(LAWN_X + 120.0, LAWN_X + CW * COLS - 30.0), LAWN_Y + CH * (float(i % ROWS) + 0.5))
+				var b = _nectar_spawn_proj("popcorn_ult", i % ROWS, mz, 145.0, k)
+				b.start = mz; b.target_pos = dst; b.flight = 0.36 + float(i) * 0.05
+		_:
+			_nectar_skill_tag(p.position, sname, Color(1.0, 0.88, 0.3))
+			spawn_fx("ring", p.position, Color(1.0, 0.88, 0.3))
+	_say("%s 释放【%s】！" % [pnm, sname])
 
 func _draw_nectar_drop(ci: CanvasItem, c: Vector2, sc: float, tt: float) -> void:
 	var pulse := 1.0 + sin(tt * 6.0) * 0.08

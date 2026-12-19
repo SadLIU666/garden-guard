@@ -1,6 +1,6 @@
 extends Node2D
 # 露珠：游戏货币。从天上落下，或由晨露花/双生露花弹出来，点击（或自动）收集
-# v1.1：更大更亮（光晕 + 深色描边 + 旋转星芒），从花里弹出并落地回弹，轻轻上下浮动，收集时带拖尾飞向计数器
+# v2.5.0：去掉生硬深色描边，改成多层通透软光 + 清漆高光点，与图标级软胶质感一致
 
 const DU = preload("res://scripts/draw_util.gd")
 const D = preload("res://scripts/data.gd")
@@ -79,11 +79,12 @@ func collect(to: Vector2) -> void:
 		queue_free())
 
 func _draw() -> void:
-	# 收集时的拖尾
+	# 收集时的软光拖尾
 	for i in trail.size():
 		var p: Vector2 = (trail[i] as Vector2) - global_position
 		var k := 1.0 - float(i) / float(trail.size())
-		draw_circle(p / scale.x + Vector2(0, -6), 14.0 * k, Color(0.65, 0.92, 1.0, 0.35 * k))
+		draw_circle(p / scale.x + Vector2(0, -6), 16.0 * k, Color(0.45, 0.9, 1.0, 0.22 * k * k))
+		draw_circle(p / scale.x + Vector2(0, -6), 7.0 * k, Color(0.85, 0.98, 1.0, 0.45 * k))
 	var bob := 0.0 if (falling or pop_t >= 0.0 or collected) else sin(t * 3.2) * 3.0
 	var c := Vector2(0, -8 + bob)
 	var s := 1.0 + sin(t * 4.0) * 0.05
@@ -91,28 +92,25 @@ func _draw() -> void:
 	# 地面上的落点影子，帮助看清位置
 	if not collected:
 		DU.ellipse(self, Vector2(0, 16), 18, 6, Color(0, 0, 0, 0.22 if pop_t < 0.0 and not falling else 0.12))
-	# 外圈光晕（多层，亮青色）
-	draw_circle(c, 44 * s, Color(0.55, 0.9, 1.0, 0.10))
-	draw_circle(c, 34 * s, Color(0.6, 0.92, 1.0, 0.18))
-	draw_circle(c, 26 * s, Color(0.75, 0.97, 1.0, 0.25))
-	# 旋转的星芒
+	# 多层通透软光晕（无生硬描边）
+	draw_circle(c, 48 * s, Color(0.45, 0.88, 1.0, 0.10))
+	draw_circle(c, 36 * s, Color(0.55, 0.92, 1.0, 0.18))
+	draw_circle(c, 27 * s, Color(0.72, 0.97, 1.0, 0.28))
+	# 柔和旋转星芒
 	for i in 4:
 		var a := t * 0.9 + float(i) * PI * 0.5
 		var dir := Vector2(cos(a), sin(a))
-		var len := 30.0 + sin(t * 5.0 + float(i)) * 5.0
-		draw_line(c + dir * 14.0, c + dir * len, Color(1, 1, 1, 0.55), 2.5, true)
-	# 深色描边，让露珠在任何地面上都有轮廓
-	draw_set_transform(c, 0.0, sq)
-	draw_circle(Vector2.ZERO, 20.5 * s, Color(0.05, 0.25, 0.45, 0.55))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# 3D 渲染的露珠
+		var len := 28.0 + sin(t * 5.0 + float(i)) * 5.0
+		draw_line(c + dir * 12.0, c + dir * len, Color(1, 1, 1, 0.42), 2.2, true)
+	# 3D 渲染的露珠本体
 	var xf := Transform2D(0.0, sq, 0.0, Vector2.ZERO)
 	xf.origin = c - xf.basis_xform(c)
 	draw_set_transform_matrix(xf)
 	G.draw_spr(self, "proj_dew", 0, Vector2(0, -6 + bob), 1.5 * s)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# 闪烁的小亮点
+	# 清漆高光点（偏左上）
 	var tw := 0.5 + 0.5 * sin(t * 7.0)
-	draw_circle(c + Vector2(-7, -8), 3.5 + tw * 1.5, Color(1, 1, 1, 0.9))
+	draw_circle(c + Vector2(-7, -8), 4.0 + tw * 1.5, Color(1, 1, 1, 0.95))
+	draw_circle(c + Vector2(-4, -3), 2.0, Color(0.85, 0.98, 1.0, 0.55))
 	if value > 25:
 		draw_string(G.font_bold, c + Vector2(-14, 34), "+%d" % value, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))

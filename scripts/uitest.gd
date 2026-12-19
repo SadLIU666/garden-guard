@@ -67,7 +67,7 @@ func _scenario_names() -> Array:
 		"daily", "weekly", "endless", "custom", "reward_plant", "reward_seeds", "reward_skin", "reward_slot",
 		"almanac_locked", "almanac_locked_pest", "skins_locked", "upgrades_locked",
 		"fun_menu", "fun_memory_intro", "fun_memory", "fun_memory_end", "fun_rhythm_intro", "fun_rhythm", "fun_rhythm_end",
-		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag", "v23_ch11", "v23_ch12", "v23_ch13", "v24_sandbox", "v24_nectar_boss", "v24_ach_claim"]
+		"fun_bee_intro", "fun_bee", "fun_bee_end", "fun_weather", "fun_weather_win", "fun_weather_lose", "fun_net_intro", "fun_net", "fun_acorn_intro", "fun_acorn", "fun_shadow_intro", "fun_shadow", "garden", "settings_quality", "settings_update", "almanac_drag", "v23_ch11", "v23_ch12", "v23_ch13", "v24_sandbox", "v24_nectar_boss", "v25_nectar_skills", "v24_ach_claim"]
 	var only := G.arg_value("--uitest-only", "")
 	if only != "":
 		var keep := Array(only.split(","))
@@ -164,6 +164,28 @@ func _setup(sc: String) -> void:
 						ng._trigger_nectar_burst(ng.grid[r][c])
 			if ng.boss != null and is_instance_valid(ng.boss):
 				ng.boss.take_damage(ng.boss.max_hp * 0.55, false, "blast")
+		"v25_nectar_skills":
+			# v2.5.0：抽样验证多类型专属黄金花蜜大招（经济/射手/控场/坦克/爆发）均不崩溃
+			main.start_sandbox()
+			await _frames(6)
+			var sg = main.current
+			sg.nectar = 99
+			var sample := ["dew", "burr", "frost", "prism", "bell", "hive", "shell", "vine", "crystal", "popcorn", "mortar", "voltivy"]
+			var i := 0
+			for id in sample:
+				var r := i % 5
+				var c := 1 + int(i / 5)
+				sg.place_plant(id, r, c)
+				i += 1
+			for r2 in range(5):
+				sg.spawn_enemy("snail", r2, 900.0)
+				sg.spawn_enemy("ant", r2, 980.0)
+			await _frames(4)
+			for r3 in 5:
+				for c3 in 5:
+					if sg.grid[r3][c3] != null:
+						sg._trigger_nectar_burst(sg.grid[r3][c3])
+						await _frames(2)
 		"upgrades_poor": main.show_upgrades()
 		"upgrades_rich":
 			G.seeds = 999

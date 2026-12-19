@@ -122,6 +122,14 @@ func _ready() -> void:
 		"beam": dur = 0.32
 		"cloud": dur = 0.9
 		"chew": dur = 0.3
+		"skill_tag": dur = 1.65
+		"ultra_beam": dur = 0.65
+		"ice_pillars": dur = 0.95
+		"emp_wave": dur = 0.85
+		"wind_gust": dur = 0.85
+		"cross_fire": dur = 0.9
+		"spike_wave": dur = 0.8
+		"whirlpool": dur = 1.0
 		_: dur = 0.3
 	var n := 14
 	for i in n:
@@ -364,13 +372,13 @@ func _draw() -> void:
 				draw_line(Vector2.ZERO, Vector2(cos(a), sin(a)) * 40.0 * minf(1.0, k * 3.0), Color(1, 1, 1, 0.8 * ik), 1.5)
 			draw_arc(Vector2.ZERO, 30.0 * minf(1.0, k * 3.0), 0, TAU, 8, Color(1, 1, 1, 0.7 * ik), 1.5)
 		"ring":
-			DUring(Vector2(0, 30), 30.0 + 160.0 * k, Color(1.0, 0.92, 0.7, 0.9 * ik), 12.0 * ik + 2.0)
+			DUring(Vector2(0, 30), 30.0 + 160.0 * k, Color(col.r, col.g, col.b, 0.9 * ik), 12.0 * ik + 2.0)
 			DUring(Vector2(0, 30), 20.0 + 110.0 * k, Color(1, 1, 1, 0.7 * ik), 5.0 * ik + 1.0)
 			for s in seeds:
 				draw_circle(Vector2(s[0].x * 150.0 * k, 30.0 - absf(s[0].y) * 50.0 * sin(k * PI)), 12.0 * ik + 3.0, Color(0.75, 0.62, 0.42, 0.85 * ik))
 		"sparkle":
 			for s in seeds.slice(0, 6):
-				DUstar(s[0] * 30.0 * k, 7.0 * ik + 1.0, Color(1, 1, 0.8, ik), s[2] + k * 4.0)
+				DUstar(s[0] * 34.0 * k, 8.0 * ik + 1.5, Color(col.r, col.g, col.b, ik), s[2] + k * 4.0)
 		"beam":
 			# 棱镜花：彩虹光束，逐渐收细
 			var bw := 16.0 * ik + 2.0
@@ -394,9 +402,92 @@ func _draw() -> void:
 				var cp: Vector2 = Vector2(s[0].x * 18.0 * k, -10.0 * absf(s[0].y) * sin(k * PI) + 14.0 * k * k)
 				draw_rect(Rect2(cp - Vector2(2.5, 1.5), Vector2(5, 3)), Color(0.45, 0.75, 0.3, ik))
 		"lash":
-			draw_arc(Vector2.ZERO, 26.0, -PI * 0.5, PI * 0.5, 14, Color(0.75, 1.0, 0.5, ik), 6.0 * ik + 1.0)
-			for s in seeds.slice(0, 5):
-				draw_circle(Vector2(absf(s[0].x) * 30.0 * k + 10.0, s[0].y * 26.0 * k), 3.5 * ik + 0.5, Color(0.6, 0.9, 0.35, ik))
+			draw_arc(Vector2.ZERO, 28.0, -PI * 0.5, PI * 0.5, 16, Color(col.r, col.g, col.b, 0.35 * ik), 14.0 * ik + 2.0)
+			draw_arc(Vector2.ZERO, 26.0, -PI * 0.5, PI * 0.5, 14, Color(0.85, 1.0, 0.6, ik), 6.0 * ik + 1.0)
+			for s in seeds.slice(0, 6):
+				draw_circle(Vector2(absf(s[0].x) * 34.0 * k + 10.0, s[0].y * 26.0 * k), 4.0 * ik + 0.5, Color(0.7, 1.0, 0.45, ik))
+		"skill_tag":
+			# v2.5.0 植物专属黄金花蜜大招名称浮字
+			var f: Font = G.font_bold
+			var rise := -28.0 - 44.0 * minf(1.0, k * 1.35)
+			var a := clampf(k * 7.0, 0.0, 1.0) * (1.0 if k < 0.65 else clampf((1.0 - k) / 0.35, 0.0, 1.0))
+			var tw := maxf(120.0, float(text.length()) * 17.5 + 26.0)
+			var rc := Rect2(-tw * 0.5, rise - 24.0, tw, 30.0)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.16, 0.09, 0.02, 0.88 * a)
+			sb.border_color = Color(col.r, col.g, col.b, 0.96 * a)
+			sb.set_border_width_all(2)
+			sb.set_corner_radius_all(12)
+			draw_style_box(sb, rc)
+			draw_string_outline(f, Vector2(-tw * 0.5, rise - 3.0), text, HORIZONTAL_ALIGNMENT_CENTER, tw, 16, 3, Color(0.08, 0.04, 0.01, 0.8 * a))
+			draw_string(f, Vector2(-tw * 0.5, rise - 3.0), text, HORIZONTAL_ALIGNMENT_CENTER, tw, 16, Color(1.0, 0.97, 0.78, a))
+		"ultra_beam":
+			# v2.5.0 超宽全行能量激光柱（支持彩虹/翡翠/金白/星紫）
+			var len_x := maxf(amount, 950.0)
+			var bw := (34.0 + sin(k * PI) * 18.0) * ik + 4.0
+			draw_line(Vector2.ZERO, Vector2(len_x, 0), Color(col.r, col.g, col.b, 0.28 * ik), bw * 1.9, true)
+			draw_line(Vector2.ZERO, Vector2(len_x, 0), Color(col.r, col.g, col.b, 0.78 * ik), bw, true)
+			draw_line(Vector2.ZERO, Vector2(len_x, 0), Color(1, 1, 0.95, 0.96 * ik), bw * 0.36, true)
+			_tx("glow", Vector2.ZERO, 60.0 * ik + 14.0, Color(col.r, col.g, col.b, 0.9 * ik))
+			for i in 10:
+				var sx := len_x * (float(i) + 0.5) / 10.0
+				DUstar(Vector2(sx, sin(float(i) * 2.1 + k * 14.0) * bw * 0.45), 9.0 * ik + 2.0, Color(1, 1, 0.92, ik), k * 8.0 + float(i))
+		"ice_pillars":
+			# v2.5.0 整行极寒冰棱贯穿阵
+			var cnt := 9
+			for i in cnt:
+				var px := float(i) * 105.0 + 40.0
+				var pop := clampf((k * 2.6 - float(i) * 0.08), 0.0, 1.0)
+				var h := (58.0 + float(i % 3) * 16.0) * sin(pop * PI * 0.5) * ik
+				if h > 2.0:
+					var pts := PackedVector2Array([Vector2(px - 22, 18), Vector2(px, 18 - h), Vector2(px + 22, 18)])
+					draw_colored_polygon(pts, Color(0.32, 0.86, 1.0, 0.78 * ik))
+					draw_colored_polygon(PackedVector2Array([Vector2(px - 10, 18), Vector2(px, 18 - h * 0.92), Vector2(px + 4, 18)]), Color(0.88, 0.99, 1.0, 0.9 * ik))
+					DUstar(Vector2(px, 18 - h), 8.0 * ik, Color(1, 1, 1, ik), k * 6.0)
+		"emp_wave":
+			# v2.5.0 全屏超载电磁脉冲环
+			var rad := 40.0 + 620.0 * k
+			draw_arc(Vector2.ZERO, rad, 0, TAU, 48, Color(0.28, 0.78, 1.0, 0.42 * ik), 22.0 * ik + 3.0)
+			draw_arc(Vector2.ZERO, rad, 0, TAU, 48, Color(0.85, 0.97, 1.0, 0.92 * ik), 6.0 * ik + 1.5)
+			for i in 12:
+				var a := float(i) * TAU / 12.0 + k * 2.5
+				var p1 := Vector2(cos(a), sin(a)) * (rad - 18.0)
+				var p2 := Vector2(cos(a + 0.14), sin(a + 0.14)) * (rad + 14.0)
+				draw_line(p1, p2, Color(1.0, 0.95, 0.45, ik), 3.0, true)
+		"wind_gust":
+			# v2.5.0 超级飓风/风笛青风丝带波
+			for i in 6:
+				var yy := (float(i) - 2.5) * 38.0
+				var x0 := -40.0 + k * 920.0 - float(i % 2) * 80.0
+				var pts := PackedVector2Array()
+				for j in 10:
+					var xx := x0 + float(j) * 28.0
+					pts.append(Vector2(xx, yy + sin(float(j) * 0.8 + k * 14.0 + float(i)) * 12.0))
+				draw_polyline(pts, Color(col.r, col.g, col.b, 0.65 * ik), 7.0 * ik + 1.5, true)
+				draw_polyline(pts, Color(1, 1, 1, 0.78 * ik), 2.5 * ik + 0.5, true)
+		"cross_fire":
+			# v2.5.0 赤炎十字大爆破（整行+整列火海）
+			var w := (52.0 * sin(minf(1.0, k * 2.2) * PI * 0.5)) * ik + 4.0
+			draw_line(Vector2(-900, 0), Vector2(1000, 0), Color(1.0, 0.32, 0.08, 0.55 * ik), w * 1.5, true)
+			draw_line(Vector2(-900, 0), Vector2(1000, 0), Color(1.0, 0.85, 0.25, 0.9 * ik), w * 0.55, true)
+			draw_line(Vector2(0, -480), Vector2(0, 480), Color(1.0, 0.32, 0.08, 0.55 * ik), w * 1.5, true)
+			draw_line(Vector2(0, -480), Vector2(0, 480), Color(1.0, 0.85, 0.25, 0.9 * ik), w * 0.55, true)
+			_tx("glow", Vector2.ZERO, 130.0 * ik + 20.0, Color(1.0, 0.7, 0.2, 0.9 * ik))
+		"spike_wave":
+			# v2.5.0 整行黄金荆棘/根须地刺波
+			for i in 9:
+				var px := float(i) * 95.0 + 30.0
+				var h := 44.0 * sin(clampf(k * 2.4 - float(i) * 0.07, 0.0, 1.0) * PI)
+				if h > 2.0:
+					draw_colored_polygon(PackedVector2Array([Vector2(px - 14, 18), Vector2(px, 18 - h), Vector2(px + 14, 18)]), Color(col.r, col.g, col.b, 0.92 * ik))
+					draw_colored_polygon(PackedVector2Array([Vector2(px - 6, 18), Vector2(px, 18 - h * 0.85), Vector2(px + 2, 18)]), Color(1, 0.98, 0.78, 0.85 * ik))
+		"whirlpool":
+			# v2.5.0 深渊巨漩/珊瑚旋涡
+			for i in 4:
+				var rr := (26.0 + float(i) * 26.0) * (0.65 + 0.45 * sin(k * PI))
+				draw_set_transform(Vector2(0, 12), k * 9.0 + float(i) * 0.9, Vector2(1.0, 0.45))
+				draw_arc(Vector2.ZERO, rr, 0, PI * 1.45, 24, Color(col.r, col.g, col.b, 0.8 * ik), 6.0 * ik + 1.5)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func DUstar(c: Vector2, r: float, cl: Color, rot: float) -> void:
 	var p := PackedVector2Array()
