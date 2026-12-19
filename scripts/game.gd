@@ -3487,21 +3487,6 @@ func _draw() -> void:
 			for j in 2:
 				var ax := xr - 20.0 - float(j) * 22.0 - fmod(fog_t * 60.0, 22.0)
 				draw_polyline(PackedVector2Array([Vector2(ax + 10, cy - 12), Vector2(ax - 4, cy), Vector2(ax + 10, cy + 12)]), Color(1, 0.35, 0.25, 0.9 * wa), 4.0)
-	# v2.3 悬停查看已种植物属性浮层
-	if selected == "" and hover.x >= 0 and hover.y >= 0 and hover.y < ROWS and hover.x < COLS and state == "play":
-		var hp_p = grid[hover.y][hover.x]
-		if hp_p != null:
-			var bx := LAWN_X + CW * (float(hover.x) + 0.5)
-			var by := LAWN_Y + CH * float(hover.y) - 56.0
-			var tip_r := Rect2(clampf(bx - 88.0, 12.0, 1090.0), maxf(136.0, by), 176.0, 52.0)
-			draw_rect(tip_r, Color(0.18, 0.13, 0.07, 0.88))
-			draw_rect(tip_r, Color(0.95, 0.82, 0.45, 0.9), false, 2.0)
-			var pnm := str(D.PLANTS[hp_p.kind]["name"])
-			draw_string(G.font_bold, tip_r.position + Vector2(8, 20), pnm, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, Color(1, 0.95, 0.72))
-			var hpt := "HP %d/%d" % [int(ceil(hp_p.hp)), int(ceil(hp_p.max_hp))]
-			if hp_p.armor_hp > 0.0:
-				hpt += " 盾%d" % int(ceil(hp_p.armor_hp))
-			draw_string(G.font, tip_r.position + Vector2(8, 40), hpt, HORIZONTAL_ALIGNMENT_LEFT, 160, 14, Color(0.82, 0.98, 0.82))
 	# 悬停高亮 + v2.3 种植范围预览（柔和半透明高亮射程/作用格）
 	if selected != "" and hover.x >= 0 and state == "play":
 		if selected != "shovel":
