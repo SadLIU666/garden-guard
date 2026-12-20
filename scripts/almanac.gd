@@ -29,6 +29,7 @@ var pair_vb: VBoxContainer
 var count_lbl: Label
 var search: LineEdit
 var grid_scroll: ScrollContainer
+var cur_stage: Stage = null
 
 # ---------------- 小工具 ----------------
 static func sb(col: Color, border: Color, radius: int = 14, bw: int = 3) -> StyleBoxFlat:
@@ -377,6 +378,7 @@ func _show_detail(id: String) -> void:
 	stage.id = id
 	stage.pending = locked
 	stage.custom_minimum_size = Vector2(250, 260)
+	cur_stage = stage
 	head.add_child(stage)
 	var info := VBoxContainer.new()
 	info.custom_minimum_size = Vector2(470, 0)
@@ -629,22 +631,23 @@ class Card extends Control:
 class Stage extends Control:
 	const A = preload("res://scripts/almanac_data.gd")
 	const UI2 = preload("res://scripts/ui.gd")
+	const DEMO = preload("res://scripts/almanac_demo.gd")
 	var id := ""
 	var locked := false
 	var pending := false
 	var t := 0.0
 	var click_t := -1.0
-	var demo_t := 0.0          # v2.4 实时弹道/技能演示计时
-	var demo_hit := 0.0        # 右侧小靶虫受击反馈
+	var demo_t := 0.0          # v2.5.5 60种植物专属实时弹道/技能演示计时
+	var demo_hit := 0.0
 	var last_id := ""
 	func _init() -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		clip_contents = true
 	func trigger_demo() -> void:
 		click_t = 0.0
 		demo_t = 0.01
 		demo_hit = 0.0
-		var kind := A.kind_of(id)
-		G.play("shoot_seed" if kind == "plant" else ("boss_stomp" if kind == "boss" else "hit"), 0.05)
+		G.play(DEMO.demo_sound(id, A.kind_of(id)), 0.05)
 	func _process(delta: float) -> void:
 		t += delta
 		if id != last_id:
@@ -657,25 +660,13 @@ class Stage extends Control:
 				click_t = -1.0
 		if demo_t > 0.0:
 			demo_t += delta
-			if demo_t > 1.35:
+			if demo_t > DEMO.DEMO_DURATION:
 				demo_t = 0.0
 		demo_hit = maxf(0.0, demo_hit - delta * 2.2)
 		queue_redraw()
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not locked:
 			trigger_demo()
-	func _plant_fx_mode(pid: String) -> String:
-		if pid in ["dew", "twin", "glow", "honey", "moss", "sunbell", "lotusbank"]:
-			return "dew"
-		if pid in ["frost", "crystal", "snowbell", "mint"]:
-			return "ice"
-		if pid in ["chili", "ember", "berry", "popcorn", "mortar"]:
-			return "fire"
-		if pid in ["volt", "prism", "corona", "starflower"]:
-			return "elec"
-		if pid in ["shell", "tall", "armor", "ironbark", "shieldmoss", "aloe", "marigold", "healherb", "bugle", "umbrella", "parasol"]:
-			return "aura"
-		return "shot"
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var s := StyleBoxFlat.new()
@@ -698,7 +689,7 @@ class Stage extends Control:
 		var key := A.sprite_key(id)
 		var kind := A.kind_of(id)
 		var is_plant := (kind == "plant")
-		# 植物演示时站位偏左，右侧留出迷你演武区给弹道与小靶虫
+		# 植物演示时站位偏左，右侧留出迷你演武区给专属弹道与靶子
 		var area := Rect2(14, 24, size.x * 0.54, size.y * 0.72 - 24) if is_plant else Rect2(26, 22, size.x - 52, size.y * 0.74 - 22)
 		var phase := 0.0
 		var atk := -1
@@ -737,55 +728,11 @@ class Stage extends Control:
 		G.draw_shadow(self, Vector2(cx, floor_y), 52.0 if is_plant else 62.0, 12.0, 0.5)
 		A.draw_entry(self, id, tgt, phase, locked, atk, extra)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
-		# v2.4 实时技能 / 弹道与右侧演示靶虫反馈
+		# v2.5.5 全部 60 种植物独立专属弹道/技能演示
 		if not locked and is_plant:
-			var mode := _plant_fx_mode(id)
-			var muzzle := Vector2(area.end.x - 16.0, size.y * 0.52)
-			var dummy_pos := Vector2(size.x - 56.0, size.y * 0.62)
-			# 攻击/控制类在右侧绘制可爱木桩演示虫
-			if mode != "dew" and mode != "aura":
-				var shake_x := sin(demo_t * 50.0) * 5.0 if (demo_t > 0.55 and demo_t < 0.95) else 0.0
-				var dp := dummy_pos + Vector2(shake_x, 0)
-				G.draw_shadow(self, Vector2(dp.x, floor_y), 24.0, 7.0, 0.38)
-				var dc := Color(0.55, 0.85, 1.0) if (mode == "ice" and demo_t > 0.55) else (Color(1.0, 0.5, 0.25) if (mode == "fire" and demo_t > 0.55) else Color(0.76, 0.52, 0.32))
-				draw_circle(dp + Vector2(0, -10), 16.0, dc)
-				draw_circle(dp + Vector2(0, -10), 11.0, Color(0.95, 0.88, 0.72))
-				draw_circle(dp + Vector2(0, -10), 5.5, Color(0.88, 0.22, 0.2))
-				draw_rect(Rect2(dp.x - 4, dp.y + 4, 8, 18), Color(0.45, 0.28, 0.14))
-			if demo_t > 0.0:
-				var u := clampf(demo_t / 0.55, 0.0, 1.0)
-				if mode == "dew":
-					for j in 2:
-						var ku := clampf((demo_t - float(j) * 0.15) / 0.75, 0.0, 1.0)
-						if ku > 0.0:
-							var dp2 := Vector2(cx + (26.0 + float(j) * 32.0) * ku, floor_y - 26.0 - sin(ku * PI) * 44.0)
-							draw_circle(dp2, 13.0, Color(0.65, 0.94, 1.0, 0.45))
-							draw_circle(dp2, 8.0, Color(0.45, 0.88, 1.0))
-							draw_string(G.font_bold, dp2 + Vector2(-14, -14), "+25", HORIZONTAL_ALIGNMENT_LEFT, 40, 13, Color(0.1, 0.45, 0.8))
-				elif mode == "aura":
-					var rr := 24.0 + demo_t * 58.0
-					var aa := clampf(1.0 - demo_t / 1.1, 0.0, 1.0)
-					draw_arc(Vector2(cx, floor_y - 20.0), rr, 0.0, TAU, 32, Color(0.45, 0.95, 0.55, 0.75 * aa), 4.0)
-					draw_arc(Vector2(cx, floor_y - 20.0), rr * 0.7, 0.0, TAU, 24, Color(1.0, 0.9, 0.35, 0.65 * aa), 3.0)
-				elif mode == "elec":
-					if demo_t < 0.75:
-						var pts := PackedVector2Array([muzzle, muzzle.lerp(dummy_pos, 0.33) + Vector2(0, -14), muzzle.lerp(dummy_pos, 0.66) + Vector2(0, 12), dummy_pos + Vector2(0, -10)])
-						draw_polyline(pts, Color(0.65, 0.92, 1.0, 0.95), 4.0)
-						draw_polyline(pts, Color(1.0, 1.0, 0.8, 0.9), 2.0)
-				else:
-					var bcol := Color(0.5, 0.88, 1.0) if mode == "ice" else (Color(1.0, 0.45, 0.15) if mode == "fire" else Color(0.55, 0.92, 0.35))
-					if u < 1.0:
-						var bp := muzzle.lerp(dummy_pos + Vector2(0, -10), u) - Vector2(0, sin(u * PI) * (24.0 if mode == "fire" else 6.0))
-						draw_circle(bp, 11.0, Color(bcol.r, bcol.g, bcol.b, 0.38))
-						draw_circle(bp, 7.0, bcol)
-						draw_circle(bp + Vector2(-2, -2), 2.5, Color(1, 1, 1, 0.85))
-					else:
-						var imp := clampf(1.0 - (demo_t - 0.55) / 0.6, 0.0, 1.0)
-						draw_circle(dummy_pos + Vector2(0, -10), 14.0 + (1.0 - imp) * 24.0, Color(bcol.r, bcol.g, bcol.b, 0.55 * imp))
-						draw_string(G.font_bold, dummy_pos + Vector2(-18, -32 - (1.0 - imp) * 18.0), "命中!", HORIZONTAL_ALIGNMENT_LEFT, 60, 14, Color(1.0, 0.95, 0.4, imp))
-		elif not locked and (kind == "boss" or kind == "pest") and demo_t > 0.0 and demo_t < 0.85:
-			var wa := clampf(1.0 - demo_t / 0.85, 0.0, 1.0)
-			draw_arc(Vector2(cx, floor_y - 6.0), 22.0 + demo_t * 88.0, 0.0, TAU, 32, Color(1.0, 0.45, 0.2, 0.75 * wa) if kind == "boss" else Color(1.0, 0.85, 0.35, 0.65 * wa), 4.0)
+			DEMO.draw_plant_demo(self, id, area, size, floor_y, t, demo_t)
+		elif not locked and demo_t > 0.0:
+			DEMO.draw_other_demo(self, id, kind, cx, floor_y, demo_t)
 		draw_string(G.font, Vector2(0, size.y - 14), "点击演示技能与弹道" if is_plant else "点一下试试技能", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.2, 0.35, 0.1, 0.85))
 		if pending:
 			UI2.draw_lock_badge(self, Vector2(size.x * 0.5, 22), A.short_hint(id), 15)
