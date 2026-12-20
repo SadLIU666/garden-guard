@@ -76,6 +76,9 @@ func _ready() -> void:
 	_toggle(g1, "屏幕震动", G.shake_on, func(on):
 		G.shake_on = on
 		G.save_game())
+	_toggle(g1, "开场动画", G.intro_enabled, func(on):
+		G.intro_enabled = on
+		G.save_game())
 
 	_section(vb, "声音")
 	var g2 := _grid(vb)

@@ -2,6 +2,7 @@ extends Node
 # 主场景：切换标题、选关、游戏
 
 const TitleS = preload("res://scripts/title.gd")
+const IntroS = preload("res://scripts/intro.gd")
 const SelectS = preload("res://scripts/level_select.gd")
 const GameS = preload("res://scripts/game.gd")
 const D = preload("res://scripts/data.gd")
@@ -94,6 +95,8 @@ func _ready() -> void:
 		start_sandbox()
 	elif G.arg_value("--screen", "") == "fun":
 		show_fun()
+	elif G.arg_value("--screen", "") == "intro":
+		show_intro()
 	elif G.arg_value("--fun", "") != "":
 		var fm := G.arg_value("--fun", "memory")
 		if fm == "weather":
@@ -108,7 +111,11 @@ func _ready() -> void:
 		G.custom_level = D.custom_to_level(c)
 		start_level(D.CUSTOM_IDX)
 	else:
-		show_title()
+		var skip_intro := G.has_arg("--uitest") or G.arg_value("--shot", "") != "" or G.arg_value("--shots-at", "") != "" or G.has_arg("--no-intro")
+		if G.intro_enabled and not skip_intro and ResourceLoader.exists("res://assets/video/intro.ogv"):
+			show_intro()
+		else:
+			show_title()
 
 # 安卓返回键 / 浏览器后退：先关弹窗，再按场景返回或暂停
 func _notification(what: int) -> void:
@@ -139,6 +146,8 @@ func _notification(what: int) -> void:
 				current.toggle_pause()
 			elif current.state == "won" or current.state == "lost":
 				current._back()
+		elif current != null and current.get_script() == IntroS and current.has_method("skip"):
+			current.skip()
 		elif current != null and current.get_script() != TitleS:
 			show_title()
 		else:
@@ -301,6 +310,38 @@ func start_fun(mode: String) -> void:
 
 func start_daily() -> void:
 	start_level(D.LEVELS.size() + 1)
+
+func show_intro() -> void:
+	var s = IntroS.new()
+	s.main = self
+	s.on_finish = func(): _crossfade_intro_to_title(s)
+	get_tree().paused = false
+	if current != null:
+		current.queue_free()
+	current = s
+	add_child(s)
+	_refit()
+	G.battle_speed_on = false
+	G.set_base_time_scale(1.0)
+
+func _crossfade_intro_to_title(intro_node: Node) -> void:
+	# 无缝交叉淡出：先在底层铺好主标题页，再将开场 CG 在 0.4s 内平滑淡出，零黑屏硬切
+	var s = TitleS.new()
+	s.main = self
+	get_tree().paused = false
+	current = s
+	add_child(s)
+	_refit()
+	G.battle_speed_on = false
+	G.set_base_time_scale(1.0)
+	if is_instance_valid(intro_node):
+		move_child(intro_node, get_child_count() - 1)
+		var tw := intro_node.create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(intro_node, "modulate:a", 0.0, 0.40)
+		tw.tween_callback(func():
+			if is_instance_valid(intro_node):
+				intro_node.queue_free())
 
 func show_title() -> void:
 	var s = TitleS.new()

@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.5.5"
+const VERSION := "v2.5.6"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
@@ -62,6 +62,7 @@ var win_size := 0
 var quality := 2          # v2.2 0低 1中 2高 3原画
 var fps_cap := 60         # v2.2 目标帧率
 var show_fps := false     # v2.2 显示帧率
+var intro_enabled := true # v2.5.6 开场3D动画
 # 教学 / 长期内容
 var tut_done := false
 var intro_seen: Array = []   # 已经弹过介绍的植物/害虫
@@ -347,6 +348,7 @@ func load_save() -> void:
 	if not FPS_OPTIONS.has(fps_cap):
 		fps_cap = 60
 	show_fps = bool(cf.get_value("settings", "show_fps", false))
+	intro_enabled = bool(cf.get_value("settings", "intro_enabled", true))
 	tut_done = bool(cf.get_value("extra", "tut_done", false))
 	intro_seen = Array(cf.get_value("extra", "intro_seen", []))
 	var a0 = cf.get_value("extra", "ach", {})
@@ -512,6 +514,7 @@ func save_game() -> void:
 	cf.set_value("settings", "quality", quality)
 	cf.set_value("settings", "fps_cap", fps_cap)
 	cf.set_value("settings", "show_fps", show_fps)
+	cf.set_value("settings", "intro_enabled", intro_enabled)
 	cf.set_value("extra", "tut_done", tut_done)
 	cf.set_value("extra", "intro_seen", intro_seen)
 	cf.set_value("extra", "ach", ach)
