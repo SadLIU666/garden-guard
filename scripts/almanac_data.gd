@@ -775,7 +775,12 @@ static func draw_entry(ci: CanvasItem, id: String, rect: Rect2, phase: float, lo
 		var s := minf(rect.size.x, rect.size.y) / 62.0 * extra
 		if locked:
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		draw_shovel(ci, c + Vector2(-2, 0) * s, s * 1.2)
+		# v2.5.7：图鉴里的铲子也换成 3D 软胶小铲子
+		if ResourceLoader.exists("res://art/ui/shovel_icon.png"):
+			var isz := 62.0 * s * 1.2
+			preload("res://scripts/game.gd").draw_shovel_icon(ci, c, isz, 0.0, Vector2.ONE, mod)
+		else:
+			draw_shovel(ci, c + Vector2(-2, 0) * s, s * 1.2)
 		return Rect2(c - Vector2(30, 30) * s, Vector2(60, 60) * s)
 	if id == "caterpillar_small":
 		extra *= 0.62

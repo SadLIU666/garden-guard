@@ -2,7 +2,6 @@ extends Node
 # 主场景：切换标题、选关、游戏
 
 const TitleS = preload("res://scripts/title.gd")
-const IntroS = preload("res://scripts/intro.gd")
 const SelectS = preload("res://scripts/level_select.gd")
 const GameS = preload("res://scripts/game.gd")
 const D = preload("res://scripts/data.gd")
@@ -22,9 +21,12 @@ var current: Node = null
 var fps_hud: Label = null
 var fps_box: PanelContainer = null
 var fps_layer: CanvasLayer = null
+var cold_title := false   # v2.5.7 本次启动是否为「冷启动直接进入主界面」
 
 func _ready() -> void:
 	get_window().title = "花园守卫战 " + G.VERSION
+	# 安卓 / 手机返回键：关闭引擎默认的「按返回键直接退出」，改由 _notification 统一处理（主界面需连按两下才退出）
+	get_tree().quit_on_go_back = false
 	if G.has_arg("--show-fps"):
 		G.show_fps = true  # 截图/调试用：任意界面强制显示帧率
 	_ensure_fps_hud()
@@ -95,8 +97,6 @@ func _ready() -> void:
 		start_sandbox()
 	elif G.arg_value("--screen", "") == "fun":
 		show_fun()
-	elif G.arg_value("--screen", "") == "intro":
-		show_intro()
 	elif G.arg_value("--fun", "") != "":
 		var fm := G.arg_value("--fun", "memory")
 		if fm == "weather":
@@ -111,48 +111,128 @@ func _ready() -> void:
 		G.custom_level = D.custom_to_level(c)
 		start_level(D.CUSTOM_IDX)
 	else:
-		var skip_intro := G.has_arg("--uitest") or G.arg_value("--shot", "") != "" or G.arg_value("--shots-at", "") != "" or G.has_arg("--no-intro")
-		if G.intro_enabled and not skip_intro and ResourceLoader.exists("res://assets/video/intro.ogv"):
-			show_intro()
-		else:
-			show_title()
+		# v2.5.7：直接进入主界面；原生「晨光推镜」开场动效由主界面自己播放（见 show_title）
+		cold_title = true
+		show_title()
 
-# 安卓返回键 / 浏览器后退：先关弹窗，再按场景返回或暂停
+# 安卓返回键 / 浏览器后退：先关弹窗，再按场景返回或暂停；主界面连按两下才退出
+const BACK_EXIT_WINDOW_MS := 2000   # 主界面两次返回键之间允许的最大间隔
+var _back_exit_at := -100000        # 主界面上一次「按返回键准备退出」的时间（毫秒），负数表示没有待确认的退出
+var _back_hint: Control = null
+var _back_hint_layer: CanvasLayer = null
+
+# 任何非「主界面准备退出」的返回操作都会清零双击计时
+func _reset_back_exit() -> void:
+	_back_exit_at = -100000
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if current != null:
-			# 先关闭挂在当前页面或战斗 ui 上的弹窗（设置 / 图鉴 / 确认框）
-			var hosts: Array = [current]
-			if current.get("ui") != null:
-				hosts.insert(0, current.ui)
-			for h in hosts:
-				for i in range(h.get_child_count() - 1, -1, -1):
-					var ch: Node = h.get_child(i)
-					if not ch.visible:
-						continue
-					if ch.get_script() == SettingsS and ch.has_method("_close"):
-						ch._close()
-						return
-					if ch.get_script() == AlmanacS and ch.has_method("close"):
-						ch.close()
-						return
-					if ch.has_meta("popup") and ch != current.get("pause_panel") and ch != current.get("end_panel"):
-						ch.queue_free()
-						return
-		if current != null and current.has_method("toggle_pause"):
-			if current.state == "choose":
-				current._back()
-			elif current.state == "play" or current.state == "intro":
-				current.toggle_pause()
-			elif current.state == "won" or current.state == "lost":
-				current._back()
-		elif current != null and current.get_script() == IntroS and current.has_method("skip"):
-			current.skip()
-		elif current != null and current.get_script() != TitleS:
-			show_title()
-		else:
-			get_tree().quit()
+		handle_back_request()
 
+func handle_back_request() -> void:
+	if current != null:
+		# 先关闭挂在当前页面或战斗 ui 上的弹窗（设置 / 图鉴 / 确认框）
+		var hosts: Array = [current]
+		if current.get("ui") != null:
+			hosts.insert(0, current.ui)
+		for h in hosts:
+			for i in range(h.get_child_count() - 1, -1, -1):
+				var ch: Node = h.get_child(i)
+				if not ch.visible or ch.is_queued_for_deletion():
+					continue
+				if ch.get_script() == SettingsS and ch.has_method("_close"):
+					_reset_back_exit()
+					ch._close()
+					return
+				if ch.get_script() == AlmanacS and ch.has_method("close"):
+					_reset_back_exit()
+					ch.close()
+					return
+				if ch.has_meta("popup") and ch != current.get("pause_panel") and ch != current.get("end_panel"):
+					_reset_back_exit()
+					ch.queue_free()
+					return
+	if current != null and current.has_method("toggle_pause"):
+		_reset_back_exit()
+		if current.state == "choose":
+			current._back()
+		elif current.state == "play" or current.state == "intro":
+			current.toggle_pause()
+		elif current.state == "won" or current.state == "lost":
+			current._back()
+	elif current != null and current.get_script() == TitleS and current.has_method("intro_playing") and current.intro_playing():
+		_reset_back_exit()
+		current.skip_intro()  # v2.5.7 主界面开场动效播放中：返回键只结束动效，不退出、不计入双击
+	elif current != null and current.get_script() != TitleS:
+		_reset_back_exit()
+		show_title()
+	else:
+		# 主界面（无弹窗、开场动效已结束）：第一次只提示，2 秒内再按一次才退出
+		var now := Time.get_ticks_msec()
+		if _back_exit_at >= 0 and now - _back_exit_at <= BACK_EXIT_WINDOW_MS:
+			_reset_back_exit()
+			_hide_back_hint()
+			G.save_game()
+			get_tree().quit()
+			return
+		_back_exit_at = now
+		_show_back_hint()
+
+# 主界面底部居中的「再按一次返回键退出游戏」提示，约 2 秒后淡出
+func _show_back_hint() -> void:
+	_hide_back_hint()
+	if _back_hint_layer == null or not is_instance_valid(_back_hint_layer):
+		_back_hint_layer = CanvasLayer.new()
+		_back_hint_layer.layer = 121
+		_back_hint_layer.name = "BackHintLayer"
+		add_child(_back_hint_layer)
+	var pc := PanelContainer.new()
+	pc.name = "BackExitHint"
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.2, 0.1, 0.9)
+	sb.border_color = Color(0.78, 0.95, 0.6, 0.9)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(22)
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 8
+	pc.add_theme_stylebox_override("panel", sb)
+	var lbl := Label.new()
+	lbl.text = "再按一次返回键退出游戏"
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 24)
+	if G.font_bold != null:
+		lbl.add_theme_font_override("font", G.font_bold)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.86))
+	lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.04, 0.9))
+	lbl.add_theme_constant_override("outline_size", 4)
+	pc.add_child(lbl)
+	_back_hint_layer.add_child(pc)
+	pc.reset_size()
+	var vs: Vector2 = G.view_size()
+	var y_end := vs.y - pc.size.y - 8.0
+	pc.position = Vector2((vs.x - pc.size.x) * 0.5, y_end + 18.0)
+	pc.modulate.a = 0.0
+	_back_hint = pc
+	var tw := pc.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.15)
+	tw.parallel().tween_property(pc, "position:y", y_end, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.6)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func():
+		if _back_hint == pc:
+			_back_hint = null
+		pc.queue_free())
+
+func _hide_back_hint() -> void:
+	if _back_hint != null and is_instance_valid(_back_hint):
+		_back_hint.queue_free()
+	_back_hint = null
 
 func _ensure_fps_hud() -> void:
 	if fps_layer != null:
@@ -211,7 +291,7 @@ func _process(_delta: float) -> void:
 	if fps_hud != null and G.show_fps:
 		fps_hud.text = "%d FPS" % int(Engine.get_frames_per_second())
 
-func _swap(n: Node) -> void:
+func _swap(n: Node, fade: bool = true) -> void:
 	get_tree().paused = false
 	if current != null:
 		current.queue_free()
@@ -224,7 +304,7 @@ func _swap(n: Node) -> void:
 		G.battle_speed_on = false
 		G.set_base_time_scale(1.0)
 	# 切换画面：淡入
-	if n is CanvasItem:
+	if fade and n is CanvasItem:
 		var ci: CanvasItem = n
 		ci.modulate.a = 0.0
 		var tw := ci.create_tween()
@@ -311,42 +391,21 @@ func start_fun(mode: String) -> void:
 func start_daily() -> void:
 	start_level(D.LEVELS.size() + 1)
 
-func show_intro() -> void:
-	var s = IntroS.new()
-	s.main = self
-	s.on_finish = func(): _crossfade_intro_to_title(s)
-	get_tree().paused = false
-	if current != null:
-		current.queue_free()
-	current = s
-	add_child(s)
-	_refit()
-	G.battle_speed_on = false
-	G.set_base_time_scale(1.0)
-
-func _crossfade_intro_to_title(intro_node: Node) -> void:
-	# 无缝交叉淡出：先在底层铺好主标题页，再将开场 CG 在 0.4s 内平滑淡出，零黑屏硬切
-	var s = TitleS.new()
-	s.main = self
-	get_tree().paused = false
-	current = s
-	add_child(s)
-	_refit()
-	G.battle_speed_on = false
-	G.set_base_time_scale(1.0)
-	if is_instance_valid(intro_node):
-		move_child(intro_node, get_child_count() - 1)
-		var tw := intro_node.create_tween()
-		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		tw.tween_property(intro_node, "modulate:a", 0.0, 0.40)
-		tw.tween_callback(func():
-			if is_instance_valid(intro_node):
-				intro_node.queue_free())
-
 func show_title() -> void:
 	var s = TitleS.new()
 	s.main = self
-	_swap(s)
+	# v2.5.7 原生开场动效：仅冷启动首次进入主界面、设置「开场动画」开启、非 UITEST / 截图 / --no-intro 时播放；
+	# 之后从选关、图鉴、设置、战斗等返回主界面都直接显示最终静止态。
+	var want_intro: bool = cold_title and not G.title_intro_played and G.intro_enabled \
+		and not G.has_arg("--uitest") and not G.has_arg("--no-intro") \
+		and G.arg_value("--shot", "") == "" and G.arg_value("--shots-at", "") == ""
+	cold_title = false
+	if want_intro:
+		G.title_intro_played = true
+		s.play_intro = true
+		_swap(s, false)  # 开场动效自己负责显现，不再叠加 0.25s 整体淡入
+	else:
+		_swap(s)
 
 func show_select(ch: int = -1) -> void:
 	var s = SelectS.new()

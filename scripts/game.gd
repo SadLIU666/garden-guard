@@ -505,6 +505,9 @@ func card_rect(i: int) -> Rect2:
 	return Rect2(CARD_X + float(i) * (card_w + card_gap), CARD_Y, card_w, CARD_H)
 
 func shovel_rect() -> Rect2:
+	if conveyor:
+		# 传送带关卡：铲子画在第 8 格卡片右侧，点击判定与教学高亮保持一致
+		return Rect2(card_rect(8).position + Vector2(10, 14), Vector2(70, 70))
 	var s := 84.0 if card_w >= CARD_W else 70.0
 	return Rect2(CARD_X + float(cards.size()) * (card_w + card_gap) + 10.0, CARD_Y + 14.0 + (84.0 - s) * 0.5, s, s)
 
@@ -3559,8 +3562,11 @@ func _draw() -> void:
 		var hr := Rect2(LAWN_X + CW * float(hover.x) + 6, LAWN_Y + CH * float(hover.y) + 5, CW - 12, CH - 10)
 		var ok_cell: bool = (selected == "shovel" and grid[hover.y][hover.x] != null) or (selected != "shovel" and can_place(selected, hover.y, hover.x) == "")
 		var pulse_a := 0.75 + 0.25 * sin(fog_t * 6.0)
-		draw_rect(hr, Color(1, 1, 0.6, 0.3) if ok_cell else Color(1, 0.3, 0.25, 0.3))
-		draw_rect(hr, (Color(1, 1, 0.7, pulse_a) if ok_cell else Color(1, 0.4, 0.3, pulse_a)), false, 4.0)
+		if selected == "shovel":
+			_draw_shovel_cell(self, hr, ok_cell, pulse_a)
+		else:
+			draw_rect(hr, Color(1, 1, 0.6, 0.3) if ok_cell else Color(1, 0.3, 0.25, 0.3))
+			draw_rect(hr, (Color(1, 1, 0.7, pulse_a) if ok_cell else Color(1, 0.4, 0.3, pulse_a)), false, 4.0)
 	# 顶部木板栏
 	# 宽屏时顶栏一直铺到屏幕两边
 	var ox := G.off().x + 20.0
@@ -3589,15 +3595,189 @@ func _draw() -> void:
 		draw_rect(rc.grow(3), Color(0.3, 0.2, 0.1))
 		draw_rect(rc, Color(0.95, 0.9, 0.75))
 		draw_rect(Rect2(rc.position + Vector2(5, 5), Vector2(rc.size.x - 10, 72)), Color(0.72, 0.86, 0.6))
-	var sr := shovel_rect() if not conveyor else Rect2(card_rect(8).position + Vector2(10, 14), Vector2(70, 70))
-	draw_rect(sr.grow(3), Color(0.3, 0.2, 0.1))
-	draw_rect(sr, Color(0.75, 0.62, 0.45) if selected != "shovel" else Color(1, 0.9, 0.5))
-	_draw_shovel(self, sr.get_center() + Vector2(0, -4), 1.0)
+	_draw_shovel_slot(self, shovel_slot_rect())
 
-func _draw_shovel(ci: CanvasItem, c: Vector2, s: float) -> void:
-	ci.draw_line(c + Vector2(-18, -18) * s, c + Vector2(6, 6) * s, Color(0.55, 0.35, 0.15), 6.0 * s)
-	ci.draw_line(c + Vector2(-22, -22) * s, c + Vector2(-14, -22) * s, Color(0.4, 0.25, 0.1), 6.0 * s)
-	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(2, 10) * s, c + Vector2(10, 2) * s, c + Vector2(26, 14) * s, c + Vector2(24, 24) * s, c + Vector2(14, 26) * s]), Color(0.7, 0.72, 0.78))
+# ---------------- v2.5.7 铲子：3D 软胶图标 + 木质园艺工具槽 ----------------
+static var _shovel_tex: Texture2D = null
+
+static func shovel_tex() -> Texture2D:
+	if _shovel_tex == null and ResourceLoader.exists("res://art/ui/shovel_icon.png"):
+		_shovel_tex = load("res://art/ui/shovel_icon.png")
+	return _shovel_tex
+
+# 铲子槽的位置：传送带关卡固定在第 8 格卡片右侧
+func shovel_slot_rect() -> Rect2:
+	if conveyor:
+		return Rect2(card_rect(8).position + Vector2(10, 14), Vector2(70, 70))
+	return shovel_rect()
+
+# 画 3D 软胶小铲子；rot 为弧度，scale_xy 用于 Q 弹挤压
+static func draw_shovel_icon(ci: CanvasItem, c: Vector2, size: float, rot: float = 0.0, scale_xy: Vector2 = Vector2.ONE, mod: Color = Color.WHITE) -> void:
+	var tex := shovel_tex()
+	if tex == null:
+		return
+	ci.draw_set_transform(c, rot, scale_xy)
+	ci.draw_texture_rect(tex, Rect2(-size * 0.5, -size * 0.5, size, size), false, mod)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _shovel_box(ci: CanvasItem, r: Rect2, bg: Color, border: Color, bw: int, radius: float) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(int(round(radius)))
+	sb.anti_aliasing = true
+	ci.draw_style_box(sb, r)
+
+func _draw_shovel_slot(ci: CanvasItem, sr: Rect2) -> void:
+	var active := selected == "shovel"
+	var mp := get_global_mouse_position() - position
+	var hov := (not touch) and state == "play" and sr.has_point(mp)
+	var k := sr.size.x / 84.0
+	var c := sr.get_center()
+	var sc := 1.0
+	if hov:
+		sc += 0.05
+	if active:
+		sc += 0.02 + 0.015 * sin(fog_t * 5.0)
+	var r := Rect2(c - sr.size * sc * 0.5, sr.size * sc)
+	var rad := 14.0 * k
+	# 柔和底阴影
+	_shovel_box(ci, Rect2(r.position + Vector2(0, 4.0 * k), r.size), Color(0.16, 0.09, 0.03, 0.32), Color(0, 0, 0, 0), 0, rad)
+	if active:
+		# 激活：暖珊瑚红 / 琥珀金发光外圈
+		var glow := 0.55 + 0.35 * sin(fog_t * 6.0)
+		for i in 3:
+			var g := float(3 - i) * 3.0 * k
+			_shovel_box(ci, r.grow(g), Color(1.0, 0.55, 0.3, 0.0), Color(1.0, 0.62, 0.32, 0.16 * glow + 0.06 * float(i)), 3, rad + g)
+	# 木质外框
+	var frame := Color(0.56, 0.36, 0.18) if not hov else Color(0.64, 0.42, 0.21)
+	if active:
+		frame = Color(0.93, 0.45, 0.30)
+	_shovel_box(ci, r, frame, Color(0.30, 0.19, 0.09), 3, rad)
+	# 内衬：暖米白（激活时偏暖珊瑚奶油色）
+	var inner := r.grow(-5.0 * k)
+	var cream := Color(0.97, 0.92, 0.78) if not hov else Color(1.0, 0.96, 0.84)
+	if active:
+		cream = Color(1.0, 0.89, 0.76)
+	_shovel_box(ci, inner, cream, Color(0.40, 0.25, 0.11, 0.55), 2, rad - 4.0 * k)
+	# 顶部柔和高光
+	var hi := StyleBoxFlat.new()
+	hi.bg_color = Color(1, 1, 1, 0.28 if not active else 0.34)
+	hi.set_corner_radius_all(int(round(rad - 5.0 * k)))
+	hi.corner_radius_bottom_left = 2
+	hi.corner_radius_bottom_right = 2
+	ci.draw_style_box(hi, Rect2(inner.position + Vector2(3, 3) * k, Vector2(inner.size.x - 6.0 * k, inner.size.y * 0.30)))
+	# 底部标签条
+	var lab_h := 19.0 * k
+	var lab := Rect2(inner.position.x + 2.0 * k, inner.end.y - lab_h - 2.0 * k, inner.size.x - 4.0 * k, lab_h)
+	var lsb := StyleBoxFlat.new()
+	lsb.bg_color = Color(0.90, 0.80, 0.60, 0.95) if not active else Color(0.93, 0.42, 0.28, 0.96)
+	lsb.corner_radius_bottom_left = int(round(rad - 5.0 * k))
+	lsb.corner_radius_bottom_right = int(round(rad - 5.0 * k))
+	lsb.corner_radius_top_left = 4
+	lsb.corner_radius_top_right = 4
+	ci.draw_style_box(lsb, lab)
+	var txt := "铲除中" if active else "铲除"
+	var fs := int(round(13.0 * k))
+	ci.draw_string(G.font_bold, Vector2(lab.position.x, lab.position.y + lab.size.y * 0.5 + float(fs) * 0.36), txt, HORIZONTAL_ALIGNMENT_CENTER, lab.size.x, fs, Color(1.0, 0.96, 0.88) if active else Color(0.36, 0.21, 0.08))
+	# 图标
+	var icon_area := Rect2(inner.position, Vector2(inner.size.x, inner.size.y - lab_h))
+	var ic := icon_area.get_center() + Vector2(0, 1.0 * k)
+	var isize := minf(icon_area.size.x, icon_area.size.y) * 1.12
+	var rot := 0.0
+	var sq := Vector2.ONE
+	if hov:
+		rot = -0.10 + 0.03 * sin(fog_t * 9.0)
+		var q := sin(fog_t * 9.0) * 0.025
+		sq = Vector2(1.0 + q, 1.0 - q)
+	if active:
+		rot = 0.12 * sin(fog_t * 7.0)
+	# 图标下的柔和投影
+	draw_shovel_icon(ci, ic + Vector2(1.5, 2.5) * k, isize, rot, sq, Color(0.25, 0.14, 0.05, 0.22))
+	draw_shovel_icon(ci, ic, isize, rot, sq)
+	# 快捷键小角标 [Q]（电脑）
+	if not touch:
+		var bs := maxf(16.0, 18.0 * k)
+		var br := Rect2(r.position + Vector2(-4.0, -5.0) * k, Vector2(bs, bs))
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(0.36, 0.22, 0.09) if not active else Color(0.80, 0.32, 0.20)
+		bsb.border_color = Color(1.0, 0.93, 0.72)
+		bsb.set_border_width_all(2)
+		bsb.set_corner_radius_all(int(round(bs * 0.5)))
+		ci.draw_style_box(bsb, br)
+		ci.draw_string(G.font_bold, Vector2(br.position.x, br.position.y + bs * 0.5 + 5.0 * k), "Q", HORIZONTAL_ALIGNMENT_CENTER, bs, int(round(maxf(11.0, 12.0 * k))), Color(1.0, 0.95, 0.8))
+
+# 铲子悬停格子：可铲的植物格用暖珊瑚色圆角虚线框 + 淡淡底色；空格子只给很淡的提示
+func _draw_shovel_cell(ci: CanvasItem, hr: Rect2, ok: bool, pulse: float) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.anti_aliasing = true
+	sb.set_corner_radius_all(12)
+	if ok:
+		sb.bg_color = Color(1.0, 0.52, 0.36, 0.20 + 0.06 * pulse)
+		sb.border_color = Color(1.0, 0.50, 0.32, 0.0)
+		sb.set_border_width_all(0)
+		ci.draw_style_box(sb, hr)
+		var col := Color(1.0, 0.46, 0.28, 0.65 + 0.35 * pulse)
+		var edge := Color(1.0, 0.86, 0.55, 0.55 + 0.3 * pulse)
+		_dashed_round_rect(ci, hr.grow(1.5), 12.0, edge, 6.0, 12.0, 6.0)
+		_dashed_round_rect(ci, hr, 12.0, col, 4.0, 12.0, 6.0)
+	else:
+		sb.bg_color = Color(0.35, 0.22, 0.12, 0.10)
+		sb.border_color = Color(0.45, 0.30, 0.16, 0.35)
+		sb.set_border_width_all(2)
+		ci.draw_style_box(sb, hr)
+
+func _dashed_round_rect(ci: CanvasItem, r: Rect2, rad: float, col: Color, w: float, dash: float, gap: float) -> void:
+	var pts := PackedVector2Array()
+	var rr := minf(rad, minf(r.size.x, r.size.y) * 0.5)
+	var corners := [
+		[r.position + Vector2(rr, rr), PI, PI * 1.5],
+		[Vector2(r.end.x - rr, r.position.y + rr), PI * 1.5, TAU],
+		[r.end - Vector2(rr, rr), 0.0, PI * 0.5],
+		[Vector2(r.position.x + rr, r.end.y - rr), PI * 0.5, PI],
+	]
+	for cnr in corners:
+		var cc: Vector2 = cnr[0]
+		for i in 7:
+			var a: float = lerpf(cnr[1], cnr[2], float(i) / 6.0)
+			pts.append(cc + Vector2(cos(a), sin(a)) * rr)
+	pts.append(pts[0])
+	var period := dash + gap
+	var phase := fmod(fog_t * 18.0, period)
+	var acc := -phase
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var seg := a.distance_to(b)
+		if seg <= 0.001:
+			continue
+		var d := 0.0
+		while d < seg:
+			var t0 := fmod(acc + d + period * 4.0, period)
+			var step: float
+			if t0 < dash:
+				step = minf(dash - t0, seg - d)
+				ci.draw_line(a.lerp(b, d / seg), a.lerp(b, (d + step) / seg), col, w)
+			else:
+				step = minf(period - t0, seg - d)
+			d += maxf(step, 0.01)
+		acc += seg
+
+# 拿着铲子时跟随鼠标的 3D 小铲子：悬停在可铲植物上时轻轻晃动
+func _draw_shovel_cursor(ci: CanvasItem) -> void:
+	if touch:
+		return
+	var m := get_global_mouse_position() - position
+	var on_plant := false
+	if hover.x >= 0 and hover.y >= 0 and hover.y < ROWS and hover.x < COLS:
+		on_plant = grid[hover.y][hover.x] != null
+	var wig := (0.16 * sin(fog_t * 16.0)) if on_plant else (0.03 * sin(fog_t * 3.0))
+	var rot := -0.35 + wig
+	var size := 78.0
+	var c := m + Vector2(20, -22)
+	draw_shovel_icon(ci, c + Vector2(2, 3), size, rot, Vector2.ONE, Color(0.15, 0.08, 0.02, 0.28))
+	draw_shovel_icon(ci, c, size, rot)
 
 var _fog_puff: Texture2D = null
 var _fog_edge: Texture2D = null
@@ -3797,7 +3977,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 	_draw_nectar_hud(ci)
 	_draw_boss_overlay(ci)
 	if selected == "shovel":
-		_draw_shovel(ci, get_global_mouse_position() - position, 1.2)
+		_draw_shovel_cursor(ci)
 	elif selected == "nectar":
 		_draw_nectar_drop(ci, get_global_mouse_position() - position, 1.15, fog_t)
 

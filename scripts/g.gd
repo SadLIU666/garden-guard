@@ -4,9 +4,8 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.5.6"
+const VERSION := "v2.5.7"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
-const ISSUES_URL := "https://github.com/SadLIU666/garden-guard/issues"
 const BASE := Vector2(1280, 720)
 const ACH = preload("res://scripts/achievements.gd")
 const UPG_COST := [2, 4, 6]
@@ -62,7 +61,8 @@ var win_size := 0
 var quality := 2          # v2.2 0低 1中 2高 3原画
 var fps_cap := 60         # v2.2 目标帧率
 var show_fps := false     # v2.2 显示帧率
-var intro_enabled := true # v2.5.6 开场3D动画
+var intro_enabled := true # v2.5.6 开场动画开关（v2.5.7 起控制主界面原生「晨光推镜」开场动效）
+var title_intro_played := false # v2.5.7 本次启动是否已播过主界面开场动效（返回主界面不重播）
 # 教学 / 长期内容
 var tut_done := false
 var intro_seen: Array = []   # 已经弹过介绍的植物/害虫
@@ -687,6 +687,38 @@ func _tone(f0: float, f1: float, dur: float, vol: float, noise: float = 0.0, squ
 		out[i] = s * env * vol
 	return out
 
+# v2.5.7 主界面开场动效：轻柔的晨风 + 上行暖和弦风铃（程序化合成，约 2.1 秒）
+func _intro_chime() -> PackedFloat32Array:
+	var dur := 2.1
+	var n := int(dur * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	# 晨风：滤波噪声，缓慢起伏
+	var lp := 0.0
+	for i in n:
+		var tt := float(i) / RATE
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.06)
+		var env := sin(PI * clampf(tt / 1.6, 0.0, 1.0)) if tt < 1.6 else 0.0
+		out[i] = lp * env * 0.55
+	# 风铃：F5 A5 C6 E6 G6 依次轻响，带泛音与长衰减
+	var notes := [698.46, 880.0, 1046.5, 1318.5, 1568.0]
+	for k in notes.size():
+		var f: float = notes[k]
+		var st := 0.12 + 0.15 * float(k)
+		var i0 := int(st * RATE)
+		for i in range(i0, n):
+			var tt := float(i - i0) / RATE
+			var env := minf(1.0, tt / 0.012) * exp(-tt * 2.6)
+			var snd := sin(TAU * f * tt) + 0.28 * sin(TAU * f * 2.0 * tt) * exp(-tt * 3.0) + 0.08 * sin(TAU * f * 3.01 * tt) * exp(-tt * 6.0)
+			out[i] += snd * env * 0.16
+	# 底下铺一层柔和的 F 大调和弦垫底
+	for f in [174.61, 261.63, 349.23, 440.0]:
+		for i in n:
+			var tt := float(i) / RATE
+			var env := minf(1.0, tt / 0.35) * pow(clampf(1.0 - tt / dur, 0.0, 1.0), 1.4)
+			out[i] += sin(TAU * float(f) * tt) * env * 0.045
+	return out
+
 func _concat(parts: Array) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for p in parts:
@@ -708,6 +740,7 @@ func _build_sounds() -> void:
 	sounds["win"] = _wav(_concat([_tone(523, 523, 0.14, 0.4), _tone(659, 659, 0.14, 0.4), _tone(784, 784, 0.14, 0.4), _tone(1046, 1046, 0.4, 0.4)]))
 	sounds["lose"] = _wav(_concat([_tone(392, 380, 0.25, 0.4, 0.0, true), _tone(330, 320, 0.25, 0.4, 0.0, true), _tone(262, 200, 0.6, 0.4, 0.0, true)]))
 	sounds["pop"] = _wav(_tone(400, 900, 0.08, 0.3))
+	sounds["title_intro"] = _wav(_intro_chime())
 	# tools/make_sfx2.py 生成的柔和音效（FluidR3_GM 乐器单音 + 原创拟音合成），覆盖同名简易音效
 	for n in SFX_NAMES:
 		var path := "res://sfx/%s.wav" % n
@@ -868,8 +901,26 @@ func _on_resize() -> void:
 func is_touch() -> bool:
 	return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or has_arg("--touch")
 
+const FeedbackS = preload("res://scripts/feedback.gd")
+
+# v2.5.7：反馈改为游戏内 QQ 联系弹窗（不再跳转 GitHub）
 func open_feedback() -> void:
-	OS.shell_open(ISSUES_URL)
+	var main := get_tree().root.get_node_or_null("Main")
+	var host: Node = null
+	if main != null:
+		var cur = main.get("current")
+		if cur != null and is_instance_valid(cur):
+			var ui = cur.get("ui")
+			host = ui if ui is Node and is_instance_valid(ui) else cur
+	if host == null:
+		host = get_tree().current_scene
+	if host == null:
+		return
+	# 已打开则不重复弹出
+	for ch in host.get_children():
+		if ch.get_script() == FeedbackS and not ch.is_queued_for_deletion():
+			return
+	host.add_child(FeedbackS.new())
 
 # ---------------- 成就 / 统计 ----------------
 func stat_add(k: String, n: int = 1) -> void:

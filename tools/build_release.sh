@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 unset XDG_DATA_HOME
-VER=2.5.6
+VER=2.5.7
 REL=/workspace/gg-release
 OUT=$REL/out
 ASSETS=$REL/assets
@@ -27,11 +27,11 @@ unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 
 cp LICENSE "$OUT/windows/LICENSE.txt"; cp LICENSE "$OUT/linux/LICENSE.txt"
 cat > "$OUT/linux/README.txt" <<'EOF'
-花园守卫战 v2.5.6 (Linux x86_64)
+花园守卫战 v2.5.7 (Linux x86_64)
 运行：chmod +x GardenGuard.x86_64 && ./GardenGuard.x86_64
 EOF
 cat > "$OUT/windows/README.txt" <<'EOF'
-花园守卫战 v2.5.6 免安装版
+花园守卫战 v2.5.7 免安装版
 双击 GardenGuard.exe 即可开始游戏。存档位于 %APPDATA%\Godot\app_userdata\花园守卫战
 EOF
 chmod +x "$OUT/linux/GardenGuard.x86_64"
