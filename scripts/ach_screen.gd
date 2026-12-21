@@ -64,9 +64,10 @@ func _rebuild() -> void:
 	var pending := G.pending_ach_count()
 	var info := UI.label("已达成 %d / %d　·　当前花种 %d" % [got, ACH.LIST.size(), G.seeds], 22, Color(1, 1, 0.9), true, 6)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info.position = Vector2(44, 92)
-	info.size = Vector2(560, 36)
-	content_root.add_child(info)
+	var info_row := UI.coin_row(info, 26, false)
+	info_row.position = Vector2(44, 92)
+	info_row.size = Vector2(530, 36)
+	content_root.add_child(info_row)
 
 	# 顶部醒目「一键领取全部奖励」按钮
 	var claim_btn := UI.button_variant("一键领取全部奖励（%d）" % pending if pending > 0 else "已全部领取", Vector2(260, 40), 18, "primary" if pending > 0 else "ghost")

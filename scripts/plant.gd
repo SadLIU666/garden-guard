@@ -214,7 +214,7 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				timer = D.DEW_RATE
 				recoil = 1.0
-				game.spawn_dew(muzzle() + Vector2(randf_range(-6, 6), -4), D.DEW_VALUE, false)
+				game.spawn_dew(muzzle() + Vector2(randf_range(-6, 6), -4), D.DEW_VALUE, false, kind)
 				G.play("dew_make", 0.3)
 		"burr", "frost":
 			timer -= delta * rate * ebuff
@@ -321,7 +321,7 @@ func _process(delta: float) -> void:
 				timer = D.TWIN_RATE
 				recoil = 1.0
 				for i in 2:
-					game.spawn_dew(muzzle() + Vector2(-16.0 + 32.0 * float(i), -4), D.DEW_VALUE, false)
+					game.spawn_dew(muzzle() + Vector2(-16.0 + 32.0 * float(i), -4), D.DEW_VALUE, false, kind)
 				G.play("dew_make", 0.3)
 		"cone":
 			timer -= delta * rate * ebuff
@@ -349,7 +349,7 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				timer = D.HONEY_RATE
 				recoil = 1.0
-				game.spawn_dew(muzzle() + Vector2(0, -4), D.HONEY_VALUE, false)
+				game.spawn_dew(muzzle() + Vector2(0, -4), D.HONEY_VALUE, false, kind)
 				if not game.demo and not game.autoplay:
 					G.stat_add("honey")
 				G.play("honey", 0.3)
@@ -362,7 +362,7 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				timer = D.MOSS_RATE
 				recoil = 1.0
-				game.spawn_dew(muzzle(), D.DEW_VALUE if grow_t >= D.MOSS_GROW else D.MOSS_SMALL, false)
+				game.spawn_dew(muzzle(), D.DEW_VALUE if grow_t >= D.MOSS_GROW else D.MOSS_SMALL, false, kind)
 				G.play("moss", 0.3)
 		"crystal", "fan":
 			fuse -= delta
@@ -476,7 +476,7 @@ func _process(delta: float) -> void:
 				timer = 18.0
 				recoil = 1.0
 				pulse = 0.6
-				game.spawn_dew(muzzle() + Vector2(0, -6), 25, false)
+				game.spawn_dew(muzzle() + Vector2(0, -6), 25, false, kind)
 				G.play("dew_make", 0.3)
 		"lotusbank":
 			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)
@@ -485,7 +485,7 @@ func _process(delta: float) -> void:
 				timer = 26.0
 				recoil = 1.0
 				for i in 3:
-					game.spawn_dew(muzzle() + Vector2(-22.0 + 22.0 * float(i), -6), 25, false)
+					game.spawn_dew(muzzle() + Vector2(-22.0 + 22.0 * float(i), -6), 25, false, kind)
 				G.play("dew_make", 0.3)
 		"crossbow":
 			timer -= delta * rate * ebuff * (0.55 if mud_t > 0.0 else 1.0)

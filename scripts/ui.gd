@@ -3,6 +3,42 @@ extends RefCounted
 
 const DU = preload("res://scripts/draw_util.gd")
 
+static var _ui_icon_cache := {}
+
+static func ui_icon(name: String) -> Texture2D:
+	if not _ui_icon_cache.has(name):
+		var p := "res://art/ui/%s_icon.png" % name
+		_ui_icon_cache[name] = load(p) if ResourceLoader.exists(p) else null
+	return _ui_icon_cache[name]
+
+static func attach_btn_icon(btn: Button, icon_name: String, icon_sz: int = 24) -> void:
+	var tex := ui_icon(icon_name)
+	if tex == null or btn == null:
+		return
+	btn.icon = tex
+	btn.expand_icon = true
+	btn.add_theme_constant_override("icon_max_width", icon_sz)
+	btn.add_theme_constant_override("h_separation", 5)
+
+static func coin_row(lbl: Label, icon_sz: int = 28, centered: bool = true) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER if centered else BoxContainer.ALIGNMENT_BEGIN
+	hb.add_theme_constant_override("separation", 6)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex := ui_icon("coin")
+	if tex != null:
+		var ic := TextureRect.new()
+		ic.texture = tex
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(icon_sz, icon_sz)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(ic)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(lbl)
+	return hb
+
 static func _box(col: Color, border: Color, compact: bool = false) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col

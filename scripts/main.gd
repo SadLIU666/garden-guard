@@ -22,6 +22,9 @@ var fps_hud: Label = null
 var fps_box: PanelContainer = null
 var fps_layer: CanvasLayer = null
 var cold_title := false   # v2.5.7 本次启动是否为「冷启动直接进入主界面」
+var portrait_layer: CanvasLayer = null
+var portrait_bar: PanelContainer = null
+var _portrait_dismissed := false
 
 func _ready() -> void:
 	get_window().title = "花园守卫战 " + G.VERSION
@@ -30,6 +33,8 @@ func _ready() -> void:
 	if G.has_arg("--show-fps"):
 		G.show_fps = true  # 截图/调试用：任意界面强制显示帧率
 	_ensure_fps_hud()
+	_ensure_portrait_hint()
+	get_viewport().size_changed.connect(_update_portrait_hint)
 	if G.has_arg("--speedtest"):
 		show_title()
 		var st = load("res://tools/dev/speedtest.gd").new()
@@ -315,6 +320,7 @@ func _refit() -> void:
 	if current is Control:
 		G.fit(current)
 	_pos_fps_hud()
+	_update_portrait_hint()
 
 func show_achievements() -> void:
 	var s = AchS.new()
@@ -427,3 +433,79 @@ func start_level(idx: int, demo: bool = false) -> void:
 	g.level_idx = idx
 	g.demo = demo
 	_swap(g)
+
+func resume_battle(snap: Dictionary = {}) -> void:
+	var BattleSave = load("res://scripts/battle_save.gd")
+	var data: Dictionary = snap if not snap.is_empty() else BattleSave.load_snapshot()
+	if data.is_empty():
+		show_title()
+		return
+	var g = GameS.new()
+	g.main = self
+	g.level_idx = int(data.get("level_idx", 0))
+	g.resume_snap = data
+	_swap(g)
+
+# 竖屏 / 手机网页版轻量横屏提示条（横屏自动隐藏，可点「×」关闭）
+func _ensure_portrait_hint() -> void:
+	if portrait_layer != null:
+		return
+	portrait_layer = CanvasLayer.new()
+	portrait_layer.layer = 120
+	portrait_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(portrait_layer)
+	portrait_bar = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.11, 0.06, 0.86)
+	sb.border_color = Color(0.95, 0.82, 0.45, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	portrait_bar.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	portrait_bar.add_child(hb)
+	var lbl := Label.new()
+	lbl.text = "📱 横屏游玩体验更佳"
+	lbl.add_theme_font_override("font", G.font_bold)
+	lbl.add_theme_font_size_override("font_size", 18)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
+	hb.add_child(lbl)
+	var close_btn := Button.new()
+	close_btn.text = "×"
+	close_btn.custom_minimum_size = Vector2(28, 28)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.add_theme_font_override("font", G.font_bold)
+	close_btn.add_theme_font_size_override("font_size", 18)
+	close_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.35, 0.22, 0.10, 0.8)
+	csb.set_corner_radius_all(14)
+	close_btn.add_theme_stylebox_override("normal", csb)
+	var chsb := csb.duplicate()
+	chsb.bg_color = Color(0.55, 0.30, 0.14, 0.95)
+	close_btn.add_theme_stylebox_override("hover", chsb)
+	close_btn.add_theme_stylebox_override("pressed", chsb)
+	close_btn.pressed.connect(func():
+		_portrait_dismissed = true
+		if portrait_bar != null:
+			portrait_bar.visible = false)
+	hb.add_child(close_btn)
+	portrait_layer.add_child(portrait_bar)
+	_update_portrait_hint()
+
+func _update_portrait_hint() -> void:
+	if portrait_bar == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var is_portrait := vp.x > 0.0 and vp.y > vp.x * 1.15
+	var show_it := is_portrait and not _portrait_dismissed and not G.has_arg("--uitest")
+	portrait_bar.visible = show_it
+	if show_it:
+		portrait_bar.reset_size()
+		var bw := maxf(240.0, portrait_bar.size.x)
+		portrait_bar.position = Vector2((vp.x - bw) * 0.5, 14.0)

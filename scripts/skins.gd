@@ -28,10 +28,11 @@ func _ready() -> void:
 	UI.header(self, "植物皮肤", func():
 		if on_close.is_valid():
 			on_close.call())
-	seeds_lbl = UI.label("", 24, Color(1, 0.95, 0.6), true, 6)
-	seeds_lbl.position = Vector2(0, 92)
-	seeds_lbl.size = Vector2(1280, 36)
-	add_child(seeds_lbl)
+	seeds_lbl = UI.label("", 23, Color(1, 0.95, 0.6), true, 6)
+	var seeds_bar := UI.coin_row(seeds_lbl, 28, true)
+	seeds_bar.position = Vector2(0, 92)
+	seeds_bar.size = Vector2(1280, 36)
+	add_child(seeds_bar)
 	var left := PanelContainer.new()
 	left.position = Vector2(28, 136)
 	left.size = Vector2(700, 566)

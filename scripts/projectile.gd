@@ -167,12 +167,15 @@ func _step(delta: float) -> void:
 	if e != null:
 		if kind == "ember":
 			var ke: bool = e.take_damage(dmg, false, "ember")
+			game.record_dmg(src_plant, dmg, ke)
 			game.hit_fx("ember", Vector2(position.x, e.hit_point().y), dmg, ke)
 			for o in game.enemies.duplicate():
 				if o != e and o.row == row and o.ground_ok() and absf(o.position.x - e.position.x) < 60.0:
-					o.take_damage(D.EMBER_SPLASH, false, "ember")
+					var ks2: bool = o.take_damage(D.EMBER_SPLASH, false, "ember")
+					game.record_dmg(src_plant, D.EMBER_SPLASH, ks2)
 		elif kind == "water":
 			var kw: bool = e.take_damage(dmg, false, "water")
+			game.record_dmg(src_plant, dmg, kw)
 			game.hit_fx("water", Vector2(position.x, e.hit_point().y), dmg, kw)
 		elif kind == "bubble":
 			game.bubble_hit(self, e)

@@ -520,6 +520,7 @@ func _bite(p, delta: float, sf: float) -> void:
 		thorn_acc += D.PEAR_THORN * delta
 		if thorn_acc >= 10.0:
 			var k := take_damage(thorn_acc, false, "thorn")
+			game.record_dmg(p.kind, thorn_acc, k)
 			game.hit_fx("seed", hit_point() + Vector2(-10, 0), thorn_acc, k)
 			G.play("pear_thorn", 0.2)
 			thorn_acc = 0.0

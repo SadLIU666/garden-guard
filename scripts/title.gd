@@ -47,9 +47,10 @@ func _ready() -> void:
 		util.add_child(ub)
 
 	# 右上角独立「设置」按钮：位于 FPS 帧率显示左侧，大尺寸易点，16:9 与 20:9 均不重叠不贴边
-	var sw := 118.0 if not G.is_touch() else 128.0
+	var sw := 134.0 if not G.is_touch() else 144.0
 	var sh := 48.0 if not G.is_touch() else 52.0
 	set_btn = UI.button_variant("设置", Vector2(sw, sh), 22, "secondary")
+	UI.attach_btn_icon(set_btn, "settings", 26)
 	set_btn.pressed.connect(func(): main.show_settings())
 	add_child(set_btn)
 	_pos_set_btn()
@@ -123,9 +124,31 @@ func _ready() -> void:
 	add_child(prog)
 	if G.seeds > 0:
 		var sd := UI.label("花种 %d" % G.seeds, 22, Color(1, 0.95, 0.6), true, 6)
-		sd.position = Vector2(0, 622)
-		sd.size = Vector2(1280, 34)
-		add_child(sd)
+		var sd_row := UI.coin_row(sd, 26, true)
+		sd_row.position = Vector2(0, 622)
+		sd_row.size = Vector2(1280, 34)
+		add_child(sd_row)
+
+	var BattleSave = load("res://scripts/battle_save.gd")
+	var snap: Dictionary = BattleSave.load_snapshot()
+	if snap.is_empty() and G.has_arg("--title-resume-demo"):
+		snap = {"version": 1, "level_idx": 2, "level_id": "1-3", "level_name": "硬壳来袭", "endless": false, "wave_idx": 3, "total_waves": 6, "cards": ["dew", "burr"]}
+	if not snap.is_empty():
+		var rb_wrap := HBoxContainer.new()
+		rb_wrap.name = "ResumeBar"
+		rb_wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+		rb_wrap.add_theme_constant_override("separation", 10)
+		rb_wrap.position = Vector2(0, 520)
+		rb_wrap.size = Vector2(1280, 48)
+		var resume_b := UI.button_variant("▶ 继续上次战斗（%s）" % BattleSave.summary_text(snap), Vector2(450, 46), 19, "primary")
+		resume_b.pressed.connect(func(): main.resume_battle(snap))
+		var drop_b := UI.button_variant("放弃存档", Vector2(116, 46), 16, "ghost")
+		drop_b.pressed.connect(func():
+			BattleSave.clear_snapshot()
+			rb_wrap.queue_free())
+		rb_wrap.add_child(resume_b)
+		rb_wrap.add_child(drop_b)
+		add_child(rb_wrap)
 
 	var strip := ColorRect.new()
 	strip.color = Color(0.1, 0.2, 0.08, 0.55)

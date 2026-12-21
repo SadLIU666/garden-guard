@@ -14,6 +14,9 @@ const DrawerS = preload("res://scripts/drawer.gd")
 const AlmanacS = preload("res://scripts/almanac.gd")
 const ChooseS = preload("res://scripts/choose.gd")
 const RewardS = preload("res://scripts/reward.gd")
+const GameStats = preload("res://scripts/game_stats.gd")
+const GameRange = preload("res://scripts/game_range_preview.gd")
+const GameHud = preload("res://scripts/game_hud.gd")
 
 const LAWN_X := 250.0
 const LAWN_Y := 215.0   # 与 3D 背景渲染的相机对齐（gg_game_assets.py）
@@ -174,6 +177,14 @@ var ambient_init := false
 var season_mod: Dictionary = {}  # v2.2 无尽赛季修饰
 const TutS = preload("res://scripts/tutorial.gd")
 const SettingsS = preload("res://scripts/settings.gd")
+const BattleSave = preload("res://scripts/battle_save.gd")
+var resume_snap: Dictionary = {}
+var _active_fx: Array = []
+var _active_nums: Array = []
+const DECORATIVE_FX := {
+	"spark": true, "sparkle": true, "dust": true, "chew": true, "muzzle": true,
+	"splash": true, "leaves": true, "ice": true, "fire": true, "shards": true, "ring": true, "shield": true,
+}
 var pause_btn: Button
 var pause_panel: Control
 var banner: Label
@@ -301,6 +312,11 @@ func _ready() -> void:
 		_setup_cards()
 		_setup_demo()
 		return
+	if not resume_snap.is_empty():
+		if BattleSave.apply_snapshot(self, resume_snap):
+			resume_snap = {}
+			return
+		resume_snap = {}
 	intro_t = 3.2
 	if conveyor:
 		cards = []
@@ -566,6 +582,8 @@ func _start_wave() -> void:
 	if endless and wave_idx > G.endless_best and not autoplay:
 		G.endless_best = wave_idx
 		G.save_game()
+	if wave_idx >= 1:
+		BattleSave.save_snapshot(self)
 	spawn_queue.append_array(w["list"])
 	wave_hp = 0.0
 	for k in w["list"]:
@@ -681,12 +699,16 @@ var wind_t := 0.0
 var card_flash := {}
 var hover_card := -1
 # v2.3 战后统计
-var stat_dmg := {}
-var stat_kills := {}
-var stat_total_kills := 0
-var stat_dew_got := 0
-var stat_dew_spent := 0
-var stat_planted := 0
+var battle_stats := GameStats.new()
+var dragging := false
+var drag_kind := ""
+var drag_idx := -1
+var drag_pos := Vector2.ZERO
+var drag_start_pos := Vector2.ZERO
+var drag_is_touch := false
+
+func drag_target_pos() -> Vector2:
+	return drag_pos + (Vector2(0, -42.0) if drag_is_touch else Vector2.ZERO)
 var inspect_cell := Vector2i(-1, -1)
 
 func is_water(r: int) -> bool:
@@ -815,7 +837,8 @@ func freeze_all(p) -> void:
 	for e in enemies.duplicate():
 		if e.dead or e.position.x > LAWN_X + CW * COLS + 40.0:
 			continue
-		e.take_damage(D.CRYSTAL_DMG, true, "freeze")
+		var k_cr: bool = e.take_damage(D.CRYSTAL_DMG, true, "freeze")
+		record_dmg(p.kind, D.CRYSTAL_DMG, k_cr)
 		e.hold(D.CRYSTAL_FREEZE, "ice")
 		nf += 1
 		spawn_fx("ice", e.hit_point(), Color(0.8, 0.95, 1.0))
@@ -861,6 +884,7 @@ func prism_beam(p) -> void:
 	for e in enemies.duplicate():
 		if e.row == p.row and e.ground_ok() and e.position.x > p.position.x - 10.0 and e.position.x < x1:
 			var k: bool = e.take_damage(D.PRISM_DMG, false, "beam")
+			record_dmg(p.kind, D.PRISM_DMG, k)
 			hit_fx("beam", e.hit_point(), D.PRISM_DMG, k)
 	var b = spawn_fx("beam", p.muzzle())
 	b.amount = x1 - x0
@@ -876,6 +900,7 @@ func puff_cloud(p) -> void:
 	for e in enemies.duplicate():
 		if e.row == p.row and not e.dead and not e.under and not e.high and not e.submerged and e.position.x > p.position.x - 10.0 and e.position.x < p.position.x + CW * D.PUFFBALL_RANGE:
 			var k: bool = e.take_damage(D.PUFFBALL_DMG, false, "gas")
+			record_dmg(p.kind, D.PUFFBALL_DMG, k)
 			hit_fx("gas", e.hit_point(), D.PUFFBALL_DMG, k)
 	var c = spawn_fx("cloud", p.muzzle())
 	c.amount = CW * D.PUFFBALL_RANGE
@@ -893,9 +918,12 @@ func caltrop_drag(p) -> void:
 			if e.hp > 400.0 and not demo and not autoplay:
 				G.unlock_ach("caltrop_boss")
 			if e.is_boss():
-				e.take_damage(D.CALTROP_BOSS_DMG, false, "blast")
+				var kcb0: bool = e.take_damage(D.CALTROP_BOSS_DMG, false, "blast")
+				record_dmg(p.kind, D.CALTROP_BOSS_DMG, kcb0)
 			else:
-				e.take_damage(99999.0, false, "blast")
+				var ehp0: float = maxf(0.0, e.hp)
+				var kct0: bool = e.take_damage(99999.0, false, "blast")
+				record_dmg(p.kind, ehp0, kct0)
 			break
 	spawn_fx("splash", p.position + Vector2(0, 26), Color(0.6, 0.85, 1.0))
 	spawn_fx("splash", p.position + Vector2(10, 20), Color(0.8, 0.95, 1.0))
@@ -918,6 +946,7 @@ func shoot_net(p, tgt) -> void:
 
 func net_hit(b, e) -> void:
 	var k: bool = e.take_damage(b.dmg, false, "spine")
+	record_dmg(b.src_plant if b.src_plant != "" else "netfern", b.dmg, k)
 	if not k:
 		e.ground_it()
 	spawn_fx("web", b.position)
@@ -929,6 +958,7 @@ func nettle_tick(p) -> bool:
 	for e in enemies.duplicate():
 		if e.row == p.row and not e.dead and not e.high and not e.submerged and absf(e.position.x - p.position.x) < 52.0:
 			var k: bool = e.take_damage(D.NETTLE_DMG, false, "thorn")
+			record_dmg(p.kind, D.NETTLE_DMG, k)
 			hit_fx("thorn", e.pt("body") + Vector2(0, 16), D.NETTLE_DMG, k)
 			any = true
 	if any:
@@ -957,6 +987,7 @@ func snare_target(p):
 func snare(p, e) -> void:
 	e.hold(D.SNARE_TIME, "root")
 	var k: bool = e.take_damage(D.SNARE_DMG, false, "lash")
+	record_dmg(p.kind, D.SNARE_DMG, k)
 	hit_fx("lash", e.pt("body") + Vector2(0, 16), D.SNARE_DMG, k)
 	var w = spawn_fx("whip", p.muzzle())
 	w.amount = maxf(0.5, (e.position.x - p.position.x) / 90.0)
@@ -1011,6 +1042,7 @@ func lob2_land(b) -> void:
 				_umbrella_block(e, b.position)
 			elif e != null:
 				var k: bool = e.take_damage(b.dmg, false, "cone", 6.0)
+				record_dmg(b.src_plant if b.src_plant != "" else "acorn", b.dmg, k)
 				hit_fx("cone", e.hit_point(), b.dmg, k)
 				G.play("acorn_thunk", 0.05)
 			else:
@@ -1024,6 +1056,7 @@ func lob2_land(b) -> void:
 				if absf(c.position.x - cx) < CW * 1.0:
 					var dmg: float = b.dmg if c == e else D.POME_SPLASH
 					var k2: bool = c.take_damage(dmg, false, "cone", 6.0)
+					record_dmg(b.src_plant if b.src_plant != "" else "pome", dmg, k2)
 					hit_fx("pome", c.hit_point(), dmg, k2)
 			if e != null and e.kind == "leafbug":
 				_umbrella_block(e, b.position)
@@ -1136,6 +1169,7 @@ func boss_hp_check(e) -> void:
 		_show_banner("%s 进入狂暴阶段！" % bnm, Color(1.0, 0.35, 0.2), 1.9, "移速与技能全面强化 · 掉落黄金花蜜！")
 		G.play("boss_phase", 0.05)
 		G.play("boss_stomp", 0.1)
+		G.haptic(45)
 		add_shake(0.55, 11.0)
 		spawn_nectar(e.position + Vector2(-20, 0))
 	if e.kind == "longhorn":
@@ -1329,7 +1363,7 @@ func _process(delta: float) -> void:
 		for d in dews:
 			if d.can_auto():
 				d.collect(DEW_POS)
-				G.play("collect", 0.08)
+				G.play_dew_collect()
 	base_off = G.off()
 	if ui != null:
 		ui.position = base_off
@@ -1420,12 +1454,21 @@ func _belt(delta: float) -> void:
 	G.play("pop", 0.1, 1.3)
 
 func _update_ghost() -> void:
-	if state == "play" and selected != "" and selected != "shovel" and hover.x >= 0 and can_place(selected, hover.y, hover.x) == "":
+	if state == "play" and dragging and drag_kind != "" and drag_kind != "shovel" and drag_kind != "nectar":
+		if ghost.kind != drag_kind:
+			ghost.setup(drag_kind)
+			ghost.fuse = -1.0
+		ghost.visible = true
+		var ok_c := hover.x >= 0 and can_place(drag_kind, hover.y, hover.x) == ""
+		ghost.position = cell_center(hover.y, hover.x) if ok_c else drag_target_pos()
+		ghost.modulate = Color(1, 1, 1, 0.85) if ok_c else Color(1.0, 0.65, 0.65, 0.62)
+	elif state == "play" and selected != "" and selected != "shovel" and selected != "nectar" and hover.x >= 0 and can_place(selected, hover.y, hover.x) == "":
 		if ghost.kind != selected:
 			ghost.setup(selected)
 			ghost.fuse = -1.0
 		ghost.visible = true
 		ghost.position = cell_center(hover.y, hover.x)
+		ghost.modulate = Color(1, 1, 1, 0.78)
 	else:
 		ghost.visible = false
 
@@ -1665,6 +1708,7 @@ func puff_land(b) -> void:
 		_umbrella_block(e, b.position)
 	elif e != null:
 		var k: bool = e.take_damage(b.dmg, false, "puff", 6.0)
+		record_dmg(b.src_plant if b.src_plant != "" else "puff", b.dmg, k)
 		hit_fx("puff", b.position, b.dmg, k)
 	else:
 		spawn_fx("pop", b.position, Color(1, 1, 0.95))
@@ -1673,7 +1717,9 @@ func explode(p) -> void:
 	var kills := 0
 	for e in enemies.duplicate():
 		if not e.under and absi(e.row - p.row) <= D.CHILI_ROWS and absf(e.position.x - p.position.x) < CW * D.CHILI_COLS:
-			if e.take_damage(D.CHILI_DMG, false, "fire", 40.0):
+			var kch0: bool = e.take_damage(D.CHILI_DMG, false, "fire", 40.0)
+			record_dmg(p.kind, D.CHILI_DMG, kch0)
+			if kch0:
 				kills += 1
 			spawn_fx("fire", e.position + Vector2(randf_range(-10, 10), 0))
 	if kills >= 5 and not demo and not autoplay:
@@ -1752,6 +1798,7 @@ func vine_lash(p) -> void:
 	for e in enemies.duplicate():
 		if e.row == p.row and e.ground_ok() and e.position.x > p.position.x - 20.0 and e.position.x < p.position.x + reach:
 			var k: bool = e.take_damage(D.VINE_DMG, false, "lash", D.VINE_KB)
+			record_dmg(p.kind, D.VINE_DMG, k)
 			hit_fx("lash", e.hit_point() + Vector2(-8, 0), D.VINE_DMG, k)
 			hit_any = true
 	if hit_any:
@@ -1786,6 +1833,7 @@ func chain_lightning(p, first) -> void:
 		var e = chain[i]
 		var dmg: float = D.BELL_DMG[i]
 		var k: bool = e.take_damage(dmg, false, "lightning", 4.0)
+		record_dmg(p.kind, dmg, k)
 		hit_fx("lightning", pts[i + 1], dmg, k)
 
 # 泡泡莲：泡泡困住害虫
@@ -1796,6 +1844,7 @@ func bubble_hit(b, e) -> void:
 		G.play("bubble_pop", 0.04)
 		return
 	var k: bool = e.take_damage(b.dmg, false, "bubble")
+	record_dmg(b.src_plant if b.src_plant != "" else "bubble", b.dmg, k)
 	if not k and e.kind != "king":
 		e.trap(D.BUBBLE_TRAP)
 		G.play("trap", 0.05)
@@ -1862,7 +1911,8 @@ func berry_pop(p) -> void:
 	for e in enemies.duplicate():
 		if e.row == p.row and not e.dead and not e.high and absf(e.position.x - p.position.x) < CW * D.BERRY_RANGE:
 			e.surface()
-			e.take_damage(D.BERRY_DMG, false, "fire", 20.0)
+			var kbp0: bool = e.take_damage(D.BERRY_DMG, false, "fire", 20.0)
+			record_dmg(p.kind, D.BERRY_DMG, kbp0)
 	spawn_fx("boom", p.position + Vector2(0, 16), Color(0.9, 0.25, 0.5))
 	spawn_fx("splash", p.position + Vector2(0, 20), Color(0.95, 0.35, 0.6))
 	G.play("boom_small", 0.05)
@@ -1917,6 +1967,7 @@ func thump(p) -> void:
 		if _thump_hits(p, e):
 			e.surface()
 			var k: bool = e.take_damage(D.THUMP_DMG, false, "quake", 10.0)
+			record_dmg(p.kind, D.THUMP_DMG, k)
 			hit_fx("quake", e.pt("body") + Vector2(0, 10), D.THUMP_DMG, k)
 	spawn_fx("ring", p.position + Vector2(40, 36), Color(0.85, 0.7, 0.45))
 	if not (G.fx_tex.get("stomp", []) as Array).is_empty():
@@ -1940,6 +1991,7 @@ func cone_land(b) -> void:
 		_umbrella_block(e, b.position)
 	elif e != null:
 		var k: bool = e.take_damage(b.dmg, false, "cone", 8.0)
+		record_dmg(b.src_plant if b.src_plant != "" else "cone", b.dmg, k)
 		hit_fx("cone", e.hit_point(), b.dmg, k)
 	else:
 		G.play("hit_blunt", 0.05)
@@ -1947,6 +1999,7 @@ func cone_land(b) -> void:
 	for c in enemies.duplicate():
 		if c != e and c.row == b.row and c.ground_ok() and c.kind != "leafbug" and absf(c.position.x - cx) < D.CONE_SPLASH_R:
 			var k2: bool = c.take_damage(D.CONE_SPLASH, false, "cone")
+			record_dmg(b.src_plant if b.src_plant != "" else "cone", D.CONE_SPLASH, k2)
 			hit_fx("cone", c.hit_point(), D.CONE_SPLASH, k2)
 
 # 急救甲虫：给附近的害虫回血
@@ -1993,12 +2046,14 @@ func web_land(b) -> void:
 
 # 蝗虫大王踩地
 func boss_stomp(b) -> void:
+	G.haptic(45)
 	spawn_fx("ring", b.position + Vector2(0, 40))
 	G.play("boss_stomp")
 	add_shake(0.35, 9.0)
 	G.hitstop(0.05)
 
 func place_plant(id: String, r: int, c: int) -> void:
+	battle_stats.record_planted(id)
 	if id == "armor":
 		var host = grid[r][c]
 		if host != null:
@@ -2045,7 +2100,54 @@ func place_plant(id: String, r: int, c: int) -> void:
 
 var lingering_fx: Array = []
 
+func _fx_budget() -> Array:
+	# [max_decorative_fx, max_dmg_nums]：按画质、平台与倍速动态收紧，避免大波次/3×倍速掉帧
+	var max_fx := 72
+	var max_nums := 36
+	if G.quality <= 0:
+		max_fx = 26
+		max_nums = 14
+	elif G.quality == 1 or OS.has_feature("web") or OS.has_feature("mobile") or G.game_speed >= 2.5:
+		max_fx = 44
+		max_nums = 22
+	return [max_fx, max_nums]
+
 func spawn_fx(kind: String, pos: Vector2, c: Color = Color.WHITE):
+	var budget := _fx_budget()
+	if kind == "num":
+		var alive_n: Array = []
+		for old in _active_nums:
+			if is_instance_valid(old):
+				alive_n.append(old)
+		_active_nums = alive_n
+		if _active_nums.size() >= int(budget[1]):
+			var drop = _active_nums.pop_front()
+			if is_instance_valid(drop):
+				drop.queue_free()
+		var nfx = FxS.new()
+		nfx.kind = kind
+		nfx.col = c
+		nfx.position = pos
+		nfx.z_index = 300
+		world.add_child(nfx)
+		_active_nums.append(nfx)
+		return nfx
+	if DECORATIVE_FX.has(kind):
+		var alive_f: Array = []
+		for old in _active_fx:
+			if is_instance_valid(old):
+				alive_f.append(old)
+		_active_fx = alive_f
+		if _active_fx.size() >= int(budget[0]):
+			return null
+		var dfx = FxS.new()
+		dfx.kind = kind
+		dfx.col = c
+		dfx.position = pos
+		dfx.z_index = 300
+		world.add_child(dfx)
+		_active_fx.append(dfx)
+		return dfx
 	var fx = FxS.new()
 	fx.kind = kind
 	fx.col = c
@@ -2075,7 +2177,9 @@ func spawn_lingering_fx(kind: String, pos: Vector2, c: Color = Color.WHITE, amt:
 	lingering_fx.append(fx)
 	return fx
 
-func spawn_dew(pos: Vector2, value: int, from_sky: bool) -> void:
+func spawn_dew(pos: Vector2, value: int, from_sky: bool, src_plant: String = "") -> void:
+	if src_plant != "":
+		battle_stats.record_dew(src_plant, value)
 	var d = DewS.new()
 	d.value = value
 	d.game = self
@@ -2093,15 +2197,74 @@ func spawn_dew(pos: Vector2, value: int, from_sky: bool) -> void:
 
 func add_dew(v: int) -> void:
 	dew += v
-	stat_dew_got += v
+	battle_stats.record_dew_got(v)
 	dew_bump = 1.0
 	if not demo and not autoplay:
 		G.stat_add("dew", v)
 
 # ---------------- 输入 ----------------
+func _cancel_drag() -> void:
+	dragging = false
+	drag_kind = ""
+	drag_idx = -1
+	selected = ""
+	sel_idx = -1
+
+func _finish_drag() -> void:
+	var tp := drag_target_pos()
+	var cell := _cell_touch(tp) if drag_is_touch else cell_at(tp)
+	var dk := drag_kind
+	var di := drag_idx
+	var moved := drag_pos.distance_to(drag_start_pos)
+	dragging = false
+	drag_kind = ""
+	drag_idx = -1
+	if state == "play" and cell.x >= 0:
+		if dk == "shovel":
+			var p = grid[cell.y][cell.x]
+			if p != null:
+				remove_plant(p)
+				spawn_fx("dust", cell_center(cell.y, cell.x))
+				G.play("shovel")
+				G.haptic(18)
+			selected = ""
+			sel_idx = -1
+			return
+		elif dk != "":
+			var why := can_place(dk, cell.y, cell.x)
+			if why == "":
+				if conveyor:
+					if di >= 0 and di < cards.size():
+						place_plant(dk, cell.y, cell.x)
+						cards.remove_at(di)
+						_setup_cards()
+				else:
+					var cost := int(D.PLANTS[dk]["cost"])
+					if sandbox:
+						dew = 99999
+						cd[dk] = 0.0
+					else:
+						dew -= cost
+						battle_stats.record_dew_spent(cost)
+						cd[dk] = float(D.PLANTS[dk]["cd"])
+					place_plant(dk, cell.y, cell.x)
+				G.play("plant_water" if is_water(cell.y) else "plant")
+				G.haptic(15)
+			elif moved >= 18.0:
+				_say(why)
+				G.play("deny", 0.1)
+			selected = ""
+			sel_idx = -1
+			return
+	selected = ""
+	sel_idx = -1
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
+			if dragging:
+				_cancel_drag()
+				return
 			if state == "choose":
 				_back()
 			else:
@@ -2135,9 +2298,19 @@ func _unhandled_input(event: InputEvent) -> void:
 					G.play("deny", 0.08)
 				return
 	if event is InputEventMouseMotion:
-		hover = cell_at(get_global_mouse_position() - position)
+		var mp := get_global_mouse_position() - position
+		if dragging:
+			drag_pos = mp
+			var tp := drag_target_pos()
+			hover = _cell_touch(tp) if drag_is_touch else cell_at(tp)
+		else:
+			hover = cell_at(mp)
 		return
-	# v1.2 手机防误触：格子上的操作在“抬起手指”时才生效，手指滑动过远或换了格子就取消
+	if dragging and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		drag_pos = get_global_mouse_position() - position
+		_finish_drag()
+		return
+	# v1.2 手机防误触：点击模式下格子上的操作在“抬起手指”时才生效
 	if touch and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if state == "play" and press_cell.x >= 0:
 			var rp := get_global_mouse_position() - position
@@ -2151,8 +2324,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pos := get_global_mouse_position() - position
 	if event.button_index == MOUSE_BUTTON_RIGHT:
-		selected = ""
-		sel_idx = -1
+		_cancel_drag()
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -2161,26 +2333,59 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not d.collected and pos.distance_to(d.position + Vector2(0, -6)) < (56.0 if G.is_touch() else 40.0):
 			d.collect(DEW_POS)
 			spawn_fx("sparkle", d.position, Color(0.7, 0.95, 1.0))
-			G.play("collect")
+			G.play_dew_collect()
 			if tut != null:
 				tut.on_event("dew")
 			return
 	for i in cards.size():
 		if _hit_rect(card_rect(i), true).has_point(pos):
-			if conveyor:
-				if sel_idx == i:
-					selected = ""
-					sel_idx = -1
-				else:
-					selected = cards[i]
-					sel_idx = i
-					G.play("click")
+			if G.drag_plant:
+				var id_d: String = cards[i]
+				if not conveyor:
+					var cost_d := int(D.PLANTS[id_d]["cost"])
+					if float(cd[id_d]) > 0.0:
+						_say("还在冷却中……")
+						return
+					if dew < cost_d:
+						_say("露珠不够！")
+						return
+				dragging = true
+				drag_kind = id_d
+				drag_idx = i
+				drag_pos = pos
+				drag_start_pos = pos
+				drag_is_touch = touch
+				selected = id_d
+				sel_idx = i
+				G.play("card")
+				if tut != null:
+					tut.on_event("card_" + id_d)
 			else:
-				_click_card(cards[i])
+				if conveyor:
+					if sel_idx == i:
+						selected = ""
+						sel_idx = -1
+					else:
+						selected = cards[i]
+						sel_idx = i
+						G.play("click")
+				else:
+					_click_card(cards[i])
 			return
-	if _hit_rect(shovel_rect(), false).has_point(pos):
-		selected = "" if selected == "shovel" else "shovel"
-		G.play("click")
+	if _hit_rect(shovel_slot_rect(), false).has_point(pos):
+		if G.drag_plant:
+			dragging = true
+			drag_kind = "shovel"
+			drag_idx = -1
+			drag_pos = pos
+			drag_start_pos = pos
+			drag_is_touch = touch
+			selected = "shovel"
+			sel_idx = -1
+			G.play("click")
+		else:
+			selected = "" if selected == "shovel" else "shovel"
+			G.play("click")
 		return
 	for i in range(nectar_drops.size() - 1, -1, -1):
 		var nd: Dictionary = nectar_drops[i]
@@ -2257,6 +2462,7 @@ func _click_cell(cell: Vector2i) -> void:
 			remove_plant(p)
 			spawn_fx("dust", cell_center(cell.y, cell.x))
 			G.play("shovel")
+			G.haptic(18)
 		selected = ""
 	elif selected != "":
 		var why := can_place(selected, cell.y, cell.x)
@@ -2276,11 +2482,11 @@ func _click_cell(cell: Vector2i) -> void:
 					cd[selected] = 0.0
 				else:
 					dew -= cost
-					stat_dew_spent += cost
+					battle_stats.record_dew_spent(cost)
 					cd[selected] = float(D.PLANTS[selected]["cd"])
-				stat_planted += 1
 				place_plant(selected, cell.y, cell.x)
 			G.play("plant_water" if is_water(cell.y) else "plant")
+			G.haptic(15)
 			selected = ""
 
 func _say(text: String) -> void:
@@ -2293,6 +2499,7 @@ func _win() -> void:
 	if sandbox or state != "play":
 		return
 	state = "won"
+	BattleSave.clear_snapshot()
 	won_stars = 1 + (1 if carts_used == 0 else 0) + (1 if plants_lost == 0 else 0)
 	won_seeds = 0
 	if not demo and not autoplay and daily:
@@ -2312,6 +2519,7 @@ func _win() -> void:
 	if not demo and not autoplay:
 		G.save_game()
 	G.play("win")
+	G.haptic(30)
 	_show_banner("胜利！", Color(1, 0.95, 0.4), 1.4)
 	end_t = 1.6
 	_report_end("won")
@@ -2328,6 +2536,7 @@ func _lose() -> void:
 	if sandbox or state != "play":
 		return
 	state = "lost"
+	BattleSave.clear_snapshot()
 	if not demo and not autoplay and not endless and not daily and not weekly and not custom:
 		G.note_level_fail(level_idx)
 	world.process_mode = Node.PROCESS_MODE_DISABLED
@@ -2644,113 +2853,7 @@ func _auto_belt_card(ci: int) -> bool:
 	return false
 
 func _show_end_panel() -> void:
-	if autoplay:
-		var np := 0
-		for line in grid:
-			for p in line:
-				if p != null:
-					np += 1
-		print("AUTOPLAY RESULT plants=", np, " enemies=", enemies.size(), " dew=", dew, " level=", level_idx + 1, " state=", state, " waves=", wave_idx, "/", waves.size(), " time=", Time.get_ticks_msec() / 1000.0)
-		get_tree().quit()
-		return
-	UI.close(end_panel)
-	end_panel = null
-	if state == "won" and not won_reward.is_empty():
-		var rp = RewardS.new()
-		rp.reward = won_reward
-		won_reward = {}
-		rp.on_close = func():
-			UI.close(rp)
-			_show_end_panel()
-		ui.add_child(rp)
-		pause_btn.visible = false
-		if speed_btn != null:
-			speed_btn.visible = false
-		return
-	var btns := []
-	var title := ""
-	var sub := ""
-	var extra: Control = null
-	if state == "won" and custom:
-		title = "自制关卡通关！"
-		extra = _stars_box()
-		sub = "「%s」守住了！回到编辑器再改改，挑战更难的版本吧。" % level["name"]
-		btns.append(["再玩一次", func(): main.start_level(level_idx)])
-	elif state == "won" and fun_mode != "":
-		title = "%s 胜利！" % level["name"]
-		extra = _stars_box()
-		sub = "天气再怎么变，花园都守住了！" + (("\n新的星星奖励：花种 +%d" % won_seeds) if won_seeds > 0 else "")
-		btns.append(["再玩一次", func(): main.start_level(level_idx)])
-	elif state == "won" and weekly:
-		title = "每周特别关完成！"
-		extra = _stars_box()
-		sub = "本周的挑战：%s
-%s" % [level["name"], ("本周首次通关奖励：花种 +%d" % won_seeds) if won_seeds > 0 else "下周一会换一关新的特别关！"]
-		btns.append(["再玩一次", func(): main.start_level(level_idx)])
-	elif state == "won" and daily:
-		title = "每日挑战完成！"
-		extra = _stars_box()
-		sub = "今天的挑战：%s
-%s" % [level["name"], ("首次通关奖励：花种 +%d" % won_seeds) if won_seeds > 0 else "明天还有新的挑战，记得再来！"]
-		btns.append(["再玩一次", func(): main.start_level(level_idx)])
-	elif state == "won":
-		title = "胜利！花园守住了！"
-		extra = _stars_box()
-		if level_idx < D.LEVELS.size() - 1:
-			var nxt: Dictionary = D.LEVELS[level_idx + 1]
-			sub = "下一关：%s「%s」" % [nxt["id"], nxt["name"]]
-			btns.append(["下一关", func(): main.start_level(level_idx + 1)])
-		else:
-			sub = "你击败了蝗虫大王，害虫军团全军覆没！\n无尽模式已开启，去关卡选择里挑战吧！"
-		if won_seeds > 0:
-			sub += "
-获得花种 +%d（可在「植物升级」中使用）" % won_seeds
-		btns.append(["再玩一次", func(): main.start_level(level_idx)])
-	elif endless:
-		title = "坚持到了第 %d 波！" % wave_idx
-		sub = "最佳纪录：第 %d 波" % G.endless_best
-		if endless_rank >= 0:
-			sub += "
-本次成绩排在本地排行榜第 %d 名" % (endless_rank + 1)
-		if won_seeds > 0:
-			sub += "
-获得花种 +%d" % won_seeds
-		btns.append(["再来一次", func(): main.start_level(level_idx)])
-	else:
-		title = "失败了……"
-		var fails := G.fails_of(level_idx)
-		sub = "害虫闯进了花园小屋。\n试试换一套植物，或者先多种些露珠花！"
-		if fails >= 2:
-			sub += "\n已经失败 %d 次了，可以看看免费推荐阵容。" % fails
-		btns.append(["再试一次", func(): main.start_level(level_idx)])
-		if fails >= 2 and not conveyor:
-			btns.append(["免费推荐阵容", func(): _apply_hint_and_retry()])
-	if custom:
-		btns.append(["返回编辑器", func(): main.show_editor()])
-	elif fun_mode != "":
-		btns.append(["趣味模式", func(): main.show_fun()])
-	elif daily or weekly:
-		btns.append(["返回标题", func(): main.show_title()])
-	else:
-		btns.append(["关卡选择", func(): main.show_select(int(level["ch"]))])
-	# v2.3 战后统计：胜利 / 失败 / 各模式结算面板都附上本局统计
-	var stats_box := _build_stats_box()
-	if extra != null:
-		var wrap := VBoxContainer.new()
-		wrap.add_theme_constant_override("separation", 8)
-		extra.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		wrap.add_child(extra)
-		stats_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		wrap.add_child(stats_box)
-		extra = wrap
-	else:
-		extra = stats_box
-	end_panel = UI.panel(title, sub, btns, extra, true)
-	ui.add_child(end_panel)
-	_fit_end_panel.call_deferred(end_panel)
-	pause_btn.visible = false
-	if speed_btn != null:
-		speed_btn.visible = false
+	GameHud.show_end_panel(self)
 
 func _back_label() -> String:
 	if sandbox:
@@ -2773,23 +2876,6 @@ func _back() -> void:
 		main.show_title()
 	else:
 		main.show_select(int(level["ch"]))
-
-# 结算星星：通关 / 没用小车 / 没损失植物
-func _stars_box() -> Control:
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	for i in 3:
-		var st := UI.label("★", 54, Color(1.0, 0.82, 0.15) if i < won_stars else Color(0.6, 0.55, 0.45), true, 4)
-		row.add_child(st)
-	vb.add_child(row)
-	var lines := [["守住花园", true], ["没有用到喷水小车", carts_used == 0], ["没有损失植物", plants_lost == 0]]
-	for ln in lines:
-		var l := UI.label(("√ " if ln[1] else "× ") + str(ln[0]), 20, Color(0.25, 0.5, 0.12) if ln[1] else Color(0.6, 0.35, 0.25), true)
-		vb.add_child(l)
-	return vb
 
 func _apply_hint_and_retry() -> void:
 	var line := G.recommend_lineup(level_idx)
@@ -2831,10 +2917,24 @@ func _cycle_speed() -> void:
 	msg = "游戏速度 " + G.speed_text()
 	msg_t = 1.2
 
+func can_rechoose() -> bool:
+	if sandbox or demo or autoplay or conveyor or level.has("fixed"):
+		return false
+	return G.owned_plants().size() > slot_count()
+
+func rechoose_cards() -> void:
+	get_tree().paused = false
+	G.battle_speed_on = false
+	G.set_base_time_scale(1.0)
+	BattleSave.clear_snapshot()
+	main.start_level(level_idx, false)
+
 func toggle_pause() -> void:
 	if state != "play" and state != "intro":
 		return
 	var p := not get_tree().paused
+	if p and state == "play":
+		BattleSave.save_snapshot(self)
 	get_tree().paused = p
 	pause_panel.visible = p
 	pause_btn.text = "继续" if p else "暂停"
@@ -2938,6 +3038,7 @@ class IntroIcon extends Control:
 		A.draw_entry(self, id, Rect2(Vector2.ZERO, size).grow(-4), t * 1.5, false)
 
 func restart() -> void:
+	BattleSave.clear_snapshot()
 	if sandbox:
 		# v2.4.1：沙盒里「重新开始」留在沙盒演武场，不跳去 1-1
 		main.start_sandbox()
@@ -2946,55 +3047,7 @@ func restart() -> void:
 
 # ---------------- 界面 ----------------
 func _build_ui() -> void:
-	ui_layer = CanvasLayer.new()
-	ui_layer.layer = 10
-	ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(ui_layer)
-	ui = Control.new()
-	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.size = G.BASE
-	ui.position = G.off()
-	ui_layer.add_child(ui)
-	var tb := G.is_touch()
-	var wide := G.off().x >= 100.0
-	var pb_sz := (Vector2(116, 60) if tb else Vector2(104, 48)) if wide else (Vector2(96, 56) if tb else Vector2(88, 46))
-	var pb_pos := (Vector2(1154, 14) if tb else Vector2(1164, 20)) if wide else (Vector2(1076, 14) if tb else Vector2(1084, 20))
-	pause_btn = UI.button("暂停", pb_sz, 22 if not wide else 24)
-	pause_btn.position = pb_pos
-	pause_btn.pressed.connect(toggle_pause)
-	ui.add_child(pause_btn)
-	# v1.2.1：倍速按钮，放在暂停按钮下面的木条里
-	var sb_sz := (Vector2(116, 56) if tb else Vector2(104, 46)) if wide else (Vector2(96, 52) if tb else Vector2(88, 44))
-	var sb_pos := (Vector2(1154, 78) if tb else Vector2(1164, 74)) if wide else (Vector2(1076, 76) if tb else Vector2(1084, 74))
-	speed_btn = UI.button(G.speed_text(), sb_sz, 22 if not wide else 24)
-	speed_btn.position = sb_pos
-	for stn in ["normal", "hover", "pressed", "disabled"]:
-		var sb: StyleBoxTexture = UI.wood("wood_card_sel" if stn == "pressed" else "wood_card", 6.0).duplicate()
-		if stn == "hover":
-			sb.modulate_color = Color(1.12, 1.1, 1.05)
-		speed_btn.add_theme_stylebox_override(stn, sb)
-	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		speed_btn.add_theme_color_override(cn, Color(0.36, 0.2, 0.07))
-	speed_btn.add_theme_constant_override("outline_size", 0)
-	speed_btn.tooltip_text = "游戏速度：点击切换 ×1 / ×1.5 / ×2 / ×3（快捷键 F）"
-	speed_btn.focus_mode = Control.FOCUS_NONE
-	speed_btn.pressed.connect(_cycle_speed)
-	ui.add_child(speed_btn)
-	banner = UI.label("", 72, Color.WHITE, true, 16)
-	banner.position = Vector2(0, 300)
-	banner.size = Vector2(1280, 140)
-	banner.pivot_offset = Vector2(640, 70)
-	banner.visible = false
-	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(banner)
-	pause_panel = UI.panel("游戏暂停", "休息一下，害虫们也停下来了。", [["继续", toggle_pause], ["图鉴", open_almanac], ["设置", open_settings], ["重新开始", restart], [_back_label(), _back]])
-	pause_panel.visible = false
-	ui.add_child(pause_panel)
-	if G.has_arg("--test-pause"):
-		get_tree().create_timer(2.5, true, false, true).timeout.connect(func():
-			toggle_pause()
-			if G.has_arg("--test-almanac"):
-				open_almanac())
+	GameHud.build_ui(self)
 
 func _show_banner(text: String, col: Color, hold: float, sub: String = "") -> void:
 	banner.text = text if sub == "" else text + "\n" + sub
@@ -3171,12 +3224,7 @@ func _setup_demo_v2(mode: String) -> void:
 
 # ======================= v2.3 新植物、新害虫、新首领与战后统计 =======================
 func record_dmg(pid: String, dmg: float, killed: bool) -> void:
-	if pid != "":
-		stat_dmg[pid] = float(stat_dmg.get(pid, 0.0)) + dmg
-		if killed:
-			stat_kills[pid] = int(stat_kills.get(pid, 0)) + 1
-	if killed:
-		stat_total_kills += 1
+	battle_stats.record_dmg(pid, dmg, killed)
 
 func crossbow_has_target(p) -> bool:
 	for dr in [-1, 0, 1]:
@@ -3420,6 +3468,7 @@ func boss3_skill(b) -> void:
 					grid[nr2][c].take_damage(90.0)
 			add_shake(0.35, 8.0)
 			G.play("boss_stomp", 0.1)
+			G.haptic(45)
 
 # 结算面板加上战后统计后可能高于屏幕：整体等比缩小到屏幕高度以内
 func _fit_end_panel(ep: Control) -> void:
@@ -3435,30 +3484,6 @@ func _fit_end_panel(ep: Control) -> void:
 		var k := avail / pc.size.y
 		pc.pivot_offset = pc.size * 0.5
 		pc.scale = Vector2(k, k)
-
-func _build_stats_box() -> Control:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.wood("wood_card"))
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	panel.add_child(vb)
-	var hdr := UI.label("战后统计", 20, Color(0.35, 0.22, 0.08), true)
-	vb.add_child(hdr)
-	var line1 := UI.label("击杀 %d 只  ·  种植 %d 株  ·  露珠 +%d / -%d" % [stat_total_kills, stat_planted, stat_dew_got, stat_dew_spent], 16, Color(0.45, 0.3, 0.14), true)
-	vb.add_child(line1)
-	var arr: Array = []
-	for pid in stat_dmg.keys():
-		arr.append([pid, float(stat_dmg[pid]), int(stat_kills.get(pid, 0))])
-	arr.sort_custom(func(a, b): return a[1] > b[1])
-	if not arr.is_empty():
-		var parts: Array = []
-		for i in mini(3, arr.size()):
-			var pid: String = str(arr[i][0])
-			var nm: String = str(D.PLANTS[pid]["name"]) if D.PLANTS.has(pid) else pid
-			parts.append("%d.%s %d伤" % [i + 1, nm, int(round(arr[i][1]))])
-		var line2 := UI.label("输出榜：" + "  |  ".join(parts), 15, Color(0.55, 0.32, 0.1))
-		vb.add_child(line2)
-	return panel
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	# 调试作弊键（仅在 --debug 启动参数下可用）：F1-F5 生成新害虫，F6 加露珠
@@ -3527,257 +3552,29 @@ func _draw() -> void:
 			for j in 2:
 				var ax := xr - 20.0 - float(j) * 22.0 - fmod(fog_t * 60.0, 22.0)
 				draw_polyline(PackedVector2Array([Vector2(ax + 10, cy - 12), Vector2(ax - 4, cy), Vector2(ax + 10, cy + 12)]), Color(1, 0.35, 0.25, 0.9 * wa), 4.0)
-	# 悬停高亮 + v2.3 种植范围预览（柔和半透明高亮射程/作用格）
+	# 悬停高亮 + 全植物作用范围/光环预览
 	if selected != "" and hover.x >= 0 and state == "play":
 		if selected != "shovel":
-			var rng_col := Color(0.45, 0.92, 1.0, 0.18)
-			if selected in ["chili", "mint", "aloe", "popcorn", "warhorn", "healbell", "sunbell", "frostbell", "pome"]:
-				for dr in [-1, 0, 1]:
-					for dc in [-1, 0, 1]:
-						var rr: int = hover.y + dr
-						var cc: int = hover.x + dc
-						if rr >= 0 and rr < ROWS and cc >= 0 and cc < COLS:
-							draw_rect(Rect2(LAWN_X + CW * float(cc) + 4, LAWN_Y + CH * float(rr) + 4, CW - 8, CH - 8), Color(1.0, 0.78, 0.35, 0.22))
-			elif selected in ["vine", "thump", "gustreed", "snaptrap", "puffball", "charmorchid"]:
-				var span := 1 if selected == "snaptrap" else (2 if selected in ["vine", "thump"] else 3)
-				for dc in range(0, span + 1):
-					var cc: int = hover.x + dc
-					if cc < COLS:
-						draw_rect(Rect2(LAWN_X + CW * float(cc) + 4, LAWN_Y + CH * float(hover.y) + 4, CW - 8, CH - 8), Color(0.5, 1.0, 0.65, 0.22))
-			elif selected == "crossbow":
-				for dr in [-1, 0, 1]:
-					var rr: int = hover.y + dr
-					if rr >= 0 and rr < ROWS:
-						draw_rect(Rect2(LAWN_X + CW * float(hover.x) + 4, LAWN_Y + CH * float(rr) + 4, CW * float(COLS - hover.x) - 8, CH - 8), rng_col)
-			elif selected == "shieldmoss":
-				for dc in [-1, 0, 1]:
-					var cc: int = hover.x + dc
-					if cc >= 0 and cc < COLS:
-						draw_rect(Rect2(LAWN_X + CW * float(cc) + 4, LAWN_Y + CH * float(hover.y) + 4, CW - 8, CH - 8), Color(0.45, 1.0, 0.72, 0.25))
-			elif selected in ["starflower", "hive", "crystal", "fan"]:
-				draw_rect(Rect2(LAWN_X + 4, LAWN_Y + 4, CW * COLS - 8, CH * ROWS - 8), Color(0.85, 0.9, 1.0, 0.1))
-			elif not selected in ["dew", "twin", "honey", "moss", "lotusbank", "shell", "bamboo", "ironbark", "pear", "armor", "berry", "nettle", "caltrop"]:
-				draw_rect(Rect2(LAWN_X + CW * float(hover.x) + 4, LAWN_Y + CH * float(hover.y) + 4, CW * float(COLS - hover.x) - 8, CH - 8), rng_col)
-		draw_rect(Rect2(LAWN_X + 4, LAWN_Y + CH * float(hover.y) + 3, CW * COLS - 8, CH - 6), Color(1, 1, 1, 0.1))
+			GameRange.draw_preview(self, self, selected, hover, fog_t)
+		draw_rect(Rect2(LAWN_X + 4, LAWN_Y + CH * float(hover.y) + 3, CW * COLS - 8, CH - 6), Color(1, 1, 1, 0.08))
 		var hr := Rect2(LAWN_X + CW * float(hover.x) + 6, LAWN_Y + CH * float(hover.y) + 5, CW - 12, CH - 10)
 		var ok_cell: bool = (selected == "shovel" and grid[hover.y][hover.x] != null) or (selected != "shovel" and can_place(selected, hover.y, hover.x) == "")
 		var pulse_a := 0.75 + 0.25 * sin(fog_t * 6.0)
 		if selected == "shovel":
-			_draw_shovel_cell(self, hr, ok_cell, pulse_a)
+			GameHud.draw_shovel_cell(self, self, hr, ok_cell, pulse_a)
 		else:
-			draw_rect(hr, Color(1, 1, 0.6, 0.3) if ok_cell else Color(1, 0.3, 0.25, 0.3))
+			draw_rect(hr, Color(1, 1, 0.6, 0.28) if ok_cell else Color(1, 0.3, 0.25, 0.28))
 			draw_rect(hr, (Color(1, 1, 0.7, pulse_a) if ok_cell else Color(1, 0.4, 0.3, pulse_a)), false, 4.0)
-	# 顶部木板栏
-	# 宽屏时顶栏一直铺到屏幕两边
-	var ox := G.off().x + 20.0
-	draw_rect(Rect2(-ox, -20, 1280 + ox * 2.0, 152), Color(0.5, 0.33, 0.18))
-	for i in 4:
-		draw_line(Vector2(-ox, float(i) * 38.0), Vector2(1280 + ox, float(i) * 38.0), Color(0.42, 0.27, 0.14), 3.0)
-	draw_rect(Rect2(-ox, 128, 1280 + ox * 2.0, 6), Color(0.35, 0.22, 0.1))
-	# 露珠计数框
-	draw_rect(Rect2(10, 10, 104, 112), Color(0.3, 0.2, 0.1))
-	draw_rect(Rect2(14, 14, 96, 104), Color(0.93, 0.86, 0.68))
-	G.draw_spr(self, "proj_dew", 0, DEW_POS + Vector2(0, 0), 1.9)
-	# 卡片底
-	if conveyor:
-		var br := Rect2(CARD_X - 8, CARD_Y - 4, card_rect(8).position.x - CARD_X + 4, CARD_H + 8)
-		draw_rect(br, Color(0.22, 0.2, 0.2))
-		var off := fmod(belt_scroll, 30.0)
-		for i in 40:
-			var x := br.end.x - float(i) * 30.0 + off - 30.0
-			if x < br.position.x or x > br.end.x - 10:
-				continue
-			draw_polyline(PackedVector2Array([Vector2(x + 10, br.end.y - 14), Vector2(x, br.end.y - 8), Vector2(x + 10, br.end.y - 2)]), Color(0.5, 0.48, 0.45), 3.0)
-		for i in range(cards.size(), 8):
-			draw_rect(card_rect(i), Color(1, 1, 1, 0.08), false, 2.0)
-	for i in cards.size():
-		var rc := card_rect(i)
-		draw_rect(rc.grow(3), Color(0.3, 0.2, 0.1))
-		draw_rect(rc, Color(0.95, 0.9, 0.75))
-		draw_rect(Rect2(rc.position + Vector2(5, 5), Vector2(rc.size.x - 10, 72)), Color(0.72, 0.86, 0.6))
-	_draw_shovel_slot(self, shovel_slot_rect())
+	GameHud.draw_top_bar(self, self)
 
-# ---------------- v2.5.7 铲子：3D 软胶图标 + 木质园艺工具槽 ----------------
-static var _shovel_tex: Texture2D = null
+# 保持静态入口兼容（供图鉴演示等外部脚本调用）
+static func draw_shovel_icon(ci: CanvasItem, c: Vector2, size: float, rot: float = 0.0, scale_xy: Vector2 = Vector2.ONE, mod: Color = Color.WHITE) -> void:
+	GameHud.draw_shovel_icon(ci, c, size, rot, scale_xy, mod)
 
-static func shovel_tex() -> Texture2D:
-	if _shovel_tex == null and ResourceLoader.exists("res://art/ui/shovel_icon.png"):
-		_shovel_tex = load("res://art/ui/shovel_icon.png")
-	return _shovel_tex
-
-# 铲子槽的位置：传送带关卡固定在第 8 格卡片右侧
 func shovel_slot_rect() -> Rect2:
 	if conveyor:
 		return Rect2(card_rect(8).position + Vector2(10, 14), Vector2(70, 70))
 	return shovel_rect()
-
-# 画 3D 软胶小铲子；rot 为弧度，scale_xy 用于 Q 弹挤压
-static func draw_shovel_icon(ci: CanvasItem, c: Vector2, size: float, rot: float = 0.0, scale_xy: Vector2 = Vector2.ONE, mod: Color = Color.WHITE) -> void:
-	var tex := shovel_tex()
-	if tex == null:
-		return
-	ci.draw_set_transform(c, rot, scale_xy)
-	ci.draw_texture_rect(tex, Rect2(-size * 0.5, -size * 0.5, size, size), false, mod)
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-func _shovel_box(ci: CanvasItem, r: Rect2, bg: Color, border: Color, bw: int, radius: float) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(int(round(radius)))
-	sb.anti_aliasing = true
-	ci.draw_style_box(sb, r)
-
-func _draw_shovel_slot(ci: CanvasItem, sr: Rect2) -> void:
-	var active := selected == "shovel"
-	var mp := get_global_mouse_position() - position
-	var hov := (not touch) and state == "play" and sr.has_point(mp)
-	var k := sr.size.x / 84.0
-	var c := sr.get_center()
-	var sc := 1.0
-	if hov:
-		sc += 0.05
-	if active:
-		sc += 0.02 + 0.015 * sin(fog_t * 5.0)
-	var r := Rect2(c - sr.size * sc * 0.5, sr.size * sc)
-	var rad := 14.0 * k
-	# 柔和底阴影
-	_shovel_box(ci, Rect2(r.position + Vector2(0, 4.0 * k), r.size), Color(0.16, 0.09, 0.03, 0.32), Color(0, 0, 0, 0), 0, rad)
-	if active:
-		# 激活：暖珊瑚红 / 琥珀金发光外圈
-		var glow := 0.55 + 0.35 * sin(fog_t * 6.0)
-		for i in 3:
-			var g := float(3 - i) * 3.0 * k
-			_shovel_box(ci, r.grow(g), Color(1.0, 0.55, 0.3, 0.0), Color(1.0, 0.62, 0.32, 0.16 * glow + 0.06 * float(i)), 3, rad + g)
-	# 木质外框
-	var frame := Color(0.56, 0.36, 0.18) if not hov else Color(0.64, 0.42, 0.21)
-	if active:
-		frame = Color(0.93, 0.45, 0.30)
-	_shovel_box(ci, r, frame, Color(0.30, 0.19, 0.09), 3, rad)
-	# 内衬：暖米白（激活时偏暖珊瑚奶油色）
-	var inner := r.grow(-5.0 * k)
-	var cream := Color(0.97, 0.92, 0.78) if not hov else Color(1.0, 0.96, 0.84)
-	if active:
-		cream = Color(1.0, 0.89, 0.76)
-	_shovel_box(ci, inner, cream, Color(0.40, 0.25, 0.11, 0.55), 2, rad - 4.0 * k)
-	# 顶部柔和高光
-	var hi := StyleBoxFlat.new()
-	hi.bg_color = Color(1, 1, 1, 0.28 if not active else 0.34)
-	hi.set_corner_radius_all(int(round(rad - 5.0 * k)))
-	hi.corner_radius_bottom_left = 2
-	hi.corner_radius_bottom_right = 2
-	ci.draw_style_box(hi, Rect2(inner.position + Vector2(3, 3) * k, Vector2(inner.size.x - 6.0 * k, inner.size.y * 0.30)))
-	# 底部标签条
-	var lab_h := 19.0 * k
-	var lab := Rect2(inner.position.x + 2.0 * k, inner.end.y - lab_h - 2.0 * k, inner.size.x - 4.0 * k, lab_h)
-	var lsb := StyleBoxFlat.new()
-	lsb.bg_color = Color(0.90, 0.80, 0.60, 0.95) if not active else Color(0.93, 0.42, 0.28, 0.96)
-	lsb.corner_radius_bottom_left = int(round(rad - 5.0 * k))
-	lsb.corner_radius_bottom_right = int(round(rad - 5.0 * k))
-	lsb.corner_radius_top_left = 4
-	lsb.corner_radius_top_right = 4
-	ci.draw_style_box(lsb, lab)
-	var txt := "铲除中" if active else "铲除"
-	var fs := int(round(13.0 * k))
-	ci.draw_string(G.font_bold, Vector2(lab.position.x, lab.position.y + lab.size.y * 0.5 + float(fs) * 0.36), txt, HORIZONTAL_ALIGNMENT_CENTER, lab.size.x, fs, Color(1.0, 0.96, 0.88) if active else Color(0.36, 0.21, 0.08))
-	# 图标
-	var icon_area := Rect2(inner.position, Vector2(inner.size.x, inner.size.y - lab_h))
-	var ic := icon_area.get_center() + Vector2(0, 1.0 * k)
-	var isize := minf(icon_area.size.x, icon_area.size.y) * 1.12
-	var rot := 0.0
-	var sq := Vector2.ONE
-	if hov:
-		rot = -0.10 + 0.03 * sin(fog_t * 9.0)
-		var q := sin(fog_t * 9.0) * 0.025
-		sq = Vector2(1.0 + q, 1.0 - q)
-	if active:
-		rot = 0.12 * sin(fog_t * 7.0)
-	# 图标下的柔和投影
-	draw_shovel_icon(ci, ic + Vector2(1.5, 2.5) * k, isize, rot, sq, Color(0.25, 0.14, 0.05, 0.22))
-	draw_shovel_icon(ci, ic, isize, rot, sq)
-	# 快捷键小角标 [Q]（电脑）
-	if not touch:
-		var bs := maxf(16.0, 18.0 * k)
-		var br := Rect2(r.position + Vector2(-4.0, -5.0) * k, Vector2(bs, bs))
-		var bsb := StyleBoxFlat.new()
-		bsb.bg_color = Color(0.36, 0.22, 0.09) if not active else Color(0.80, 0.32, 0.20)
-		bsb.border_color = Color(1.0, 0.93, 0.72)
-		bsb.set_border_width_all(2)
-		bsb.set_corner_radius_all(int(round(bs * 0.5)))
-		ci.draw_style_box(bsb, br)
-		ci.draw_string(G.font_bold, Vector2(br.position.x, br.position.y + bs * 0.5 + 5.0 * k), "Q", HORIZONTAL_ALIGNMENT_CENTER, bs, int(round(maxf(11.0, 12.0 * k))), Color(1.0, 0.95, 0.8))
-
-# 铲子悬停格子：可铲的植物格用暖珊瑚色圆角虚线框 + 淡淡底色；空格子只给很淡的提示
-func _draw_shovel_cell(ci: CanvasItem, hr: Rect2, ok: bool, pulse: float) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.anti_aliasing = true
-	sb.set_corner_radius_all(12)
-	if ok:
-		sb.bg_color = Color(1.0, 0.52, 0.36, 0.20 + 0.06 * pulse)
-		sb.border_color = Color(1.0, 0.50, 0.32, 0.0)
-		sb.set_border_width_all(0)
-		ci.draw_style_box(sb, hr)
-		var col := Color(1.0, 0.46, 0.28, 0.65 + 0.35 * pulse)
-		var edge := Color(1.0, 0.86, 0.55, 0.55 + 0.3 * pulse)
-		_dashed_round_rect(ci, hr.grow(1.5), 12.0, edge, 6.0, 12.0, 6.0)
-		_dashed_round_rect(ci, hr, 12.0, col, 4.0, 12.0, 6.0)
-	else:
-		sb.bg_color = Color(0.35, 0.22, 0.12, 0.10)
-		sb.border_color = Color(0.45, 0.30, 0.16, 0.35)
-		sb.set_border_width_all(2)
-		ci.draw_style_box(sb, hr)
-
-func _dashed_round_rect(ci: CanvasItem, r: Rect2, rad: float, col: Color, w: float, dash: float, gap: float) -> void:
-	var pts := PackedVector2Array()
-	var rr := minf(rad, minf(r.size.x, r.size.y) * 0.5)
-	var corners := [
-		[r.position + Vector2(rr, rr), PI, PI * 1.5],
-		[Vector2(r.end.x - rr, r.position.y + rr), PI * 1.5, TAU],
-		[r.end - Vector2(rr, rr), 0.0, PI * 0.5],
-		[Vector2(r.position.x + rr, r.end.y - rr), PI * 0.5, PI],
-	]
-	for cnr in corners:
-		var cc: Vector2 = cnr[0]
-		for i in 7:
-			var a: float = lerpf(cnr[1], cnr[2], float(i) / 6.0)
-			pts.append(cc + Vector2(cos(a), sin(a)) * rr)
-	pts.append(pts[0])
-	var period := dash + gap
-	var phase := fmod(fog_t * 18.0, period)
-	var acc := -phase
-	for i in pts.size() - 1:
-		var a := pts[i]
-		var b := pts[i + 1]
-		var seg := a.distance_to(b)
-		if seg <= 0.001:
-			continue
-		var d := 0.0
-		while d < seg:
-			var t0 := fmod(acc + d + period * 4.0, period)
-			var step: float
-			if t0 < dash:
-				step = minf(dash - t0, seg - d)
-				ci.draw_line(a.lerp(b, d / seg), a.lerp(b, (d + step) / seg), col, w)
-			else:
-				step = minf(period - t0, seg - d)
-			d += maxf(step, 0.01)
-		acc += seg
-
-# 拿着铲子时跟随鼠标的 3D 小铲子：悬停在可铲植物上时轻轻晃动
-func _draw_shovel_cursor(ci: CanvasItem) -> void:
-	if touch:
-		return
-	var m := get_global_mouse_position() - position
-	var on_plant := false
-	if hover.x >= 0 and hover.y >= 0 and hover.y < ROWS and hover.x < COLS:
-		on_plant = grid[hover.y][hover.x] != null
-	var wig := (0.16 * sin(fog_t * 16.0)) if on_plant else (0.03 * sin(fog_t * 3.0))
-	var rot := -0.35 + wig
-	var size := 78.0
-	var c := m + Vector2(20, -22)
-	draw_shovel_icon(ci, c + Vector2(2, 3), size, rot, Vector2.ONE, Color(0.15, 0.08, 0.02, 0.28))
-	draw_shovel_icon(ci, c, size, rot)
 
 var _fog_puff: Texture2D = null
 var _fog_edge: Texture2D = null
@@ -3850,137 +3647,7 @@ func _draw_fog(ci: CanvasItem) -> void:
 			ci.draw_texture_rect(_fog_puff, Rect2(cp - Vector2(CW, CW) * 0.7, Vector2(CW, CW) * 1.4), false, Color(1.0, 0.85, 0.5, 0.12))
 
 func _draw_hud(ci: CanvasItem) -> void:
-	var f: Font = G.font_bold
-	if conveyor:
-		ci.draw_string(f, Vector2(14, 100), "传送带", HORIZONTAL_ALIGNMENT_CENTER, 96, 20, Color(0.3, 0.2, 0.08))
-	else:
-		ci.draw_string(f, Vector2(14, 104 + dew_bump * 2.0), str(dew), HORIZONTAL_ALIGNMENT_CENTER, 96, int(30 + dew_bump * 8.0), Color(0.3, 0.2, 0.08).lerp(Color(0.1, 0.45, 0.85), dew_bump))
-	for i in cards.size():
-		var id: String = cards[i]
-		var rc := card_rect(i)
-		var pd: Dictionary = D.PLANTS[id]
-		var nfs := 15 if str(pd["name"]).length() <= 3 else 13
-		if card_w < CARD_W:
-			nfs = 14 if str(pd["name"]).length() <= 3 else 11
-		ci.draw_string(G.font, rc.position + Vector2(0, 94), str(pd["name"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, nfs, Color(0.3, 0.2, 0.1))
-		if conveyor:
-			if sel_idx == i:
-				ci.draw_rect(rc.grow(2), Color(1, 0.95, 0.3), false, 4.0)
-			continue
-		ci.draw_string(f, rc.position + Vector2(0, 110), str(pd["cost"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 17, Color(0.15, 0.35, 0.6))
-		var left := float(cd[id])
-		var poor := dew < int(pd["cost"])
-		if poor or left > 0.0:
-			ci.draw_rect(rc, Color(0.05, 0.05, 0.1, 0.45))
-		if poor:
-			# 露珠不够：价格变红
-			ci.draw_rect(Rect2(rc.position + Vector2(4, 96), Vector2(rc.size.x - 8, 18)), Color(0.55, 0.1, 0.08, 0.85))
-			ci.draw_string(f, rc.position + Vector2(0, 110), str(pd["cost"]), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 17, Color(1, 0.85, 0.8))
-		if left > 0.0:
-			var k := left / float(pd["cd"])
-			ci.draw_rect(Rect2(rc.position, Vector2(rc.size.x, rc.size.y * k)), Color(0, 0, 0, 0.4))
-			# 冷却扫光：下沿一条亮线跟着往上走
-			ci.draw_line(rc.position + Vector2(2, rc.size.y * k), rc.position + Vector2(rc.size.x - 2, rc.size.y * k), Color(1, 1, 0.85, 0.7), 2.0)
-			card_flash[id] = 0.35
-			ci.draw_string(f, rc.position + Vector2(0, 58), "%d" % int(ceil(left)), HORIZONTAL_ALIGNMENT_CENTER, rc.size.x, 26, Color(1, 1, 1, 0.95))
-		if left <= 0.0 and float(card_flash.get(id, 0.0)) > 0.0 and float(card_flash[id]) < 0.34:
-			# 冷却结束的一闪
-			var cf := float(card_flash[id]) / 0.34
-			ci.draw_rect(rc, Color(1, 1, 0.85, 0.55 * cf))
-		if left > 0.0:
-			pass
-		elif not poor:
-			# 可以种：卡片边缘淡淡发光
-			ci.draw_rect(rc.grow(1), Color(1, 0.95, 0.55, 0.35 + 0.2 * sin(fog_t * 3.0)), false, 2.0)
-		if selected == id:
-			ci.draw_rect(rc.grow(3), Color(1, 0.95, 0.3, 0.75 + 0.25 * sin(fog_t * 8.0)), false, 5.0)
-	# 冰晶果全屏冷光、蒲扇叶的风
-	if freeze_flash > 0.0:
-		ci.draw_rect(Rect2(-G.off().x - 20, -20, 1320 + G.off().x * 2.0, 760), Color(0.7, 0.9, 1.0, 0.3 * freeze_flash))
-	if wind_t > 0.0:
-		for i in 18:
-			var wy := LAWN_Y + fmod(float(i * 47), CH * ROWS)
-			var wx := LAWN_X + fmod(float(i * 139) + (1.2 - wind_t) * 900.0, CW * COLS + 200.0)
-			ci.draw_line(Vector2(wx, wy), Vector2(wx + 70, wy - 6), Color(1, 1, 1, 0.55 * wind_t), 3.0)
-	# 卡片提示（电脑：鼠标悬停；手机：选中时）
-	var tip_id := ""
-	var tip_i := -1
-	var mp := get_global_mouse_position() - position
-	if state == "play" and not touch:
-		for i in cards.size():
-			if card_rect(i).has_point(mp):
-				tip_id = cards[i]
-				tip_i = i
-	if tip_id != "" and D.PLANTS.has(tip_id):
-		var pd2: Dictionary = D.PLANTS[tip_id]
-		var desc: String = str(pd2["desc"])
-		var tr := Rect2(card_rect(tip_i).position + Vector2(0, CARD_H + 10), Vector2(300, 74))
-		tr.position.x = clampf(tr.position.x, 10.0, 1270.0 - tr.size.x)
-		ci.draw_rect(tr.grow(3), Color(0.3, 0.2, 0.1, 0.95))
-		ci.draw_rect(tr, Color(0.98, 0.94, 0.8, 0.97))
-		ci.draw_string(G.font_bold, tr.position + Vector2(10, 22), "%s  ·  %d 露珠" % [pd2["name"], int(pd2["cost"])], HORIZONTAL_ALIGNMENT_LEFT, 280, 17, Color(0.35, 0.2, 0.08))
-		ci.draw_multiline_string(G.font, tr.position + Vector2(10, 44), desc, HORIZONTAL_ALIGNMENT_LEFT, 280, 13, 2, Color(0.3, 0.25, 0.2))
-	if msg_t > 0.0:
-		# v2.1：提示改成草地上方居中的小气泡，不再压住卡片栏
-		var ma := minf(1.0, msg_t * 2.0)
-		var mw := f.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 36.0
-		var mr := Rect2(LAWN_X + CW * COLS * 0.5 - mw * 0.5, CARD_Y + CARD_H + 26.0, mw, 36)
-		var msb := StyleBoxFlat.new()
-		msb.bg_color = Color(0.25, 0.12, 0.06, 0.82 * ma)
-		msb.set_corner_radius_all(18)
-		ci.draw_style_box(msb, mr)
-		ci.draw_string(f, mr.position + Vector2(18, 26), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.75, ma))
-	if fun_mode == "weather" and weather != "":
-		_draw_weather_card(ci)
-	# 关卡名和进度条
-	var sre := shovel_rect().end.x if not conveyor else card_rect(8).position.x + 80.0
-	var px := maxf(820.0, sre + 16.0)
-	var bw := minf(320.0, (pause_btn.position.x - 14.0 if pause_btn != null else 1150.0) - px)
-	var title_s: String = ("沙盒演武 · " + str(D.THEME_NAMES[theme_idx])) if sandbox else (("无尽模式 · " + str(level["name"])) if endless else ("%s · %s" % [level["id"], level["name"]]))
-	if endless and not season_mod.is_empty():
-		var ma: Dictionary = season_mod.get("a", {})
-		var mb: Dictionary = season_mod.get("b", {})
-		title_s += "　本周：" + str(ma.get("name", "")) + " / " + str(mb.get("name", ""))
-	ci.draw_string(f, Vector2(px, 40), title_s, HORIZONTAL_ALIGNMENT_LEFT, maxf(80.0, bw), 22 if bw >= 300.0 else (17 if bw >= 165.0 else 14), Color(1, 0.95, 0.8))
-	if not sandbox:
-		var bar := Rect2(px, 58, bw, 22)
-		ci.draw_rect(bar.grow(3), Color(0.25, 0.15, 0.06))
-		ci.draw_rect(bar, Color(0.35, 0.3, 0.25))
-		var prog := float(wave_idx) / float(maxi(1, waves.size()))
-		if endless:
-			prog = float(wave_idx % 10) / 10.0
-		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color(0.55, 0.85, 0.3))
-		for i in waves.size():
-			if waves[i]["big"]:
-				var fx := bar.position.x + bar.size.x * float(i + 1) / float(waves.size()) - 6.0
-				ci.draw_line(Vector2(fx, 52), Vector2(fx, 84), Color(0.3, 0.2, 0.1), 2.0)
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(fx, 52), Vector2(fx - 14, 57), Vector2(fx, 62)]), Color(0.9, 0.2, 0.2) if wave_idx > i else Color(0.85, 0.8, 0.7))
-		DU.ellipse(ci, Vector2(bar.position.x + bar.size.x * prog, 69), 10, 8, Color(0.8, 0.2, 0.15))
-		ci.draw_circle(Vector2(bar.position.x + bar.size.x * prog - 8, 66), 5, Color(0.8, 0.2, 0.15))
-	if boss != null and is_instance_valid(boss):
-		# 蝗虫大王血条放在顶部栏里，不再压在草地上
-		var bb := Rect2(px + 70, 94, bw - 70, 16)
-		ci.draw_string(f, Vector2(px, 109), str(D.ENEMIES[boss.kind]["name"]).substr(0, 4), HORIZONTAL_ALIGNMENT_LEFT, 68, 15, Color(1, 0.85, 0.4))
-		if boss.kind != "king":
-			for ph in ([0.6, 0.25] if boss.kind == "longhorn" else [0.66, 0.33]):
-				var phx: float = bb.position.x + bb.size.x * ph
-				ci.draw_line(Vector2(phx, bb.position.y - 2), Vector2(phx, bb.end.y + 2), Color(0.3, 0.1, 0.05), 2.0)
-		ci.draw_rect(bb.grow(3), Color(0.25, 0.08, 0.05))
-		ci.draw_rect(bb, Color(0.35, 0.18, 0.12))
-		ci.draw_rect(Rect2(bb.position, Vector2(bb.size.x * maxf(0.0, boss.hp) / boss.max_hp, bb.size.y)), Color(0.95, 0.68, 0.15))
-		ci.draw_rect(Rect2(bb.position, Vector2(bb.size.x * maxf(0.0, boss.hp) / boss.max_hp, 5)), Color(1, 0.88, 0.45))
-	elif not sandbox:
-		var wt := ("关卡进度  第 %d / %d 波" if bw >= 300.0 else "第 %d / %d 波") % [wave_idx, waves.size()]
-		if endless:
-			wt = "第 %d 波 · 最佳 %d" % [wave_idx, G.endless_best]
-		ci.draw_string(G.font, Vector2(px, 110), wt, HORIZONTAL_ALIGNMENT_LEFT, 330, 18, Color(1, 0.95, 0.8))
-	_draw_nectar_hud(ci)
-	_draw_boss_overlay(ci)
-	if selected == "shovel":
-		_draw_shovel_cursor(ci)
-	elif selected == "nectar":
-		_draw_nectar_drop(ci, get_global_mouse_position() - position, 1.15, fog_t)
-
+	GameHud.draw_hud(self, ci)
 
 # ---------------- v2.1 趣味模式：天气大乱斗 ----------------
 func weather_mul() -> float:
@@ -4095,25 +3762,6 @@ func _draw_weather_fx(ci: CanvasItem) -> void:
 				ci.draw_circle(Vector2(px, py), 7.0, Color(1, 0.95, 0.5, 0.2))
 	if weather_flash > 0.0:
 		ci.draw_rect(lw, Color(1, 1, 1, 0.15 * weather_flash))
-
-func _draw_weather_card(ci: CanvasItem) -> void:
-	var wd: Dictionary = WEATHERS[weather]
-	var r := Rect2(10, CARD_Y + CARD_H + 14, 228, 66)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.98, 0.94, 0.8, 0.95)
-	sb.border_color = Color(0.45, 0.28, 0.1)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(14)
-	ci.draw_style_box(sb, r)
-	var tex: Texture2D = G.weather_icon(weather)
-	if tex != null:
-		ci.draw_texture_rect(tex, Rect2(r.position + Vector2(6, 3), Vector2(60, 60)), false)
-	ci.draw_string(G.font_bold, r.position + Vector2(72, 30), str(wd["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(0.4, 0.22, 0.06))
-	var k := clampf(weather_t / 22.0, 0.0, 1.0)
-	ci.draw_rect(Rect2(r.position + Vector2(72, 42), Vector2(140, 10)), Color(0.5, 0.4, 0.3, 0.4))
-	ci.draw_rect(Rect2(r.position + Vector2(72, 42), Vector2(140 * k, 10)), wd["col"].darkened(0.15))
-	ci.draw_string(G.font, r.position + Vector2(150, 30), "%d 秒" % int(ceil(weather_t)), HORIZONTAL_ALIGNMENT_RIGHT, 70, 16, Color(0.45, 0.32, 0.18))
-
 
 # ---------------- v2.4 黄金花蜜（植物大招爆发系统） ----------------
 func nectar_rect() -> Rect2:
@@ -4247,6 +3895,7 @@ const NECTAR_SFX := {
 
 func _trigger_nectar_burst(p) -> void:
 	G.play("nectar_burst", 0.05)
+	G.haptic(35)
 	if not demo and not autoplay and not sandbox:
 		G.stat_add("nectar_used", 1)
 	p.nectar_glow = 1.8
@@ -4275,7 +3924,7 @@ func _trigger_nectar_burst(p) -> void:
 			p.start_nectar_cast(pose, Color(0.45, 0.92, 1.0))
 			_nectar_skill_tag(p.position, sname, Color(0.45, 0.9, 1.0))
 			for i in 6:
-				spawn_dew(p.position + Vector2(randf_range(-52, 52), randf_range(-28, 22)), 35, false)
+				spawn_dew(p.position + Vector2(randf_range(-52, 52), randf_range(-28, 22)), 35, false, k)
 			for ck in cd.keys():
 				cd[ck] = maxf(0.0, float(cd[ck]) * 0.7)
 			spawn_fx("splash", p.position + Vector2(0, -12), Color(0.45, 0.92, 1.0))
@@ -4298,7 +3947,7 @@ func _trigger_nectar_burst(p) -> void:
 			spawn_fx("honey_pour", p.position, Color(1.0, 0.78, 0.14))
 			spawn_lingering_fx("lingering_petals", p.position, Color(1.0, 0.78, 0.14), 1.0)
 			for i in 3:
-				spawn_dew(p.position + Vector2(randf_range(-40, 40), randf_range(-22, 18)), 80, false)
+				spawn_dew(p.position + Vector2(randf_range(-40, 40), randf_range(-22, 18)), 80, false, k)
 			for i in 5:
 				var b = _nectar_spawn_proj("gold_bee", p.row, mz + Vector2(randf_range(-12, 12), randf_range(-16, 16)), 75.0, k)
 				b.vel = Vector2(randf_range(120, 240), randf_range(-220, 120))
@@ -4308,7 +3957,7 @@ func _trigger_nectar_burst(p) -> void:
 			_nectar_skill_tag(p.position, sname, Color(0.45, 1.0, 0.65))
 			p.grow_t = 999.0
 			for i in 4:
-				spawn_dew(p.position + Vector2(randf_range(-44, 44), randf_range(-24, 18)), 45, false)
+				spawn_dew(p.position + Vector2(randf_range(-44, 44), randf_range(-24, 18)), 45, false, k)
 			fog_clear_t = maxf(fog_clear_t, 15.0)
 			spawn_lingering_fx("lingering_petals", p.position, Color(0.45, 1.0, 0.68), 1.25)
 			for r in ROWS:
@@ -4346,7 +3995,7 @@ func _trigger_nectar_burst(p) -> void:
 			if bonus > 0:
 				add_dew(bonus)
 			for i in 4:
-				spawn_dew(p.position + Vector2(randf_range(-44, 44), randf_range(-20, 20)), 40, false)
+				spawn_dew(p.position + Vector2(randf_range(-44, 44), randf_range(-20, 20)), 40, false, k)
 			p.armor_max = maxf(p.armor_max, 1800.0)
 			p.armor_hp = p.armor_max
 			spawn_fx("hex_shield", p.position, Color(1.0, 0.78, 0.88))
@@ -5031,95 +4680,6 @@ func _trigger_nectar_burst(p) -> void:
 			_nectar_skill_tag(p.position, sname, Color(1.0, 0.88, 0.3))
 			spawn_fx("ring", p.position, Color(1.0, 0.88, 0.3))
 	_say("%s 释放【%s】！" % [pnm, sname])
-
-func _draw_nectar_drop(ci: CanvasItem, c: Vector2, sc: float, tt: float) -> void:
-	var pulse := 1.0 + sin(tt * 6.0) * 0.08
-	ci.draw_circle(c, 22.0 * sc * pulse, Color(1.0, 0.85, 0.2, 0.24))
-	ci.draw_circle(c, 15.0 * sc * pulse, Color(1.0, 0.9, 0.35, 0.42))
-	var pts := PackedVector2Array([
-		c + Vector2(0, -16 * sc),
-		c + Vector2(11 * sc, 2 * sc),
-		c + Vector2(7 * sc, 13 * sc),
-		c + Vector2(0, 15 * sc),
-		c + Vector2(-7 * sc, 13 * sc),
-		c + Vector2(-11 * sc, 2 * sc),
-	])
-	ci.draw_colored_polygon(pts, Color(1.0, 0.78, 0.12))
-	ci.draw_circle(c + Vector2(-3.5 * sc, 2 * sc), 4.0 * sc, Color(1.0, 0.97, 0.78, 0.9))
-
-func _draw_nectar_hud(ci: CanvasItem) -> void:
-	# 场内掉落的黄金花蜜滴
-	for nd in nectar_drops:
-		var p: Vector2 = nd["pos"]
-		var bob := sin(float(nd["t"]) * 4.5) * 4.0
-		DU.ellipse(ci, p + Vector2(0, 16), 14, 5, Color(0, 0, 0, 0.25))
-		_draw_nectar_drop(ci, p + Vector2(0, -6 + bob), 1.05, float(nd["t"]))
-	# 爆发金色闪光
-	if nectar_burst_flash > 0.0:
-		ci.draw_rect(Rect2(-G.off().x - 20, -20, 1320 + G.off().x * 2.0, 760), Color(1.0, 0.9, 0.35, 0.18 * nectar_burst_flash))
-	# 底部黄金花蜜槽位
-	var nr := nectar_rect()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.28, 0.18, 0.06, 0.92) if selected != "nectar" else Color(0.55, 0.38, 0.08, 0.96)
-	sb.border_color = Color(1.0, 0.88, 0.3) if selected == "nectar" else Color(0.78, 0.6, 0.25)
-	sb.set_border_width_all(3 if selected == "nectar" else 2)
-	sb.set_corner_radius_all(18)
-	ci.draw_style_box(sb, nr)
-	_draw_nectar_drop(ci, nr.position + Vector2(28, 30), 0.9, fog_t)
-	ci.draw_string(G.font_bold, nr.position + Vector2(50, 26), "黄金花蜜 [E]" if not touch else "黄金花蜜", HORIZONTAL_ALIGNMENT_LEFT, 160, 16, Color(1.0, 0.93, 0.65))
-	if sandbox:
-		ci.draw_string(G.font_bold, nr.position + Vector2(54, 49), "无限爆发", HORIZONTAL_ALIGNMENT_LEFT, 160, 17, Color(1.0, 0.88, 0.3))
-	else:
-		for i in NECTAR_MAX:
-			var cx := nr.position.x + 68.0 + float(i) * 44.0
-			var cy := nr.position.y + 44.0
-			var full := i < nectar
-			ci.draw_circle(Vector2(cx, cy), 12.0, Color(0.18, 0.11, 0.04))
-			ci.draw_circle(Vector2(cx, cy), 9.5, Color(1.0, 0.82, 0.18) if full else Color(0.35, 0.26, 0.16))
-			if full:
-				ci.draw_circle(Vector2(cx - 2.5, cy - 2.5), 3.0, Color(1.0, 0.98, 0.8))
-
-func _draw_boss_overlay(ci: CanvasItem) -> void:
-	# 狂暴红金闪光
-	if boss_rage_flash > 0.0:
-		ci.draw_rect(Rect2(-G.off().x - 20, -20, 1320 + G.off().x * 2.0, 760), Color(1.0, 0.22, 0.12, 0.22 * boss_rage_flash))
-	# 醒目顶部居中 BOSS 大血条（位于顶栏 y=122 与草坪 y=215 之间，不挡操作）
-	if boss != null and is_instance_valid(boss) and not boss.dead:
-		var br := Rect2(310, 134, 660, 38)
-		var bsb := StyleBoxFlat.new()
-		bsb.bg_color = Color(0.18, 0.05, 0.04, 0.92)
-		bsb.border_color = Color(1.0, 0.35, 0.2) if boss.boss_enraged else Color(0.95, 0.75, 0.28)
-		bsb.set_border_width_all(3)
-		bsb.set_corner_radius_all(10)
-		ci.draw_style_box(bsb, br)
-		var ratio := clampf(boss.hp / maxf(1.0, boss.max_hp), 0.0, 1.0)
-		var inner := Rect2(br.position + Vector2(174, 9), Vector2(br.size.x - 312, 20))
-		ci.draw_rect(inner, Color(0.28, 0.12, 0.1))
-		var fill_col := Color(0.95, 0.25, 0.18) if boss.boss_enraged else Color(0.95, 0.62, 0.15)
-		ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x * ratio, inner.size.y)), fill_col)
-		ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x * ratio, 6)), Color(1.0, 0.9, 0.6, 0.65))
-		# 50% 狂暴阶段刻度线
-		var mx := inner.position.x + inner.size.x * 0.5
-		ci.draw_line(Vector2(mx, inner.position.y - 3), Vector2(mx, inner.end.y + 3), Color(1.0, 0.95, 0.75), 2.5)
-		var bnm := str(D.ENEMIES[boss.kind]["name"])
-		var tag := "【狂暴】" if boss.boss_enraged else "【首领】"
-		ci.draw_string(G.font_bold, br.position + Vector2(12, 26), tag + bnm, HORIZONTAL_ALIGNMENT_LEFT, 166, 16, Color(1.0, 0.45, 0.35) if boss.boss_enraged else Color(1.0, 0.9, 0.55))
-		ci.draw_string(G.font_bold, Vector2(inner.end.x + 8, br.position.y + 26), "%d / %d" % [int(ceil(maxf(0.0, boss.hp))), int(boss.max_hp)], HORIZONTAL_ALIGNMENT_RIGHT, 128, 15, Color(1.0, 0.95, 0.85))
-	# 专属首领登场横幅（2.4 秒自动滑入淡出，不挡操作）
-	if boss_intro_t > 0.0 and D.ENEMIES.has(boss_intro_kind):
-		var a := clampf(minf((2.4 - boss_intro_t) * 4.0, boss_intro_t * 2.2), 0.0, 1.0)
-		var hr := Rect2(260, 224, 760, 104)
-		var hsb := StyleBoxFlat.new()
-		hsb.bg_color = Color(0.22, 0.04, 0.04, 0.9 * a)
-		hsb.border_color = Color(1.0, 0.8, 0.25, 0.95 * a)
-		hsb.set_border_width_all(4)
-		hsb.set_corner_radius_all(16)
-		ci.draw_style_box(hsb, hr)
-		var info: Array = BOSS_INFO.get(boss_intro_kind, ["强力首领", "全力守卫花园防线！"])
-		var head := "⚠ 首领降临 · %s（%s）" % [D.ENEMIES[boss_intro_kind]["name"], info[0]]
-		ci.draw_string(G.font_bold, hr.position + Vector2(0, 48), head, HORIZONTAL_ALIGNMENT_CENTER, hr.size.x, 30, Color(1.0, 0.9, 0.35, a))
-		ci.draw_string(G.font, hr.position + Vector2(0, 82), str(info[1]), HORIZONTAL_ALIGNMENT_CENTER, hr.size.x, 20, Color(1.0, 0.92, 0.82, a))
-
 
 # ---------------- v2.4 自由沙盒演武场 ----------------
 func _sb_enemy_pool() -> Array:

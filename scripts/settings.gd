@@ -23,7 +23,7 @@ func _ready() -> void:
 	cc.size = G.BASE
 	add_child(cc)
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(760, 620)
+	pc.custom_minimum_size = Vector2(780, 650)
 	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 28.0))
 	cc.add_child(pc)
 	UI.leaf_deco(pc)
@@ -32,13 +32,16 @@ func _ready() -> void:
 	pc.add_child(outer)
 	outer.add_child(UI.label("设置", 36, Color(0.45, 0.25, 0.08), true))
 	scroll = ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(700, 480)
+	scroll.custom_minimum_size = Vector2(720, 504)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	UI.touch_scroll(scroll)
 	outer.add_child(scroll)
+	if G.arg_value("--settings-scroll", "") != "":
+		var sv := int(G.arg_value("--settings-scroll", "0"))
+		scroll.call_deferred("set_v_scroll", sv)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 8)
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(vb)
 
@@ -76,6 +79,11 @@ func _ready() -> void:
 	_toggle(g1, "屏幕震动", G.shake_on, func(on):
 		G.shake_on = on
 		G.save_game())
+	_toggle(g1, "触觉震动", G.haptic_on, func(on):
+		G.haptic_on = on
+		if on:
+			G.haptic(18)
+		G.save_game())
 	_toggle(g1, "开场动画", G.intro_enabled, func(on):
 		G.intro_enabled = on
 		G.save_game())
@@ -95,6 +103,9 @@ func _ready() -> void:
 
 	_section(vb, "操作")
 	var g3 := _grid(vb)
+	_choice(g3, "操作方式", ["点击", "拖拽"], 1 if G.drag_plant else 0, func(i):
+		G.drag_plant = (i == 1)
+		G.save_game())
 	_choice(g3, "难度", ["简单", "普通", "困难"], G.difficulty, func(i):
 		G.difficulty = i
 		if diff_lbl != null:
@@ -111,8 +122,10 @@ func _ready() -> void:
 		G.save_game())
 	_label(g3, "快捷键")
 	var hk := UI.label("1-9/0选卡 · 空格/Esc暂停 · Q铲子 · 右键取消 · F/Tab/X切倍速", 15, INK2)
+	hk.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hk.custom_minimum_size = Vector2(360, 0)
+	hk.custom_minimum_size = Vector2(510, 34)
 	g3.add_child(hk)
 
 	_section(vb, "存档")
@@ -170,15 +183,15 @@ func _section(vb: VBoxContainer, title: String) -> void:
 func _grid(vb: VBoxContainer) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 5)
 	vb.add_child(grid)
 	return grid
 
 func _label(grid: GridContainer, text: String) -> void:
 	var l := UI.label(text, 22, INK, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	l.custom_minimum_size = Vector2(160, 36)
+	l.custom_minimum_size = Vector2(148, 32)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	grid.add_child(l)
 
@@ -205,7 +218,7 @@ func _slider(grid: GridContainer, text: String, v: float, cb: Callable) -> void:
 func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> void:
 	_label(grid, text)
 	var wrap := HBoxContainer.new()
-	var b := UI.button_variant("开" if on else "关", Vector2(120, 36), 19, "primary" if on else "ghost")
+	var b := UI.button_variant("开" if on else "关", Vector2(120, 32), 18, "primary" if on else "ghost")
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(func():
 		var now := b.text != "开"
@@ -221,7 +234,7 @@ func _choice(grid: GridContainer, text: String, opts: Array, cur: int, cb: Calla
 	hb.add_theme_constant_override("separation", 6)
 	var btns := []
 	for i in opts.size():
-		var b := UI.button_variant(str(opts[i]), Vector2(0, 36), 16, "ghost")
+		var b := UI.button_variant(str(opts[i]), Vector2(0, 32), 15, "ghost")
 		btns.append(b)
 		hb.add_child(b)
 	var paint := func(sel: int):
@@ -235,23 +248,115 @@ func _choice(grid: GridContainer, text: String, opts: Array, cur: int, cb: Calla
 			cb.call(ii))
 	grid.add_child(hb)
 
+func _make_save_dialog(title: String) -> Array:
+	var root := ColorRect.new()
+	root.color = Color(0, 0, 0, 0.58)
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(680, 390)
+	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 26.0))
+	cc.add_child(pc)
+	UI.leaf_deco(pc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	pc.add_child(vb)
+	vb.add_child(UI.label(title, 30, Color(0.45, 0.25, 0.08), true))
+	return [root, vb]
+
 func _export_save() -> void:
-	var code := "GGSAVE:" + G.export_save_code()
+	var code := G.export_save_code(true)
 	DisplayServer.clipboard_set(code)
-	var p := UI.panel("存档码已复制", "已复制到剪贴板。也可以再点一次「再复制」。\n码很长，换设备时整段粘贴即可。", [["再复制", func(): DisplayServer.clipboard_set(code)], ["关闭", Callable()]], null, true)
-	add_child(p)
+	var dlg := _make_save_dialog("导出存档码")
+	var root: Control = dlg[0]
+	var vb: VBoxContainer = dlg[1]
+	var desktop := not OS.has_feature("web") and not OS.has_feature("mobile")
+	var info_txt := "存档码已自动复制到剪贴板（带版本与校验和），换设备时整段粘贴导入即可。"
+	if desktop and not G.has_arg("--no-save"):
+		info_txt += "\n桌面端已同步备份可读 JSON：%s" % ProjectSettings.globalize_path(G.BACKUP_JSON_PATH)
+	var info := UI.label(info_txt, 16, INK2)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size = Vector2(610, 0)
+	vb.add_child(info)
+	var te := TextEdit.new()
+	te.text = code
+	te.editable = false
+	te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te.custom_minimum_size = Vector2(610, 155)
+	te.add_theme_font_size_override("font_size", 14)
+	vb.add_child(te)
+	var status := UI.label("已复制到剪贴板（共 %d 字符）" % code.length(), 15, Color(0.18, 0.48, 0.14), true)
+	vb.add_child(status)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 14)
+	var cp := UI.button_variant("再次复制", Vector2(160, 44), 20, "primary")
+	cp.pressed.connect(func():
+		DisplayServer.clipboard_set(code)
+		G.play("click")
+		status.text = "已重新复制到剪贴板！")
+	var cl := UI.button_variant("关闭", Vector2(140, 44), 20, "ghost")
+	cl.pressed.connect(func(): UI.close(root))
+	hb.add_child(cp)
+	hb.add_child(cl)
+	vb.add_child(hb)
+	confirm = root
+	add_child(root)
 
 func _import_save() -> void:
-	var clip := DisplayServer.clipboard_get()
-	var p := UI.panel("导入存档", "将用剪贴板里的存档码覆盖当前进度。请确认已经导出备份。", [["确认导入", func():
-		var err := G.import_save_code(clip)
+	var dlg := _make_save_dialog("导入存档")
+	var root: Control = dlg[0]
+	var vb: VBoxContainer = dlg[1]
+	var info := UI.label("粘贴 GG1:... 存档码或备份 JSON 内容（支持跨设备互通），校验通过后将覆盖当前进度：", 16, INK2)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size = Vector2(610, 0)
+	vb.add_child(info)
+	var te := TextEdit.new()
+	te.placeholder_text = "在此粘贴 GG1:... 存档码或 JSON 文本"
+	te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te.custom_minimum_size = Vector2(610, 155)
+	te.add_theme_font_size_override("font_size", 14)
+	var clip := DisplayServer.clipboard_get().strip_edges()
+	if clip.begins_with("GG1:") or clip.begins_with("GGSAVE:") or clip.begins_with("{"):
+		te.text = clip
+	vb.add_child(te)
+	var status := UI.label("", 15, Color(0.75, 0.20, 0.14), true)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(610, 24)
+	vb.add_child(status)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 12)
+	var paste_b := UI.button_variant("粘贴剪贴板", Vector2(150, 44), 18, "secondary")
+	paste_b.pressed.connect(func():
+		te.text = DisplayServer.clipboard_get().strip_edges()
+		status.text = "已从剪贴板读取内容"
+		status.add_theme_color_override("font_color", Color(0.18, 0.48, 0.14)))
+	var ok_b := UI.button_variant("确认导入", Vector2(150, 44), 20, "primary")
+	ok_b.pressed.connect(func():
+		var err := G.import_save_code(te.text)
 		if err != "":
-			add_child(UI.panel("导入失败", err, [["知道了", Callable()]], null, true))
+			status.text = "导入失败：" + err
+			status.add_theme_color_override("font_color", Color(0.75, 0.20, 0.14))
+			G.play("deny", 0.08)
 		else:
 			G.apply_display()
-			add_child(UI.panel("导入成功", "存档已更新。", [["好的", func(): _close()]], null, true))
-	], ["取消", Callable()]], null, true)
-	add_child(p)
+			G.play("unlock", 0.1)
+			UI.close(root)
+			confirm = null
+			add_child(UI.panel("导入成功", "存档已校验并恢复，进度与设置已立即生效。", [["好的", func(): _close()]], null, true)))
+	var cancel_b := UI.button_variant("取消", Vector2(120, 44), 20, "ghost")
+	cancel_b.pressed.connect(func(): UI.close(root))
+	hb.add_child(paste_b)
+	hb.add_child(ok_b)
+	hb.add_child(cancel_b)
+	vb.add_child(hb)
+	confirm = root
+	add_child(root)
 
 func _ask_reset() -> void:
 	confirm = UI.panel("确定重置进度？", "所有关卡、星星、植物、成就、升级和纪录都会清空，无法恢复。", [["确定重置", func():

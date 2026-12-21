@@ -28,11 +28,11 @@ const PLANT_DEMOS := [
 static func has_plant_demo(pid: String) -> bool:
 	return pid in PLANT_DEMOS
 
-static func demo_sound(id: String, kind: String) -> String:
-	if kind == "boss":
-		return "boss_stomp"
-	if kind == "pest":
-		return "hit"
+const PEST_DEMO = preload("res://scripts/almanac_pest_demo.gd")
+
+static func demo_sound(id: String, kind: String, boss_skill_idx: int = 0) -> String:
+	if kind == "boss" or kind == "pest":
+		return PEST_DEMO.demo_sound(id, kind, boss_skill_idx)
 	if kind == "item":
 		return "click"
 	match id:

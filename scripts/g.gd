@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.5.8"
+const VERSION := "v2.6.0"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const BASE := Vector2(1280, 720)
 const ACH = preload("res://scripts/achievements.gd")
@@ -48,12 +48,16 @@ var reward_screen_open := false
 var _hs_until := 0.0
 var _hs_last := -10.0
 var _last_play := {}
+var _dew_combo := 0
+var _dew_combo_t := -10.0
 var dev := false             # 调试版才接受命令行测试参数
 # 设置
 var music_vol := 0.5
 var fullscreen := false
 var vsync := true
 var shake_on := true
+var haptic_on := true
+var drag_plant := false   # 操作方式：false 点击（默认） / true 拖拽
 var dmg_nums := true
 var auto_dew := false   # 自动收集露珠
 var tips_on := true
@@ -338,6 +342,8 @@ func load_save() -> void:
 	fullscreen = bool(cf.get_value("settings", "fullscreen", false))
 	vsync = bool(cf.get_value("settings", "vsync", true))
 	shake_on = bool(cf.get_value("settings", "shake", true))
+	haptic_on = bool(cf.get_value("settings", "haptic_on", true))
+	drag_plant = bool(cf.get_value("settings", "drag_plant", false))
 	dmg_nums = bool(cf.get_value("settings", "dmg_nums", true))
 	auto_dew = bool(cf.get_value("settings", "auto_dew", false))
 	tips_on = bool(cf.get_value("settings", "tips", true))
@@ -507,6 +513,8 @@ func save_game() -> void:
 	cf.set_value("settings", "fullscreen", fullscreen)
 	cf.set_value("settings", "vsync", vsync)
 	cf.set_value("settings", "shake", shake_on)
+	cf.set_value("settings", "haptic_on", haptic_on)
+	cf.set_value("settings", "drag_plant", drag_plant)
 	cf.set_value("settings", "dmg_nums", dmg_nums)
 	cf.set_value("settings", "auto_dew", auto_dew)
 	cf.set_value("settings", "tips", tips_on)
@@ -1293,6 +1301,13 @@ func speed_text(v: float = -1.0) -> String:
 		v = game_speed
 	return "×1.5" if is_equal_approx(v, 1.5) else "×%d" % int(round(v))
 
+# 安卓 / 移动端微震动反馈（桌面与 Web 安全跳过不报错）
+func haptic(ms: int = 18) -> void:
+	if not haptic_on or ms <= 0:
+		return
+	if OS.has_feature("mobile") or OS.has_feature("android"):
+		Input.vibrate_handheld(ms)
+
 func cycle_game_speed() -> void:
 	var i := GAME_SPEEDS.find(game_speed)
 	game_speed = GAME_SPEEDS[(i + 1) % GAME_SPEEDS.size()]
@@ -1303,6 +1318,16 @@ func cycle_game_speed() -> void:
 func apply_game_speed() -> void:
 	if battle_speed_on:
 		set_base_time_scale(game_speed)
+
+func play_dew_collect() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _dew_combo_t <= 1.6:
+		_dew_combo = mini(_dew_combo + 1, 9)
+	else:
+		_dew_combo = 0
+	_dew_combo_t = now
+	var pitch := 1.0 + float(_dew_combo) * 0.05
+	play("collect", 0.05, pitch)
 
 func play(snd: String, min_gap: float = 0.03, pitch: float = 1.0) -> void:
 	if not sfx_on or not sounds.has(snd):
@@ -1326,35 +1351,253 @@ func play(snd: String, min_gap: float = 0.03, pitch: float = 1.0) -> void:
 	_last_play[key] = now
 	free.stream = sounds[snd]
 	free.set_meta("snd", key)
-	free.pitch_scale = pitch * randf_range(0.95, 1.05)
-	free.volume_db = -6.0 + float(SFX_VOL.get(key, -4.0)) + randf_range(-1.2, 0.6)
+	var jitter := randf_range(0.96, 1.04) if key in ["click", "card", "plant", "shovel", "alarm", "banner_big", "collect"] else randf_range(0.95, 1.05)
+	free.pitch_scale = clampf(pitch * jitter, 0.5, 2.0)
+	free.volume_db = -6.0 + float(SFX_VOL.get(key, -4.0)) + randf_range(-1.0, 0.5)
 	free.play()
 
-# ---------------- v2.2：存档导出 / 导入、失败提示、赛季、花园 ----------------
-func export_save_code() -> String:
+# ---------------- v2.6：跨设备存档导出 / 导入（带版本号、校验和与桌面 JSON 备份） ----------------
+const SAVE_CODE_PREFIX := "GG1:"
+const BACKUP_JSON_PATH := "user://garden_guard_backup.json"
+
+func _build_save_dict() -> Dictionary:
+	return {
+		"unlocked": unlocked,
+		"stars": stars.duplicate(true),
+		"owned": owned.duplicate(true),
+		"slots": slots,
+		"dew_bonus": dew_bonus,
+		"seen_plants": seen_plants.duplicate(true),
+		"seen_pests": seen_pests.duplicate(true),
+		"endless_best": endless_best,
+		"endless_open": endless_open,
+		"loadout": loadout.duplicate(true),
+		"sfx_on": sfx_on,
+		"volume": volume,
+		"music_vol": music_vol,
+		"fullscreen": fullscreen,
+		"vsync": vsync,
+		"shake_on": shake_on,
+		"haptic_on": haptic_on,
+		"drag_plant": drag_plant,
+		"dmg_nums": dmg_nums,
+		"auto_dew": auto_dew,
+		"tips_on": tips_on,
+		"win_size": win_size,
+		"quality": quality,
+		"fps_cap": fps_cap,
+		"show_fps": show_fps,
+		"intro_enabled": intro_enabled,
+		"difficulty": difficulty,
+		"game_speed": game_speed,
+		"tut_done": tut_done,
+		"intro_seen": intro_seen.duplicate(true),
+		"ach": ach.duplicate(true),
+		"ach_claimed": ach_claimed.duplicate(true),
+		"stats": stats.duplicate(true),
+		"seeds": seeds,
+		"upg": upg.duplicate(true),
+		"endless_scores": endless_scores.duplicate(true),
+		"deck_presets": deck_presets.duplicate(true),
+		"daily_best": daily_best.duplicate(true),
+		"weekly_best": weekly_best.duplicate(true),
+		"fun_best": fun_best.duplicate(true),
+		"level_fails": level_fails.duplicate(true),
+		"garden": garden.duplicate(true),
+		"season_scores": season_scores.duplicate(true),
+		"season_week": season_week,
+		"skins_owned": skins_owned.duplicate(true),
+		"skin_sel": skin_sel.duplicate(true),
+	}
+
+func _save_checksum(payload_json: String) -> String:
+	return (payload_json + "|GG_SAVE_V1").sha256_text().substr(0, 12)
+
+func export_save_code(write_backup: bool = true) -> String:
 	save_game()
-	if not FileAccess.file_exists(SAVE_PATH):
-		return ""
-	var raw := FileAccess.get_file_as_bytes(SAVE_PATH)
-	return Marshalls.raw_to_base64(raw)
+	var data := _build_save_dict()
+	var data_json := JSON.stringify(data, "", true)
+	var canonical := JSON.stringify(JSON.parse_string(data_json), "", true)
+	var envelope := {
+		"format": "garden_guard_save",
+		"version": SAVE_VERSION,
+		"checksum": _save_checksum(canonical),
+		"data": data,
+	}
+	var full_json := JSON.stringify(envelope, "", true)
+	if write_backup and not OS.has_feature("web") and not OS.has_feature("mobile") and not has_arg("--no-save"):
+		var bf := FileAccess.open(BACKUP_JSON_PATH, FileAccess.WRITE)
+		if bf != null:
+			bf.store_string(JSON.stringify(envelope, "  ", true))
+			bf.close()
+	return SAVE_CODE_PREFIX + Marshalls.raw_to_base64(full_json.to_utf8_buffer())
+
+func _apply_save_dict(d: Dictionary) -> String:
+	if d.is_empty():
+		return "存档数据为空"
+	if not d.has("unlocked") and not d.has("owned") and not d.has("seeds"):
+		return "缺少核心进度字段，不是有效的花园守卫战存档"
+	if d.has("owned") and not (d["owned"] is Array):
+		return "植物列表格式异常，已取消导入"
+	if d.has("stars") and not (d["stars"] is Dictionary):
+		return "关卡星级格式异常，已取消导入"
+	var new_unlocked := clampi(int(d.get("unlocked", unlocked)), 1, D.LEVELS.size())
+	unlocked = new_unlocked
+	if d.has("stars") and d["stars"] is Dictionary:
+		stars = {}
+		cleared = {}
+		for k in (d["stars"] as Dictionary).keys():
+			var idx := int(k)
+			var st := clampi(int(d["stars"][k]), 1, 3)
+			stars[idx] = st
+			cleared[idx] = true
+	if d.has("owned") and d["owned"] is Array:
+		var ow: Array = []
+		for pid in d["owned"]:
+			var s := str(pid)
+			if D.PLANTS.has(s) and not ow.has(s):
+				ow.append(s)
+		for sp in D.START_PLANTS:
+			if not ow.has(sp):
+				ow.append(sp)
+		owned = ow
+	slots = clampi(int(d.get("slots", slots)), D.BASE_SLOTS, D.MAX_SLOTS)
+	dew_bonus = maxi(0, int(d.get("dew_bonus", dew_bonus)))
+	if d.has("seen_plants") and d["seen_plants"] is Array:
+		seen_plants = Array(d["seen_plants"]).duplicate()
+	if d.has("seen_pests") and d["seen_pests"] is Array:
+		seen_pests = Array(d["seen_pests"]).duplicate()
+	endless_best = maxi(0, int(d.get("endless_best", endless_best)))
+	endless_open = bool(d.get("endless_open", endless_open))
+	if d.has("loadout") and d["loadout"] is Array:
+		loadout = Array(d["loadout"]).duplicate()
+	sfx_on = bool(d.get("sfx_on", sfx_on))
+	volume = clampf(float(d.get("volume", volume)), 0.0, 1.0)
+	music_vol = clampf(float(d.get("music_vol", music_vol)), 0.0, 1.0)
+	fullscreen = bool(d.get("fullscreen", fullscreen))
+	vsync = bool(d.get("vsync", vsync))
+	shake_on = bool(d.get("shake_on", shake_on))
+	haptic_on = bool(d.get("haptic_on", haptic_on))
+	drag_plant = bool(d.get("drag_plant", drag_plant))
+	dmg_nums = bool(d.get("dmg_nums", dmg_nums))
+	auto_dew = bool(d.get("auto_dew", auto_dew))
+	tips_on = bool(d.get("tips_on", tips_on))
+	win_size = clampi(int(d.get("win_size", win_size)), 0, WIN_SIZES.size() - 1)
+	quality = clampi(int(d.get("quality", quality)), 0, 3)
+	fps_cap = int(d.get("fps_cap", fps_cap))
+	show_fps = bool(d.get("show_fps", show_fps))
+	intro_enabled = bool(d.get("intro_enabled", intro_enabled))
+	difficulty = clampi(int(d.get("difficulty", difficulty)), 0, 2)
+	game_speed = _norm_speed(float(d.get("game_speed", game_speed)))
+	tut_done = bool(d.get("tut_done", tut_done))
+	if d.has("intro_seen") and d["intro_seen"] is Array:
+		intro_seen = Array(d["intro_seen"]).duplicate()
+	if d.has("ach") and d["ach"] is Dictionary:
+		ach = (d["ach"] as Dictionary).duplicate(true)
+	if d.has("ach_claimed") and d["ach_claimed"] is Dictionary:
+		ach_claimed = (d["ach_claimed"] as Dictionary).duplicate(true)
+	if d.has("stats") and d["stats"] is Dictionary:
+		stats = (d["stats"] as Dictionary).duplicate(true)
+	seeds = maxi(0, int(d.get("seeds", seeds)))
+	if d.has("upg") and d["upg"] is Dictionary:
+		upg = (d["upg"] as Dictionary).duplicate(true)
+	if d.has("endless_scores") and d["endless_scores"] is Array:
+		endless_scores = (d["endless_scores"] as Array).duplicate(true)
+	if d.has("deck_presets") and d["deck_presets"] is Array:
+		var dp: Array = (d["deck_presets"] as Array).duplicate(true)
+		while dp.size() < 3:
+			dp.append([])
+		deck_presets = dp.slice(0, 3)
+	if d.has("daily_best") and d["daily_best"] is Dictionary:
+		daily_best = (d["daily_best"] as Dictionary).duplicate(true)
+	if d.has("weekly_best") and d["weekly_best"] is Dictionary:
+		weekly_best = (d["weekly_best"] as Dictionary).duplicate(true)
+	if d.has("fun_best") and d["fun_best"] is Dictionary:
+		fun_best = (d["fun_best"] as Dictionary).duplicate(true)
+	if d.has("level_fails") and d["level_fails"] is Dictionary:
+		level_fails = (d["level_fails"] as Dictionary).duplicate(true)
+	if d.has("garden") and d["garden"] is Dictionary:
+		garden = (d["garden"] as Dictionary).duplicate(true)
+		garden_ensure_v23()
+	if d.has("season_scores") and d["season_scores"] is Array:
+		season_scores = (d["season_scores"] as Array).duplicate(true)
+	season_week = str(d.get("season_week", season_week))
+	if d.has("skins_owned") and d["skins_owned"] is Dictionary:
+		skins_owned = (d["skins_owned"] as Dictionary).duplicate(true)
+	if d.has("skin_sel") and d["skin_sel"] is Dictionary:
+		skin_sel = (d["skin_sel"] as Dictionary).duplicate(true)
+	_sync_rewards()
+	apply_volume()
+	apply_quality()
+	apply_fps()
+	save_game()
+	return ""
 
 func import_save_code(code: String) -> String:
 	var c := code.strip_edges()
 	if c.is_empty():
-		return "内容是空的"
-	# 允许粘贴时带前缀
-	if c.begins_with("GGSAVE:"):
-		c = c.substr(7)
-	var bytes := Marshalls.base64_to_raw(c)
-	if bytes.is_empty():
-		return "格式不对，请重新复制存档码"
+		return "存档内容为空，请粘贴 GG1: 存档码或 JSON 备份。"
+	# 1) 新版 GG1: Base64 + 校验和
+	if c.begins_with(SAVE_CODE_PREFIX):
+		var b64 := c.substr(SAVE_CODE_PREFIX.length()).strip_edges()
+		var bytes := Marshalls.base64_to_raw(b64)
+		if bytes.is_empty():
+			return "存档码解码失败，请确认完整复制了整段 GG1: 内容。"
+		var txt := bytes.get_string_from_utf8()
+		var parsed = JSON.parse_string(txt)
+		if not (parsed is Dictionary):
+			return "存档内容已损坏，无法解析。"
+		var env: Dictionary = parsed
+		if str(env.get("format", "")) != "garden_guard_save":
+			return "不是花园守卫战的存档码。"
+		var ver := int(env.get("version", 0))
+		if ver <= 0 or ver > SAVE_VERSION:
+			return "存档版本（v%d）不兼容，请先更新游戏。" % ver
+		if not (env.get("data") is Dictionary):
+			return "存档缺少有效数据区。"
+		var data: Dictionary = env["data"]
+		var expected := _save_checksum(JSON.stringify(data, "", true))
+		if str(env.get("checksum", "")) != expected:
+			return "存档校验失败（内容可能被截断或篡改），已拒绝覆盖当前存档。"
+		return _apply_save_dict(data)
+	# 2) 原始 JSON 字符串
+	if c.begins_with("{"):
+		var parsed = JSON.parse_string(c)
+		if not (parsed is Dictionary):
+			return "JSON 格式错误，请检查括号与引号是否完整。"
+		var obj: Dictionary = parsed
+		if str(obj.get("format", "")) == "garden_guard_save":
+			var ver := int(obj.get("version", 0))
+			if ver <= 0 or ver > SAVE_VERSION:
+				return "存档版本（v%d）不兼容，请先更新游戏。" % ver
+			if not (obj.get("data") is Dictionary):
+				return "JSON 存档缺少 data 字段。"
+			var data: Dictionary = obj["data"]
+			if obj.has("checksum") and str(obj["checksum"]) != "":
+				var expected := _save_checksum(JSON.stringify(data, "", true))
+				if str(obj["checksum"]) != expected:
+					return "JSON 存档校验失败，已拒绝覆盖当前存档。"
+			return _apply_save_dict(data)
+		return _apply_save_dict(obj)
+	# 3) 兼容旧版 GGSAVE: ConfigFile 格式
+	var legacy := c
+	if legacy.begins_with("GGSAVE:"):
+		legacy = legacy.substr(7).strip_edges()
+	var lbytes := Marshalls.base64_to_raw(legacy)
+	if lbytes.is_empty():
+		return "无法识别的存档码格式，请粘贴 GG1: 存档码或 JSON 备份。"
+	var test_cf := ConfigFile.new()
+	if test_cf.parse(lbytes.get_string_from_utf8()) != OK or not test_cf.has_section("meta"):
+		return "存档格式校验未通过，请重新复制完整的存档码。"
+	if has_arg("--no-save"):
+		return "测试模式（--no-save）下仅支持 GG1/JSON 存档码导入。"
 	var bak := SAVE_PATH + ".bak"
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.copy_absolute(SAVE_PATH, bak)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
-		return "无法写入存档"
-	f.store_buffer(bytes)
+		return "无法写入存档文件。"
+	f.store_buffer(lbytes)
 	f.close()
 	load_save()
 	return ""

@@ -374,12 +374,23 @@ func _show_detail(id: String) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 18)
 	detail_vb.add_child(head)
+	var stage_col := VBoxContainer.new()
+	stage_col.add_theme_constant_override("separation", 6)
+	stage_col.custom_minimum_size = Vector2(250, 260)
+	head.add_child(stage_col)
 	var stage := Stage.new()
 	stage.id = id
 	stage.pending = locked
-	stage.custom_minimum_size = Vector2(250, 260)
+	var is_boss_entry := A.kind_of(id) == "boss"
+	stage.custom_minimum_size = Vector2(250, 224 if is_boss_entry else 260)
+	var cli_bs := G.arg_value("--almanac-boss-skill", "")
+	if is_boss_entry and cli_bs != "":
+		stage.boss_skill_idx = posmod(int(cli_bs), 3)
 	cur_stage = stage
-	head.add_child(stage)
+	stage_col.add_child(stage)
+	if is_boss_entry:
+		var bbar := _build_boss_skill_bar(id, stage)
+		stage_col.add_child(bbar)
 	var info := VBoxContainer.new()
 	info.custom_minimum_size = Vector2(470, 0)
 	info.add_theme_constant_override("separation", 8)
@@ -425,6 +436,59 @@ func _show_detail(id: String) -> void:
 		tp.add_child(lbl(A.tip_of(id), 20, INK, false, 720))
 		detail_vb.add_child(tp)
 	_detail_tail_space()
+
+func _build_boss_skill_bar(id: String, stage: Stage) -> Control:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 5)
+	hb.custom_minimum_size = Vector2(250, 32)
+	var sks: Array = Stage.PEST_DEMO.boss_skills(id)
+	var btns: Array = []
+	var refresh := func(active_idx: int) -> void:
+		for i in btns.size():
+			var b: Button = btns[i]
+			if i == active_idx:
+				var on := sb(Color(1.0, 0.84, 0.34), Color(0.62, 0.38, 0.10), 9, 2)
+				on.content_margin_left = 3
+				on.content_margin_right = 3
+				on.content_margin_top = 2
+				on.content_margin_bottom = 2
+				b.add_theme_stylebox_override("normal", on)
+				b.add_theme_stylebox_override("hover", on)
+				b.add_theme_stylebox_override("pressed", on)
+				b.add_theme_color_override("font_color", Color(0.38, 0.20, 0.04))
+				b.add_theme_color_override("font_hover_color", Color(0.38, 0.20, 0.04))
+			else:
+				var off := sb(Color(0.92, 0.84, 0.64), Color(0.58, 0.42, 0.22), 9, 2)
+				off.content_margin_left = 3
+				off.content_margin_right = 3
+				off.content_margin_top = 2
+				off.content_margin_bottom = 2
+				var hov := sb(Color(0.98, 0.90, 0.72), Color(0.72, 0.50, 0.20), 9, 2)
+				hov.content_margin_left = 3
+				hov.content_margin_right = 3
+				hov.content_margin_top = 2
+				hov.content_margin_bottom = 2
+				b.add_theme_stylebox_override("normal", off)
+				b.add_theme_stylebox_override("hover", hov)
+				b.add_theme_stylebox_override("pressed", off)
+				b.add_theme_color_override("font_color", INK)
+				b.add_theme_color_override("font_hover_color", INK)
+	for i in sks.size():
+		var b := Button.new()
+		b.text = str(sks[i]["short"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 32)
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", G.font_bold)
+		b.add_theme_font_size_override("font_size", 12)
+		var idx := i
+		b.pressed.connect(func(): stage.select_boss_skill(idx))
+		hb.add_child(b)
+		btns.append(b)
+	stage.boss_skill_changed.connect(refresh)
+	refresh.call(stage.boss_skill_idx)
+	return hb
 
 func _stat_row(rw: Dictionary) -> Control:
 	var hb := HBoxContainer.new()
@@ -629,36 +693,60 @@ class Card extends Control:
 			draw_string(G.font_bold, Vector2(0, 124), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(0.35, 0.22, 0.08))
 
 class Stage extends Control:
+	signal boss_skill_changed(idx: int)
 	const A = preload("res://scripts/almanac_data.gd")
 	const UI2 = preload("res://scripts/ui.gd")
 	const DEMO = preload("res://scripts/almanac_demo.gd")
+	const PEST_DEMO = preload("res://scripts/almanac_pest_demo.gd")
 	var id := ""
 	var locked := false
 	var pending := false
 	var t := 0.0
 	var click_t := -1.0
-	var demo_t := 0.0          # v2.5.5 60种植物专属实时弹道/技能演示计时
+	var demo_t := 0.0          # v2.5.5 植物弹道 + v2.5.9 全害虫/首领技能演示计时
 	var demo_hit := 0.0
 	var last_id := ""
+	var boss_skill_idx := 0
 	func _init() -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		clip_contents = true
-	func trigger_demo() -> void:
+	func select_boss_skill(idx: int) -> void:
+		boss_skill_idx = posmod(idx, 3)
 		click_t = 0.0
 		demo_t = 0.01
 		demo_hit = 0.0
-		G.play(DEMO.demo_sound(id, A.kind_of(id)), 0.05)
+		boss_skill_changed.emit(boss_skill_idx)
+		G.play(PEST_DEMO.demo_sound(id, "boss", boss_skill_idx), 0.05)
+	func trigger_demo() -> void:
+		var kind := A.kind_of(id)
+		if kind == "boss":
+			select_boss_skill(boss_skill_idx + 1)
+			return
+		click_t = 0.0
+		demo_t = 0.01
+		demo_hit = 0.0
+		G.play(DEMO.demo_sound(id, kind, boss_skill_idx), 0.05)
 	func _process(delta: float) -> void:
 		t += delta
+		var kind := A.kind_of(id)
 		if id != last_id:
 			last_id = id
-			demo_t = 0.01 if not locked else 0.0
+			var cli_dt := G.arg_value("--almanac-demo-t", "")
+			demo_t = (float(cli_dt) if cli_dt != "" else 0.01) if not locked else 0.0
 			demo_hit = 0.0
 		if click_t >= 0.0:
 			click_t += delta
 			if click_t > 0.65:
 				click_t = -1.0
-		if demo_t > 0.0:
+		if not locked and (kind == "pest" or kind == "boss"):
+			var dur := PEST_DEMO.demo_duration(kind)
+			demo_t += delta
+			if demo_t >= dur:
+				demo_t = fmod(demo_t, dur) + 0.01
+				if kind == "boss":
+					boss_skill_idx = (boss_skill_idx + 1) % 3
+					boss_skill_changed.emit(boss_skill_idx)
+		elif demo_t > 0.0:
 			demo_t += delta
 			if demo_t > DEMO.DEMO_DURATION:
 				demo_t = 0.0
@@ -689,8 +777,19 @@ class Stage extends Control:
 		var key := A.sprite_key(id)
 		var kind := A.kind_of(id)
 		var is_plant := (kind == "plant")
-		# 植物演示时站位偏左，右侧留出迷你演武区给专属弹道与靶子
-		var area := Rect2(14, 24, size.x * 0.54, size.y * 0.72 - 24) if is_plant else Rect2(26, 22, size.x - 52, size.y * 0.74 - 22)
+		var is_enemy := (kind == "pest" or kind == "boss")
+		# 植物演示偏左，害虫/首领演示偏右（面朝左侧目标植物），道具居中
+		var floor_y := size.y * 0.8
+		var area := Rect2(26, 22, size.x - 52, size.y * 0.74 - 22)
+		if is_plant:
+			area = Rect2(14, 24, size.x * 0.54, size.y * 0.72 - 24)
+		elif kind == "pest":
+			area = Rect2(size.x * 0.44, floor_y - 118.0, size.x * 0.50, 122.0)
+		elif kind == "boss":
+			area = Rect2(size.x * 0.36, floor_y - 122.0, size.x * 0.58, 126.0)
+		var cx := area.position.x + area.size.x * 0.5
+		if not locked and is_enemy:
+			PEST_DEMO.draw_bg(self, id, kind, area, size, floor_y, t, demo_t, boss_skill_idx)
 		var phase := 0.0
 		var atk := -1
 		var extra := 1.0
@@ -708,32 +807,56 @@ class Stage extends Control:
 					atk = f2 if f2 < na else -1
 					if demo_t <= 0.0:
 						demo_t = 0.01
-			elif kind == "pest" or kind == "boss":
+			elif is_enemy:
 				phase = t * (15.0 if (id == "ant" or id == "caterpillar_small") else 12.0)
 			elif id == "dewdrop":
 				extra = 1.0 + sin(t * 4.0) * 0.06
 				bob = sin(t * 2.4) * 4.0
 			else:
 				bob = sin(t * 2.4) * 2.0
-		var floor_y := size.y * 0.8
-		var cx := area.position.x + area.size.x * 0.5
-		var pivot := Vector2(cx, floor_y)
-		if click_t >= 0.0 and click_t < 0.45:
-			var k := sin(click_t / 0.45 * PI) * 0.12
-			var xf := Transform2D(0.0, Vector2(1.0 + k, 1.0 - k), 0.0, Vector2.ZERO)
-			xf.origin = pivot - xf.basis_xform(pivot)
-			draw_set_transform_matrix(xf)
-		var tgt := area
-		tgt.position.y += bob
-		G.draw_shadow(self, Vector2(cx, floor_y), 52.0 if is_plant else 62.0, 12.0, 0.5)
-		A.draw_entry(self, id, tgt, phase, locked, atk, extra)
-		draw_set_transform_matrix(Transform2D.IDENTITY)
-		# v2.5.5 全部 60 种植物独立专属弹道/技能演示
+		var pst := {}
+		if not locked and is_enemy:
+			pst = PEST_DEMO.get_state(id, kind, t, demo_t, boss_skill_idx)
+		var off: Vector2 = pst.get("offset", Vector2.ZERO)
+		var sc_v: Vector2 = pst.get("scale", Vector2.ONE)
+		var rot: float = float(pst.get("rot", 0.0))
+		var alpha: float = float(pst.get("alpha", 1.0))
+		var tint: Color = pst.get("tint", Color.WHITE)
+		var flip_x: bool = bool(pst.get("flip_x", false))
+		var hide_main: bool = bool(pst.get("hide_main", false))
+		var sh_sc: float = float(pst.get("shadow_scale", 1.0))
+		var spr_ov: String = str(pst.get("spr", ""))
+		var pivot := Vector2(cx + off.x, floor_y + off.y)
+		if not hide_main:
+			var sh_w := (52.0 if is_plant else (50.0 if kind == "pest" else 64.0)) * sh_sc
+			G.draw_shadow(self, Vector2(cx + off.x, floor_y), sh_w, 10.5 * sh_sc, 0.45 * alpha)
+			var sx := sc_v.x * (-1.0 if flip_x else 1.0)
+			var sy := sc_v.y
+			if click_t >= 0.0 and click_t < 0.45:
+				var k := sin(click_t / 0.45 * PI) * 0.12
+				sx *= (1.0 + k)
+				sy *= (1.0 - k)
+			if not is_equal_approx(sx, 1.0) or not is_equal_approx(sy, 1.0) or not is_equal_approx(rot, 0.0):
+				var xf := Transform2D(rot, Vector2(sx, sy), 0.0, Vector2.ZERO)
+				xf.origin = pivot - xf.basis_xform(pivot)
+				draw_set_transform_matrix(xf)
+			var tgt := area
+			tgt.position += Vector2(off.x, off.y + bob)
+			if is_enemy and not locked:
+				var draw_key := spr_ov if spr_ov != "" else key
+				var ex := extra * (0.62 if (id == "caterpillar_small" and spr_ov == "") else 1.0)
+				G.draw_spr_fit(self, draw_key, tgt, phase, Color(tint.r, tint.g, tint.b, alpha), atk, ex)
+			else:
+				A.draw_entry(self, id, tgt, phase, locked, atk, extra)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
 		if not locked and is_plant:
 			DEMO.draw_plant_demo(self, id, area, size, floor_y, t, demo_t)
+		elif not locked and is_enemy:
+			PEST_DEMO.draw_fg(self, id, kind, area, size, floor_y, t, demo_t, boss_skill_idx, pending)
 		elif not locked and demo_t > 0.0:
 			DEMO.draw_other_demo(self, id, kind, cx, floor_y, demo_t)
-		draw_string(G.font, Vector2(0, size.y - 14), "点击演示技能与弹道" if is_plant else "点一下试试技能", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.2, 0.35, 0.1, 0.85))
+		var hint := "点击演示技能与弹道" if is_plant else ("点击重放技能演示" if kind == "pest" else ("点击切换招式 · 下方可直选" if kind == "boss" else "点一下试试效果"))
+		draw_string(G.font, Vector2(0, size.y - 12), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14 if kind == "boss" else 15, Color(0.2, 0.35, 0.1, 0.85))
 		if pending:
 			UI2.draw_lock_badge(self, Vector2(size.x * 0.5, 22), A.short_hint(id), 15)
 
