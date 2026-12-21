@@ -38,8 +38,9 @@ func _ready() -> void:
 		chapter = int(D.level_at(nxt)["ch"])
 	sel = nxt if int(D.level_at(nxt)["ch"]) == chapter else _first_of(chapter)
 	chap_lbl = UI.label("", 40, Color(1.0, 0.93, 0.4), true, 10)
-	chap_lbl.position = Vector2(28, 10)
-	chap_lbl.size = Vector2(560, 60)
+	chap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	chap_lbl.position = Vector2(28, 12)
+	chap_lbl.size = Vector2(470, 58)
 	add_child(chap_lbl)
 	tab_prev_btn = UI.button_variant("◀", Vector2(40, 40), 18, "secondary")
 	tab_prev_btn.position = Vector2(16, 82)
@@ -305,8 +306,8 @@ func _draw() -> void:
 	G.draw_mirror(self, tex, o.x, 0.0)
 	draw_rect(Rect2(-o.x, 0, 1280 + o.x * 2.0, 720), Color(0, 0, 0, 0.18))
 	draw_style_box(UI.wood("wood_bar"), Rect2(-o.x + 4, 4, 1280 + o.x * 2.0 - 8, 130))
-	draw_string(G.font_bold, Vector2(510, 30), "★ %d / %d" % [G.total_stars(), D.LEVELS.size() * 3], HORIZONTAL_ALIGNMENT_RIGHT, 380, 30, Color(1.0, 0.85, 0.25))
-	draw_string(G.font_bold, Vector2(510, 62), "植物 %d / %d  卡槽 %d" % [G.owned.size(), D.PLANT_ORDER.size(), G.slots], HORIZONTAL_ALIGNMENT_RIGHT, 380, 18, Color(1, 1, 0.9))
+	draw_string(G.font_bold, Vector2(450, 35), "★ %d / %d" % [G.total_stars(), D.LEVELS.size() * 3], HORIZONTAL_ALIGNMENT_RIGHT, 326, 28, Color(1.0, 0.85, 0.25))
+	draw_string(G.font_bold, Vector2(450, 64), "植物 %d / %d  卡槽 %d" % [G.owned.size(), D.PLANT_ORDER.size(), G.slots], HORIZONTAL_ALIGNMENT_RIGHT, 326, 18, Color(1, 1, 0.9))
 	var lvls := _chapter_levels(chapter)
 	# 小路
 	for k in lvls.size() - 1:

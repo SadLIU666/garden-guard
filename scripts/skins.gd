@@ -30,7 +30,7 @@ func _ready() -> void:
 			on_close.call())
 	seeds_lbl = UI.label("", 23, Color(1, 0.95, 0.6), true, 6)
 	var seeds_bar := UI.coin_row(seeds_lbl, 28, true)
-	seeds_bar.position = Vector2(0, 92)
+	seeds_bar.position = Vector2(0, 76)   # GB-56：上移 16px，避开左侧面板右上角的装饰绿叶
 	seeds_bar.size = Vector2(1280, 36)
 	add_child(seeds_bar)
 	var left := PanelContainer.new()
@@ -55,6 +55,10 @@ func _ready() -> void:
 	side.custom_minimum_size = Vector2(504, 566)
 	side.clip_contents = true
 	side.add_theme_stylebox_override("panel", UI.wood("wood_panel", 20.0))
+	# GB-56：木框厚度约 40px，底部内容边距加大，避免底部说明文字压在木框上
+	var ssb: StyleBox = side.get_theme_stylebox("panel").duplicate()
+	ssb.content_margin_bottom = 52.0
+	side.add_theme_stylebox_override("panel", ssb)
 	add_child(side)
 	detail = VBoxContainer.new()
 	detail.add_theme_constant_override("separation", 6)
@@ -91,7 +95,7 @@ func _rebuild() -> void:
 	var cur := G.skin_of(sel)
 	var ssc := ScrollContainer.new()
 	ssc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ssc.custom_minimum_size = Vector2(448, 250)
+	ssc.custom_minimum_size = Vector2(448, 170)   # GB-56：给下方「当前：…」「点皮肤：…」两行说明留出空间，避免被面板底部裁切
 	ssc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	UI.touch_scroll(ssc)
 	detail.add_child(ssc)

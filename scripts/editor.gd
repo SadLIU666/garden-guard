@@ -66,6 +66,10 @@ func _panel(pos: Vector2, sz: Vector2, scrollable: bool = false) -> VBoxContaine
 	pc.custom_minimum_size = sz
 	pc.clip_contents = true
 	pc.add_theme_stylebox_override("panel", UI.wood("wood_panel", 20.0))
+	# GB-56：木框厚度约 40px，底部内容边距加大，避免底部提示文字压在木框上
+	var psb: StyleBox = pc.get_theme_stylebox("panel").duplicate()
+	psb.content_margin_bottom = 52.0
+	pc.add_theme_stylebox_override("panel", psb)
 	add_child(pc)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
@@ -314,7 +318,7 @@ func _build_right() -> void:
 			_build_right())
 		g.add_child(b)
 	var rsc := _scroll(g, right_vb)
-	rsc.custom_minimum_size = Vector2(0, 355)
+	rsc.custom_minimum_size = Vector2(0, 290)   # GB-56：给下方提示「全部植物可选…」留出空间，避免被面板底部裁切
 	right_vb.add_child(rsc)
 	var tip := UI.label("全部植物可选；挂锁表示尚未在主线获得", 14, INK2)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

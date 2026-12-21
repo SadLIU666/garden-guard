@@ -526,6 +526,7 @@ static func stars_box(game) -> Control:
 	return vb
 
 static func show_end_panel(game) -> void:
+	G.set_end_panel_open(true)
 	if game.state == "won" and not game.won_reward.is_empty():
 		var rp = RewardS.new()
 		rp.reward = game.won_reward

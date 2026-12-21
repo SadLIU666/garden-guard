@@ -2894,6 +2894,7 @@ func _boss_intro_slowmo() -> void:
 		Engine.time_scale = keep
 
 func _exit_tree() -> void:
+	G.set_end_panel_open(false)
 	# v2.1.1：切换关卡（下一关/重玩）时，旧战斗是 queue_free 延迟释放的，
 	# 它的 _exit_tree 在新战斗 _ready 之后才执行；此时不能再把倍速重置，
 	# 否则新关卡 battle_speed_on=false、time_scale=1，倍速按钮看起来“没用”。

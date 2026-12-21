@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.6.0"
+const VERSION := "v2.6.1"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const BASE := Vector2(1280, 720)
 const ACH = preload("res://scripts/achievements.gd")
@@ -45,6 +45,7 @@ const GAME_SPEEDS := [1.0, 1.5, 2.0, 3.0]
 var game_speed := 1.0
 var battle_speed_on := false   # 战斗中且不在教学时为 true
 var reward_screen_open := false
+var end_panel_open := false    # GB-56：战后结算面板打开时，成就提示挪到右下角，不再盖住结算内容
 var _hs_until := 0.0
 var _hs_last := -10.0
 var _last_play := {}
@@ -975,6 +976,11 @@ func unlock_ach(id: String) -> void:
 	play("unlock", 0.0)
 
 # 奖励画面打开时，把已经弹出的成就提示挪到右下角
+func set_end_panel_open(v: bool) -> void:
+	end_panel_open = v
+	if v:
+		move_toasts_for_reward()
+
 func move_toasts_for_reward() -> void:
 	var vs := view_size()
 	var i := 0
@@ -1039,8 +1045,9 @@ func _show_toast(a: Dictionary) -> void:
 		if m.get("current") != null and m.current.has_method("toggle_pause"):
 			in_game = true
 	var y1 := (136.0 if in_game else 14.0) + 74.0 * float(_toasts.size())
-	if reward_screen_open:
+	if reward_screen_open or end_panel_open:
 		# 奖励画面顶部是“获得新植物！”标题，成就提示改到右下角，不再挡住标题
+		# 战后结算面板同理（成就提示会盖住星星 / 本局最佳植物卡片）
 		y1 = view_size().y - pc.size.y - 16.0 - 80.0 * float(_toasts.size())
 	pc.position = Vector2(x, y0)
 	_toasts.append(pc)

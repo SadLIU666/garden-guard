@@ -91,9 +91,10 @@ func _ready() -> void:
 	count_lbl.size = Vector2(200, 36)
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(count_lbl)
-	var back := UI.button_variant("← 返回", Vector2(134, 50), 22, "back")
-	back.position = Vector2(1122, 24)
-	back.size = Vector2(130, 50)
+	# GB-56：16:9 开启帧率时右上角 FPS 徽章约占 x 1185~1268，返回按钮右缘须留在其左侧
+	var back := UI.button_variant("← 返回", Vector2(116, 50), 22, "back")
+	back.position = Vector2(1058, 24)
+	back.size = Vector2(116, 50)
 	back.pressed.connect(close)
 	add_child(back)
 	_build_left()
