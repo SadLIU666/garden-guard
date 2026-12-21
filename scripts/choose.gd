@@ -262,14 +262,13 @@ func _ready() -> void:
 			G.play("deny", 0.1))
 	var rec_b := UI.button_variant("推荐阵容", Vector2(145, 35), 16, "secondary")
 	rec_b.pressed.connect(func():
-		var arr := []
-		for pid in G.recommend_lineup(game.level_idx):
-			if pool.has(pid) and arr.size() < slots and not arr.has(pid):
-				arr.append(pid)
+		# 每次点击都按本关重新计算，与当前已选 / 清空状态无关
+		var arr: Array = G.recommend_lineup(game.level_idx, game.level, pool, slots)
 		if not arr.is_empty():
-			game.cards = arr
+			game.cards = arr.duplicate()
 			G.play("card")
 			_changed()
+			_show_recommend_tip(arr)
 		else:
 			G.play("deny", 0.1))
 	quick_row.add_child(last_b)
@@ -383,7 +382,22 @@ func _changed() -> void:
 	for c in cards_ui.values():
 		c.queue_redraw()
 
+func _show_recommend_tip(arr: Array) -> void:
+	var R = preload("res://scripts/recommend.gd")
+	info_name.text = "推荐阵容 · %d 种" % arr.size()
+	info_desc.text = R.summary(game.level, arr)
+	_fit_info_desc()
+
+# 说明文字超过两行时逐级缩小字号，保证完整显示、不被裁切
+func _fit_info_desc() -> void:
+	var f: Font = info_desc.get_theme_font("font")
+	var fs := 15
+	while fs > 11 and f.get_multiline_string_size(info_desc.text, HORIZONTAL_ALIGNMENT_LEFT, 296, fs).y > fs * 2.9:
+		fs -= 1
+	info_desc.add_theme_font_size_override("font_size", fs)
+
 func _show_info(pid: String) -> void:
+	info_desc.add_theme_font_size_override("font_size", 15)
 	var pd: Dictionary = D.PLANTS[pid]
 	var tag := ""
 	if counter_map.has(pid):

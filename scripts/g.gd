@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const D = preload("res://scripts/data.gd")
 const SAVE_VERSION := 4
-const VERSION := "v2.6.1"
+const VERSION := "v2.6.2"
 const REPO_URL := "https://github.com/SadLIU666/garden-guard"
 const BASE := Vector2(1280, 720)
 const ACH = preload("res://scripts/achievements.gd")
@@ -1617,35 +1617,21 @@ func note_level_fail(idx: int) -> void:
 func fails_of(idx: int) -> int:
 	return int(level_fails.get(idx, 0))
 
-func recommend_lineup(idx: int) -> Array:
-	# 免费推荐阵容：关卡奖励植物 + 已有强力单位，最多 slots 个
-	var out: Array = []
-	var prefer := ["dew", "burr", "shell", "frost", "chili", "bell", "bamboo", "mint", "vine", "berry", "reed", "glow", "twin"]
-	if idx >= 0 and idx < D.LEVELS.size():
-		var rw: Dictionary = D.LEVELS[idx].get("reward", {})
-		if rw.has("plant") and owned.has(rw["plant"]):
-			out.append(rw["plant"])
-		# 雾夜优先加月光菇/灯笼
-		if D.theme_of(D.LEVELS[idx]) in D.NIGHT_THEMES:
-			for p in ["glow", "lantern", "moss"]:
-				if owned.has(p) and not out.has(p):
-					out.append(p)
-		if D.LEVELS[idx].get("water", false) or D.theme_of(D.LEVELS[idx]) == 5:
-			for p in ["reed", "bubble", "hyacinth"]:
-				if owned.has(p) and not out.has(p):
-					out.append(p)
-	for p in prefer:
-		if owned.has(p) and not out.has(p):
-			out.append(p)
-		if out.size() >= slots:
-			break
-	# 不足时用任意已拥有的
-	for p in owned:
-		if out.size() >= slots:
-			break
-		if not out.has(p):
-			out.append(p)
-	return out.slice(0, slots)
+func recommend_lineup(idx: int, lv: Dictionary = {}, pool: Array = [], n: int = -1) -> Array:
+	# v2.6.2：按本关地形 / 规则 / 害虫生成推荐阵容（见 recommend.gd）
+	var R = preload("res://scripts/recommend.gd")
+	if lv.is_empty():
+		if idx == D.CUSTOM_IDX and not custom_level.is_empty():
+			lv = custom_level
+		else:
+			lv = D.level_at(idx)
+	if pool.is_empty():
+		pool = owned_plants()
+	if n < 0:
+		n = D.MAX_SLOTS if has_arg("--force-unlock") else slots
+		if lv.has("slots"):
+			n = mini(n, int(lv["slots"]))
+	return R.recommend(lv, pool, n, idx)
 
 func season_key() -> String:
 	return D.iso_week_key()

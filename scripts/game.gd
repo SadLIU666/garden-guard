@@ -786,7 +786,7 @@ func _update_auras() -> void:
 			var p = grid[r][c]
 			if p == null:
 				continue
-			if p.kind == "marigold" or p.kind == "ember" or p.kind == "lantern":
+			if p.kind == "marigold" or p.kind == "ember" or p.kind == "lantern" or p.kind == "glowcap":
 				for dr in range(-1, 2):
 					for dc in range(-1, 2):
 						var rr := r + dr
@@ -2878,7 +2878,7 @@ func _back() -> void:
 		main.show_select(int(level["ch"]))
 
 func _apply_hint_and_retry() -> void:
-	var line := G.recommend_lineup(level_idx)
+	var line := G.recommend_lineup(level_idx, level, G.owned_plants(), slot_count())
 	if not line.is_empty():
 		G.loadout = line.duplicate()
 		G.save_game()
