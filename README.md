@@ -1,6 +1,6 @@
 # 花园守卫战 Garden Guard
 
-![版本](https://img.shields.io/badge/版本-v2.6.2-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
+![版本](https://img.shields.io/badge/版本-v2.6.3-5a9e3a) ![引擎](https://img.shields.io/badge/Godot-4.8-478cbf) ![许可](https://img.shields.io/badge/许可-MIT-yellow) ![平台](https://img.shields.io/badge/平台-Windows%20|%20Android%20|%20网页%20|%20Linux-8a5a2b)
 
 一款原创的草坪塔防小游戏：害虫军团来袭！种下各种奇妙植物，收集清晨的露珠，守护你的花园。
 
@@ -10,18 +10,22 @@
 
 | 平台 | 下载 | 大小 |
 | --- | --- | --- |
-| 🪟 Windows 安装包 | [GardenGuard-2.6.2-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.2/GardenGuard-2.6.2-Windows-Setup.exe) | 约 140 MB |
-| 🪟 Windows 免安装版 | [GardenGuard-2.6.2-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.2/GardenGuard-2.6.2-Windows-Portable.zip) | 约 151 MB |
-| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.6.2-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.2/GardenGuard-2.6.2-Android.apk) | 约 144 MB |
-| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.6.2-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.2/GardenGuard-2.6.2-Android-armv7-32bit.apk) | 约 145 MB |
-| 🐧 Linux | [GardenGuard-2.6.2-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.2/GardenGuard-2.6.2-Linux-x86_64.zip) | 约 145 MB |
+| 🪟 Windows 安装包 | [GardenGuard-2.6.3-Windows-Setup.exe](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.3/GardenGuard-2.6.3-Windows-Setup.exe) | 约 140 MB |
+| 🪟 Windows 免安装版 | [GardenGuard-2.6.3-Windows-Portable.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.3/GardenGuard-2.6.3-Windows-Portable.zip) | 约 151 MB |
+| 🤖 安卓 APK（64 位，推荐） | [GardenGuard-2.6.3-Android.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.3/GardenGuard-2.6.3-Android.apk) | 约 144 MB |
+| 🤖 安卓 APK（32 位旧手机） | [GardenGuard-2.6.3-Android-armv7-32bit.apk](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.3/GardenGuard-2.6.3-Android-armv7-32bit.apk) | 约 145 MB |
+| 🐧 Linux | [GardenGuard-2.6.3-Linux-x86_64.zip](https://github.com/SadLIU666/garden-guard/releases/download/v2.6.3/GardenGuard-2.6.3-Linux-x86_64.zip) | 约 145 MB |
 | 🌐 网页版（直接在浏览器里玩） | **https://sadliu666.github.io/garden-guard/** | 首次加载约 112 MB |
 
 所有文件都在 [Releases 页面](https://github.com/SadLIU666/garden-guard/releases)。
 
 > - Windows 安装包没有数字签名，第一次运行时如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。
-> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.6.2 与旧版使用同一签名，可以直接覆盖安装，存档保留。
+> - 安卓需要在系统设置里允许「安装未知来源应用」。支持 Android 7.0 及以上，横屏游玩。v2.6.3 与旧版使用同一签名，可以直接覆盖安装，存档保留。
 > - 网页版建议用电脑或平板上的 Chrome / Edge / Firefox / Safari 打开。
+
+## v2.6.3 更新
+- **全 60 种植物 × 68 种害虫（含 8 大 Boss）差异化受击与啃咬动作**：植物受击分化为防御微震、寒霜细颤、火焰晃动、雷电电震、水生/产露 Q 弹果冻摇晃、叶片弹性后仰 6 大风格并配对应碎屑粒子与受击闪光；害虫啃咬分化为 8 大 Boss 蓄力重砸撕咬、重甲后撤猛撞、飞行俯冲啄咬、敏捷纵跃猛扑、蠕虫/蜗牛伸缩拱咬、钻地低伏掘咬 6 大风格，均采用纯视觉矩阵叠加，绝不漂移坐标与碰撞。
+- **100% 全角色专属随机战斗飘字（克制防刷屏）**：为全部 60 种植物与 68 种害虫/Boss 逐一编写 6 条贴合自身名称、外形与技能的俏皮中文台词，并按角色与濒危血量配色区分；采用全局同屏硬上限 3 条、全局最小间隔 1.1~1.5 秒、单实体 5.5~8.0 秒独立冷却的克制节流机制，满屏混战时零星点缀不挡视线。
 
 ## v2.6.2 更新
 - **全 104 关「推荐阵容」彻底重构（精准克制 + 差异化流派）**：严格按本关地形与规则（水路、屋脊、浓雾、寒潮、夜晚/不掉露珠等）及全部波次害虫与首领动态匹配克制植物，钻地（18/18 关全覆盖）、对空、破甲、火系破壳、显形驱雾、潜水、屋脊抛投等 100% 精准覆盖；并结合章节主题、波次节奏与已解锁植物在冰冻、火焰、雷电、穿透、召唤近战、孢子、抛投、护盾等流派间轮换（104 关共生成 102 套不同阵容），彻底告别每关雷同。

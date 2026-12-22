@@ -121,7 +121,10 @@ func _ready() -> void:
 		"lash": dur = 0.22
 		"beam": dur = 0.32
 		"cloud": dur = 0.9
-		"chew": dur = 0.3
+		"chew": dur = 0.34
+		"hit_debris": dur = 0.48
+		"bite_burst": dur = 0.36
+		"banter": dur = 1.45
 		"skill_tag": dur = 1.65
 		"ultra_beam": dur = 0.65
 		"ice_pillars": dur = 0.95
@@ -430,10 +433,97 @@ func _draw() -> void:
 				draw_circle(Vector2(cx, cy), rr, Color(0.72, 0.58, 0.88, 0.32 * ik))
 				draw_circle(Vector2(cx - 4, cy - 4), rr * 0.5, Color(0.88, 0.8, 0.98, 0.25 * ik))
 		"chew":
-			# 啃咬：小碎叶屑
+			# 啃咬：旋转小碎叶屑
+			for s in seeds.slice(0, 4):
+				var cp: Vector2 = Vector2(s[0].x * 24.0 * k, -14.0 * (0.45 + absf(s[0].y)) * sin(k * PI) + 18.0 * k * k)
+				var rot: float = s[2] + k * 7.5
+				var sz: float = (1.0 - 0.35 * k) * 4.2
+				draw_colored_polygon(PackedVector2Array([cp + Vector2(-sz, 0).rotated(rot), cp + Vector2(0, -sz * 0.52).rotated(rot), cp + Vector2(sz, 0).rotated(rot), cp + Vector2(0, sz * 0.52).rotated(rot)]), Color(col.r, col.g, col.b, ik))
+		"hit_debris":
+			# 植物受击 6 类差异化轻量碎屑（2~4 片，抛物线 + 缩放淡出）
+			var cnt := 4 if text != "armor" else 3
+			for s in seeds.slice(0, cnt):
+				var vx: float = s[0].x * (30.0 if text == "fire" or text == "electric" else 26.0)
+				var arc_h: float = (18.0 + absf(s[0].y) * 14.0) * sin(k * PI)
+				var grav: float = (-16.0 * k if text == "fire" else 24.0 * k * k)
+				var dp := Vector2(vx * k, -arc_h + grav)
+				var sc := (1.0 - 0.45 * k)
+				var rot: float = s[2] + k * 8.5
+				match text:
+					"armor":
+						# 硬壳碎甲片 + 金石反震星芒
+						var sz := 4.5 * sc
+						draw_colored_polygon(PackedVector2Array([dp + Vector2(-sz, -sz * 0.5).rotated(rot), dp + Vector2(sz, -sz * 0.3).rotated(rot), dp + Vector2(sz * 0.6, sz * 0.7).rotated(rot), dp + Vector2(-sz * 0.7, sz * 0.5).rotated(rot)]), Color(col.r, col.g, col.b, ik))
+						DUstar(dp * 0.6, 5.5 * ik, Color(1.0, 0.96, 0.72, 0.85 * ik), rot)
+					"frost":
+						# 淡蓝棱形冰晶碎屑
+						var sz := 5.2 * sc
+						draw_colored_polygon(PackedVector2Array([dp + Vector2(0, -sz).rotated(rot), dp + Vector2(sz * 0.55, 0).rotated(rot), dp + Vector2(0, sz).rotated(rot), dp + Vector2(-sz * 0.55, 0).rotated(rot)]), Color(col.r, col.g, col.b, 0.92 * ik))
+						draw_circle(dp, 1.8 * sc, Color(1, 1, 1, 0.85 * ik))
+					"fire":
+						# 炽热火星爆溅
+						draw_circle(dp, 4.4 * sc, Color(col.r, col.g, col.b, 0.9 * ik))
+						draw_circle(dp, 2.2 * sc, Color(1.0, 0.96, 0.65, ik))
+					"electric":
+						# 高频电弧火花折线
+						var dir := Vector2(cos(rot), sin(rot)) * (8.5 * sc)
+						var perp := Vector2(-dir.y, dir.x) * 0.35
+						draw_polyline(PackedVector2Array([dp - dir * 0.5, dp + perp, dp + dir]), Color(col.r, col.g, col.b, ik), 2.2, true)
+						draw_circle(dp, 2.0 * sc, Color(1.0, 1.0, 0.85, ik))
+					"water":
+						# 晶莹水珠/露滴飞溅
+						var r := 4.3 * sc
+						draw_circle(dp, r, Color(col.r, col.g, col.b, 0.88 * ik))
+						draw_circle(dp + Vector2(-r * 0.3, -r * 0.3), r * 0.36, Color(1, 1, 1, 0.9 * ik))
+					_:
+						# 迷你绿叶/花瓣碎屑
+						var sz := 5.4 * sc
+						draw_colored_polygon(PackedVector2Array([dp + Vector2(-sz, 0).rotated(rot), dp + Vector2(0, -sz * 0.55).rotated(rot), dp + Vector2(sz, 0).rotated(rot), dp + Vector2(0, sz * 0.55).rotated(rot)]), Color(col.r, col.g, col.b, 0.95 * ik))
+						draw_line(dp + Vector2(-sz * 0.7, 0).rotated(rot), dp + Vector2(sz * 0.7, 0).rotated(rot), Color(1, 1, 1, 0.35 * ik), 1.0)
+		"bite_burst":
+			# 重甲/Boss 咬合冲击波 + 碎屑爆发
+			var rr := (12.0 + 26.0 * k) * maxf(amount, 0.8)
+			draw_arc(Vector2.ZERO, rr, PI * 0.65, PI * 1.35, 12, Color(col.r, col.g, col.b, 0.85 * ik), 3.6 * ik + 1.0)
+			draw_arc(Vector2.ZERO, rr * 0.7, PI * 0.72, PI * 1.28, 10, Color(1.0, 0.96, 0.78, 0.9 * ik), 2.2 * ik + 0.5)
 			for s in seeds.slice(0, 5):
-				var cp: Vector2 = Vector2(s[0].x * 18.0 * k, -10.0 * absf(s[0].y) * sin(k * PI) + 14.0 * k * k)
-				draw_rect(Rect2(cp - Vector2(2.5, 1.5), Vector2(5, 3)), Color(0.45, 0.75, 0.3, ik))
+				var bp: Vector2 = s[0] * (10.0 + 26.0 * k) * maxf(amount, 0.8)
+				draw_line(bp * 0.5, bp, Color(col.r, col.g, col.b, ik), 2.4 * ik + 0.6)
+		"banter":
+			# 漫画感俏皮随机受击/啃咬飘字（紧凑圆角气泡 + 深色描边 + 弹性缩放 + 轻柔上浮）
+			var f: Font = G.font_bold
+			var is_boss_tag := amount >= 1.5
+			var fs := 15 if is_boss_tag else 13
+			var pop := 1.0
+			if k < 0.14:
+				pop = lerpf(0.52, 1.14, k / 0.14)
+			elif k < 0.24:
+				pop = lerpf(1.14, 1.0, (k - 0.14) / 0.10)
+			var a := clampf(k * 9.0, 0.0, 1.0) * (1.0 if k < 0.68 else clampf((1.0 - k) / 0.32, 0.0, 1.0))
+			var rise := -22.0 * minf(1.0, k * 1.25)
+			var tw := maxf(54.0, float(text.length()) * float(fs) + 20.0)
+			var th := float(fs) + 11.0
+			draw_set_transform(Vector2(0, rise), 0.0, Vector2(pop, pop))
+			var rc := Rect2(-tw * 0.5, -th, tw, th)
+			var sb := StyleBoxFlat.new()
+			if is_boss_tag:
+				sb.bg_color = Color(0.24, 0.05, 0.04, 0.90 * a)
+			elif amount >= 0.95:
+				sb.bg_color = Color(0.20, 0.10, 0.03, 0.86 * a)
+			elif amount >= 0.75:
+				sb.bg_color = Color(0.25, 0.06, 0.08, 0.88 * a)
+			else:
+				sb.bg_color = Color(0.08, 0.15, 0.08, 0.84 * a)
+			sb.border_color = Color(col.r, col.g, col.b, 0.95 * a)
+			sb.set_border_width_all(2)
+			sb.set_corner_radius_all(9)
+			draw_style_box(sb, rc)
+			# 气泡底部小尖角
+			var tip_x := -6.0 if amount >= 0.95 else 6.0
+			draw_colored_polygon(PackedVector2Array([Vector2(tip_x - 4.0, -1.0), Vector2(tip_x + 4.0, -1.0), Vector2(tip_x, 5.0)]), sb.border_color)
+			var tc := Color(1.0, 0.95, 0.72, a) if is_boss_tag else (Color(1.0, 0.92, 0.62, a) if amount >= 0.95 else (Color(1.0, 0.86, 0.84, a) if amount >= 0.75 else Color(0.98, 1.0, 0.92, a)))
+			draw_string_outline(f, Vector2(-tw * 0.5, -6.5), text, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, 3, Color(0.06, 0.03, 0.02, 0.88 * a))
+			draw_string(f, Vector2(-tw * 0.5, -6.5), text, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, tc)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"lash":
 			draw_arc(Vector2.ZERO, 28.0, -PI * 0.5, PI * 0.5, 16, Color(col.r, col.g, col.b, 0.35 * ik), 14.0 * ik + 2.0)
 			draw_arc(Vector2.ZERO, 26.0, -PI * 0.5, PI * 0.5, 14, Color(0.85, 1.0, 0.6, ik), 6.0 * ik + 1.0)

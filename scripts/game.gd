@@ -178,11 +178,16 @@ var season_mod: Dictionary = {}  # v2.2 无尽赛季修饰
 const TutS = preload("res://scripts/tutorial.gd")
 const SettingsS = preload("res://scripts/settings.gd")
 const BattleSave = preload("res://scripts/battle_save.gd")
+const CB = preload("res://scripts/combat_banter.gd")
 var resume_snap: Dictionary = {}
 var _active_fx: Array = []
 var _active_nums: Array = []
+var _active_banter: Array = []
+var _banter_global_cd := 0.0
+const MAX_ACTIVE_BANTER := 3
+const MAX_SIDE_BANTER := 2
 const DECORATIVE_FX := {
-	"spark": true, "sparkle": true, "dust": true, "chew": true, "muzzle": true,
+	"spark": true, "sparkle": true, "dust": true, "chew": true, "hit_debris": true, "bite_burst": true, "muzzle": true,
 	"splash": true, "leaves": true, "ice": true, "fire": true, "shards": true, "ring": true, "shield": true,
 }
 var pause_btn: Button
@@ -1350,6 +1355,7 @@ func _draw_ambient() -> void:
 		draw_circle(p["p"], float(p["r"]) * (0.85 + 0.15 * mul), Color(col.r, col.g, col.b, col.a * mul))
 
 func _process(delta: float) -> void:
+	_banter_global_cd = maxf(0.0, _banter_global_cd - delta)
 	_tick_ambient(delta)
 	if G.dev and G.has_arg("--fx-demo"):
 		_fx_demo(delta)
@@ -2047,6 +2053,8 @@ func web_land(b) -> void:
 # 蝗虫大王踩地
 func boss_stomp(b) -> void:
 	G.haptic(45)
+	b.bite_pulse = 1.0
+	try_spawn_banter(b, true, true)
 	spawn_fx("ring", b.position + Vector2(0, 40))
 	G.play("boss_stomp")
 	add_shake(0.35, 9.0)
@@ -2155,6 +2163,109 @@ func spawn_fx(kind: String, pos: Vector2, c: Color = Color.WHITE):
 	fx.z_index = 300
 	world.add_child(fx)
 	return fx
+
+func spawn_hit_debris(pos: Vector2, style: String, c: Color) -> void:
+	var fx = spawn_fx("hit_debris", pos, c)
+	if fx != null:
+		fx.text = style
+
+func try_spawn_banter(ent, is_enemy: bool, force_boss: bool = false) -> void:
+	if ent == null or not is_instance_valid(ent) or demo:
+		return
+	if _banter_global_cd > 0.0:
+		return
+	if is_enemy:
+		if ent.bite_banter_cd > 0.0:
+			return
+	else:
+		if ent.banter_cd > 0.0:
+			return
+	var alive_b: Array = []
+	for old in _active_banter:
+		if is_instance_valid(old):
+			alive_b.append(old)
+	_active_banter = alive_b
+	if _active_banter.size() >= MAX_ACTIVE_BANTER:
+		return
+	var same_side := 0
+	for old in _active_banter:
+		var old_is_enemy: bool = old.amount >= 0.95
+		if old_is_enemy == is_enemy:
+			same_side += 1
+	if same_side >= MAX_SIDE_BANTER:
+		return
+	var is_boss_ent: bool = is_enemy and (force_boss or ent.is_boss())
+	var hp_ratio := 1.0
+	if not is_enemy:
+		hp_ratio = clampf(ent.hp / maxf(ent.max_hp, 1.0), 0.0, 1.0)
+	var chance := 0.19
+	if is_enemy:
+		if is_boss_ent:
+			chance = 0.28
+	else:
+		if hp_ratio < 0.30 and not ent.low_hp_banter_seen:
+			chance = 0.35
+	if randf() > chance:
+		if is_enemy:
+			ent.bite_banter_cd = randf_range(1.2, 2.0)
+		else:
+			ent.banter_cd = randf_range(1.2, 2.0)
+		return
+	_banter_global_cd = randf_range(1.1, 1.5)
+	var line := ""
+	var border_col := Color(0.75, 0.96, 0.55)
+	var tag_kind := 0.0
+	var pos: Vector2 = ent.position
+	if is_enemy:
+		ent.bite_banter_seen = true
+		ent.bite_banter_cd = randf_range(5.5, 8.0)
+		line = CB.pick_enemy_line(ent.kind)
+		if is_boss_ent:
+			border_col = Color(1.0, 0.42, 0.25)
+			tag_kind = 1.8
+			pos = ent.position + Vector2(randf_range(8.0, 26.0), -98.0 + ent.hop_y * 0.4)
+		else:
+			border_col = Color(1.0, 0.68, 0.22)
+			tag_kind = 1.0
+			pos = ent.position + Vector2(randf_range(16.0, 32.0), -62.0 + ent.hop_y * 0.55)
+	else:
+		ent.banter_seen = true
+		if hp_ratio < 0.30:
+			ent.low_hp_banter_seen = true
+		ent.banter_cd = randf_range(5.5, 8.0)
+		var has_arm: bool = ent.armor_hp > 0.0
+		line = CB.pick_plant_line(ent.kind, hp_ratio, has_arm)
+		if hp_ratio < 0.30 and not has_arm:
+			border_col = Color(1.0, 0.42, 0.42)
+			tag_kind = 0.8
+		elif has_arm or D.DEFENSIVE.has(ent.kind) or ent.kind == "shieldmoss":
+			border_col = Color(1.0, 0.85, 0.36)
+			tag_kind = 0.5
+		else:
+			border_col = Color(0.68, 0.96, 0.62)
+			tag_kind = 0.0
+		pos = ent.position + Vector2(randf_range(-30.0, -12.0), -58.0)
+	# 防重叠：若附近已有活跃飘字，轻柔向上错开
+	for _try in 3:
+		var clash := false
+		for old in _active_banter:
+			if absf(old.position.x - pos.x) < 96.0 and absf(old.position.y - pos.y) < 28.0:
+				pos.y -= 28.0
+				clash = true
+				break
+		if not clash:
+			break
+	pos.x = clampf(pos.x, LAWN_X - 20.0, LAWN_X + CW * COLS + 20.0)
+	pos.y = maxf(pos.y, LAWN_Y + 8.0)
+	var fx = FxS.new()
+	fx.kind = "banter"
+	fx.text = line
+	fx.col = border_col
+	fx.amount = tag_kind
+	fx.position = pos
+	fx.z_index = 315
+	world.add_child(fx)
+	_active_banter.append(fx)
 
 func spawn_lingering_fx(kind: String, pos: Vector2, c: Color = Color.WHITE, amt: float = 1.0):
 	# Phase 3 轻量地面余韵（上限 14 个，画在草坪层 z=25，不影响帧率）
@@ -3427,6 +3538,8 @@ func v3_enemy_skill(e, sk: String) -> void:
 					break
 
 func boss3_skill(b) -> void:
+	b.bite_pulse = 1.0
+	try_spawn_banter(b, true, true)
 	match b.kind:
 		"boss_mantis":
 			# 跨行换路 + 镰风斩

@@ -3,6 +3,7 @@ extends Node2D
 
 const D = preload("res://scripts/data.gd")
 const DU = preload("res://scripts/draw_util.gd")
+const CB = preload("res://scripts/combat_banter.gd")
 
 const STRAIGHT := ["seed", "ice", "bubble", "spore", "water", "ember"]   # 会被盾甲瓢虫的护盾挡住
 const PIERCE_ALL := ["blast", "mower", "freeze"]                          # 无视穹顶/雪球
@@ -78,6 +79,10 @@ var charge_left := 0.0
 var thorn_acc := 0.0
 var giant := false
 var eat_ph := 0.0
+var bite_blend := 0.0
+var bite_pulse := 0.0
+var bite_banter_cd := 0.0
+var bite_banter_seen := false
 var spawn_in := 0.0       # 刚被召唤：从地里钻出/从天上落下
 var nectar_carrier := false  # v2.4 发光精英虫：击杀必定掉落黄金花蜜
 var boss_enraged := false    # v2.4 首领半血狂暴阶段标记
@@ -302,6 +307,10 @@ func _process(delta: float) -> void:
 	slow_t = maxf(0.0, slow_t - delta)
 	boost_t = maxf(0.0, boost_t - delta)
 	sq = maxf(0.0, sq - delta * 7.0)
+	bite_banter_cd = maxf(0.0, bite_banter_cd - delta)
+	bite_pulse = maxf(0.0, bite_pulse - delta * 3.8)
+	var want_bite := 1.0 if (eating and hold_t <= 0.0 and trap_t <= 0.0 and not dead and not rolling) else 0.0
+	bite_blend = move_toward(bite_blend, want_bite, delta * (9.0 if want_bite > 0.5 else 7.5))
 	shield_flash = maxf(0.0, shield_flash - delta)
 	skill_anim = maxf(0.0, skill_anim - delta)
 	spawn_in = maxf(0.0, spawn_in - delta)
@@ -527,9 +536,22 @@ func _bite(p, delta: float, sf: float) -> void:
 	chomp_t -= delta
 	if chomp_t <= 0.0:
 		chomp_t = 0.5
+		bite_pulse = 1.0
 		G.play({"stag": "stag", "termite": "termite", "cutworm": "cutworm", "maggot": "maggot"}.get(kind, "chomp"), 0.12)
 		if is_instance_valid(p):
-			game.spawn_fx("chew", p.position + Vector2(18, -6), Color(0.55, 0.85, 0.4))
+			var bs := CB.enemy_bite_style(kind)
+			if bs == "boss":
+				var bf = game.spawn_fx("bite_burst", p.position + Vector2(14, -12), Color(1.0, 0.55, 0.22))
+				if bf != null:
+					bf.amount = 1.35
+			elif bs == "heavy":
+				var hf = game.spawn_fx("bite_burst", p.position + Vector2(16, -8), Color(1.0, 0.82, 0.42))
+				if hf != null:
+					hf.amount = 0.9
+			elif bs == "burrow":
+				game.spawn_fx("dust", p.position + Vector2(14, 14))
+			game.spawn_fx("chew", p.position + Vector2(18, -6), CB.plant_debris_color(p.kind))
+		game.try_spawn_banter(self, true)
 
 # 周期技能（召唤、鼓舞、尖鸣、下蛋、冻植物）
 func _skills(delta: float) -> void:
@@ -584,8 +606,10 @@ func _high(delta: float, sf: float) -> void:
 			chomp_t -= delta
 			if chomp_t <= 0.0:
 				chomp_t = 0.6
+				bite_pulse = 1.0
 				G.play("hornet", 0.3)
 				game.spawn_fx("spark", p.body_pos(), Color(1, 0.9, 0.4))
+				game.try_spawn_banter(self, true)
 			return
 		hover = false
 		eating = false
@@ -874,8 +898,79 @@ func _draw() -> void:
 		var k := skill_anim
 		sx *= 1.0 + 0.08 * sin(k * 30.0)
 		sy *= 1.0 - 0.08 * sin(k * 30.0)
+	var bite_off := Vector2.ZERO
+	if (bite_blend > 0.001 or bite_pulse > 0.001) and not dead and not rolling:
+		# 6 类害虫差异化啃咬动作：纯视觉偏移叠加，停止啃咬平滑复位，绝不漂移逻辑坐标
+		var bb := maxf(bite_blend, bite_pulse * 0.85)
+		var dir := 1.0 if leaving else -1.0
+		var cyc := fmod(eat_ph * 2.0, 1.0)
+		var snap := bite_pulse * bite_pulse
+		var b_ox := 0.0
+		var b_oy := 0.0
+		var b_rot := 0.0
+		var b_sx := 1.0
+		var b_sy := 1.0
+		match CB.enemy_bite_style(kind):
+			"boss":
+				# 8 大 Boss：大幅仰身蓄力 -> 霸气重砸/甩头撕咬
+				var wind := sin(cyc * PI) if cyc < 0.55 else 0.0
+				var slam := sin(((cyc - 0.55) / 0.45) * PI) if cyc >= 0.55 else 0.0
+				var pk := maxf(slam, snap)
+				b_ox = (-6.0 * wind + 20.0 * pk) * dir
+				b_oy = -10.0 * wind + 6.0 * pk
+				b_rot = (0.16 * wind - 0.24 * pk) * (-dir)
+				b_sx = 1.0 - 0.08 * wind + 0.16 * pk
+				b_sy = 1.0 + 0.10 * wind - 0.14 * pk
+			"heavy":
+				# 甲虫/重甲/盾虫：蓄力后撤 -> 猛力前冲顶撞
+				var back := sin((cyc / 0.58) * PI) if cyc < 0.58 else 0.0
+				var ram := sin(((cyc - 0.58) / 0.42) * PI) if cyc >= 0.58 else 0.0
+				var pk := maxf(ram, snap)
+				b_ox = (-7.5 * back + 17.5 * pk) * dir
+				b_oy = -2.0 * back + 3.0 * pk
+				b_rot = (0.10 * back - 0.20 * pk) * (-dir)
+				b_sx = 1.0 - 0.10 * back + 0.16 * pk
+				b_sy = 1.0 + 0.08 * back - 0.14 * pk
+			"fly":
+				# 蜂/蛾/飞行类：半空悬停高频俯冲啄咬
+				var dive := maxf(pow(maxf(0.0, sin(cyc * TAU)), 1.6), snap)
+				b_ox = (13.0 * dive + sin(eat_ph * 26.0) * 1.8) * dir
+				b_oy = 11.0 * dive - 4.0 * (1.0 - dive)
+				b_rot = (-0.25 * dive) * (-dir)
+				b_sx = 1.0 + 0.13 * dive
+				b_sy = 1.0 - 0.11 * dive
+			"crawl":
+				# 毛虫/蜗牛/蛞蝓：大幅伸缩起伏拱咬
+				var wave := sin(cyc * TAU)
+				var lunge := maxf(maxf(0.0, wave), snap)
+				var arch := maxf(0.0, -wave)
+				b_ox = (12.0 * lunge - 3.5 * arch) * dir
+				b_oy = -5.5 * arch + 2.5 * lunge
+				b_rot = (-0.15 * lunge + 0.09 * arch) * (-dir)
+				b_sx = 1.0 + 0.18 * lunge - 0.14 * arch
+				b_sy = 1.0 - 0.15 * lunge + 0.16 * arch
+			"burrow":
+				# 钻地/掘土类：低伏拱头连续掘咬
+				var dig := maxf(absf(sin(cyc * TAU * 1.5)), snap)
+				b_ox = (10.5 * dig) * dir
+				b_oy = 5.0 * bb + 2.5 * dig
+				b_rot = (-0.19 * dig) * (-dir)
+				b_sx = 1.0 + 0.14 * dig
+				b_sy = 1.0 - 0.16 * dig
+			_:
+				# 蝗虫/敏捷/蚁/螳螂类：小幅纵跃猛扑啃咬
+				var pounce := maxf(pow(maxf(0.0, sin(cyc * PI)), 1.4), snap)
+				b_ox = (14.0 * pounce) * dir
+				b_oy = -7.5 * sin(cyc * PI)
+				b_rot = (-0.21 * pounce) * (-dir)
+				b_sx = 1.0 + 0.13 * pounce
+				b_sy = 1.0 - 0.11 * pounce
+		bite_off = Vector2(b_ox * bb, b_oy * bb)
+		rot += b_rot * bb
+		sx *= lerpf(1.0, b_sx, bb)
+		sy *= lerpf(1.0, b_sy, bb)
 	var xf := Transform2D(rot, Vector2(sx, sy), 0.0, Vector2.ZERO)
-	xf.origin = FEET - xf.basis_xform(FEET) + Vector2(0, hop_y + (14.0 if submerged else 0.0))
+	xf.origin = FEET - xf.basis_xform(FEET) + Vector2(0, hop_y + (14.0 if submerged else 0.0)) + bite_off
 	if rolling:
 		# 球体绕自身中心滚动
 		var c := FEET + Vector2(0, -20)

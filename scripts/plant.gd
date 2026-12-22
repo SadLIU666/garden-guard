@@ -3,6 +3,7 @@ extends Node2D
 
 const D = preload("res://scripts/data.gd")
 const DU = preload("res://scripts/draw_util.gd")
+const CB = preload("res://scripts/combat_banter.gd")
 
 var kind := "dew"
 var game = null
@@ -26,6 +27,13 @@ var ghost := false
 # 打击手感 / 新植物
 var hurt_cd := 0.0
 var sq := 0.0
+var hit_anim := 0.0
+var hit_phase := 0.0
+var hit_style := ""
+var banter_cd := 0.0
+var banter_seen := false
+var low_hp_banter_seen := false
+const HIT_ANIM_DUR := 0.34
 var webbed := 0.0
 var lash_t := -1.0
 var charge := 0.0
@@ -128,8 +136,15 @@ func take_damage(d: float) -> void:
 	if armor_hp > 0.0:
 		armor_hp -= d
 		if hurt_cd <= 0.0:
-			flash = 0.06
-			hurt_cd = 0.45
+			flash = 0.11
+			sq = 0.65
+			hit_anim = HIT_ANIM_DUR
+			hit_phase = randf() * TAU
+			hit_style = "armor"
+			hurt_cd = 0.36
+			if game != null:
+				game.spawn_hit_debris(body_pos() + Vector2(10, -4), "armor", CB.plant_debris_color("armor"))
+				game.try_spawn_banter(self, false)
 		if armor_hp <= 0.0:
 			armor_hp = 0.0
 			if game != null:
@@ -138,9 +153,15 @@ func take_damage(d: float) -> void:
 		return
 	hp -= d
 	if hurt_cd <= 0.0:
-		flash = 0.12
+		flash = 0.14
 		sq = 1.15
-		hurt_cd = 0.45
+		hit_anim = HIT_ANIM_DUR
+		hit_phase = randf() * TAU
+		hit_style = CB.plant_hit_style(kind)
+		hurt_cd = 0.36
+		if game != null and hp > 0.0:
+			game.spawn_hit_debris(body_pos() + Vector2(10, -6), hit_style, CB.plant_debris_color(kind))
+			game.try_spawn_banter(self, false)
 	if hp <= 0.0 and game != null:
 		game.remove_plant(self, true)
 
@@ -175,6 +196,8 @@ func _process(delta: float) -> void:
 		if nectar_cast_t >= NECTAR_CAST_TOTAL:
 			nectar_cast_t = -1.0
 	hurt_cd = maxf(0.0, hurt_cd - delta)
+	hit_anim = maxf(0.0, hit_anim - delta)
+	banter_cd = maxf(0.0, banter_cd - delta)
 	sq = maxf(0.0, sq - delta * 5.0)
 	if recoil >= 1.0:
 		fire_t = 0.0
@@ -727,15 +750,17 @@ func _atk_frame() -> int:
 	return -1
 
 func _draw() -> void:
-	if flash > 0.0:
-		# v2.2：受击白闪更明显
-		modulate = Color(2.4, 2.4, 2.4)
-	elif iced > 0.0:
-		modulate = Color(0.7, 0.85, 1.25)
+	var base_mod := Color(1, 1, 1, 0.5 if ghost else 1.0)
+	if iced > 0.0:
+		base_mod = Color(0.7, 0.85, 1.25, base_mod.a)
 	elif webbed > 0.0:
-		modulate = Color(0.75, 0.75, 0.8)
+		base_mod = Color(0.75, 0.75, 0.8, base_mod.a)
+	if flash > 0.0:
+		var fk := clampf(flash / 0.14, 0.0, 1.0)
+		var fc: Color = CB.plant_hit_flash_color("armor" if hit_style == "armor" else kind)
+		modulate = Color(lerpf(base_mod.r, fc.r, fk), lerpf(base_mod.g, fc.g, fk), lerpf(base_mod.b, fc.b, fk), base_mod.a)
 	else:
-		modulate = Color(1, 1, 1, 0.5 if ghost else 1.0)
+		modulate = base_mod
 	var w := G.spr_width(kind)
 	if not icon:
 		G.draw_shadow(self, FEET + Vector2(2, -1), w * 0.42, w * 0.13, 0.42)
@@ -883,6 +908,62 @@ func _draw() -> void:
 		# 蓄力与爆发期的植物本色充能光晕
 		var cast_a := (wu * 0.55 if in_w else (0.75 * sin(r * PI) + 0.2 if in_r else 0.35 * s_env))
 		draw_circle(Vector2(0, -18) + c_off, 28.0 + 18.0 * cast_a, Color(nectar_cast_col.r, nectar_cast_col.g, nectar_cast_col.b, 0.28 * cast_a))
+	if hit_anim > 0.0 and not icon:
+		# 6 类植物差异化受击动作：纯视觉偏移叠加，结束后精确归零不漂移格位
+		var hp_k := 1.0 - hit_anim / HIT_ANIM_DUR
+		var env := (1.0 - hp_k) * (1.0 - hp_k)
+		var snap := sin(minf(hp_k * 2.6, 1.0) * PI)
+		var h_off := Vector2.ZERO
+		var h_rot := 0.0
+		var h_sx := 1.0
+		var h_sy := 1.0
+		match hit_style:
+			"armor":
+				# 沉稳微震 + 硬朗压实回弹
+				h_off.x = sin(hp_k * TAU * 4.5 + hit_phase) * 3.2 * env - 2.2 * snap
+				h_rot = -0.045 * snap + sin(hp_k * TAU * 3.5) * 0.02 * env
+				h_sx = 1.0 + 0.08 * snap
+				h_sy = 1.0 - 0.07 * snap
+			"frost":
+				# 寒霜高频细颤
+				h_off.x = sin(hp_k * TAU * 7.0 + hit_phase) * 4.8 * env - 3.0 * snap
+				h_off.y = cos(hp_k * TAU * 6.0) * 1.8 * env
+				h_rot = -0.09 * snap + sin(hp_k * TAU * 6.0) * 0.045 * env
+				h_sx = 1.0 + 0.09 * snap
+				h_sy = 1.0 - 0.09 * snap
+			"fire":
+				# 暴躁大幅晃动 + 膨胀脉冲
+				h_off.x = sin(hp_k * TAU * 4.0 + hit_phase) * 5.8 * env - 4.0 * snap
+				h_off.y = -5.5 * snap
+				h_rot = -0.15 * snap + sin(hp_k * TAU * 3.0) * 0.10 * env
+				h_sx = 1.0 + 0.16 * snap
+				h_sy = 1.0 + 0.08 * snap - 0.12 * env * sin(hp_k * TAU * 2.0)
+			"electric":
+				# 高频电震抖动
+				h_off.x = sin(hp_k * TAU * 9.5 + hit_phase) * 5.6 * env - 2.5 * snap
+				h_off.y = sin(hp_k * TAU * 8.0 + 1.1) * 3.2 * env
+				h_rot = sin(hp_k * TAU * 7.5) * 0.11 * env - 0.07 * snap
+				h_sx = 1.0 + 0.10 * sin(hp_k * TAU * 5.0) * env
+				h_sy = 1.0 - 0.10 * sin(hp_k * TAU * 5.0) * env
+			"water":
+				# Q弹大幅果冻摇晃 + 压扁回弹
+				var jly := sin(hp_k * TAU * 2.6) * env
+				h_off.x = -5.5 * snap + jly * 4.0
+				h_off.y = 3.5 * snap - absf(jly) * 2.0
+				h_rot = -0.18 * snap + jly * 0.12
+				h_sx = 1.0 + 0.22 * snap - 0.11 * jly
+				h_sy = 1.0 - 0.20 * snap + 0.11 * jly
+			_:
+				# 弹性向后仰倾 + 横向微颤抖 + 纵向压扁回弹
+				h_off.x = -6.0 * snap + sin(hp_k * TAU * 5.0 + hit_phase) * 3.8 * env
+				h_off.y = 2.5 * snap
+				h_rot = -0.17 * snap + sin(hp_k * TAU * 3.0) * 0.07 * env
+				h_sx = 1.0 + 0.16 * snap
+				h_sy = 1.0 - 0.15 * snap
+		c_off += h_off
+		c_rot += h_rot
+		sx *= h_sx
+		sy *= h_sy
 	var xf := Transform2D(c_rot, Vector2(sx, sy), 0.0, Vector2.ZERO)
 	xf.origin = FEET - xf.basis_xform(FEET) + c_off
 	draw_set_transform_matrix(xf)
